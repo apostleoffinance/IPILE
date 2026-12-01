@@ -19,7 +19,7 @@ from app.models.gmail import GmailConnection
 from app.models.household import Household
 from app.models.imports import ImportJob
 from app.models.transaction import Transaction
-from app.services.email_imports import apply_alert_automation, parse_bank_alert
+from app.services.email_imports import apply_alert_automation, classify_bank_alert_rejection, parse_bank_alert
 from app.services.gmail import (
     authorization_url,
     decrypt_refresh_token,
@@ -110,6 +110,9 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "sender": message["from"][:200],
                 "message_id": message["message_id"],
                 "provider": "gmail",
+                "subject": message["subject"][:200],
+                "received_at": datetime.now(UTC).isoformat(),
+                "rejection": {"category": classify_bank_alert_rejection(str(exc)), "reason": str(exc)},
                 "errors": [str(exc)],
             },
         ))
