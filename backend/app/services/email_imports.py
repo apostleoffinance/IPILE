@@ -303,7 +303,7 @@ def _extract_direction(text: str) -> str:
     # structurally delimited field label; prose such as "customer reference"
     # is not a field boundary.
     descriptive_labels = re.compile(
-        r"(?im)(?:^|[|;])\s*(?:transaction\s+)?"
+        r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
         r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
         r"remarks|purpose)\s*[:=-]"
     )
