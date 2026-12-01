@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import base64
-from email.parser import BytesParser
-from email.policy import default
 from email.utils import formatdate
 from html.parser import HTMLParser
 from typing import Any
