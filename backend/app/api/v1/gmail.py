@@ -49,7 +49,12 @@ def _frontend_redirect(result: str) -> RedirectResponse:
 
 
 def _sender_allowed(sender: str) -> bool:
-    domain = sender.strip().lower().rsplit("@", 1)[-1].strip(" >")
+    # Parse the mailbox rather than splitting the raw display-name header.
+    # This keeps the allowlist decision tied to the actual From address.
+    address = parseaddr(sender)[1].strip().lower()
+    if address.count("@") != 1:
+        return False
+    domain = address.rsplit("@", 1)[-1]
     return bool(domain and any(
         domain == allowed or domain.endswith("." + allowed)
         for allowed in get_settings().gmail_sender_domain_list
