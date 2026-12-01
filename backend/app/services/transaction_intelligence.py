@@ -173,6 +173,7 @@ def assess_confidence(
     currency_explicit: bool,
     account_match: str,
     category_points: int,
+    extraction_confidence: float = 1.0,
 ) -> dict[str, Any]:
     score = (
         (25 if sender_verified else 0)
@@ -184,7 +185,11 @@ def assess_confidence(
         + category_points
     )
     score = min(score, 100)
+    extraction_confidence = max(0.0, min(float(extraction_confidence), 1.0))
+    score = min(score, int(score * extraction_confidence))
     reasons: list[str] = []
+    if extraction_confidence < 0.9:
+        reasons.append("The alert extraction is uncertain and requires field verification.")
     if not sender_verified:
         reasons.append("Sender authentication has not been verified.")
     if not currency_explicit:
@@ -235,6 +240,9 @@ def enrich_bank_alert(
         currency_explicit=bool(row.currency),
         account_match=account_match,
         category_points=category_points,
+        extraction_confidence=(
+            row.extraction_confidence if row.extraction_confidence is not None else 0.5
+        ),
     )
     enriched = replace(row, category_name=category_name)
     event = FinancialEvent(
@@ -252,6 +260,8 @@ def enrich_bank_alert(
     intelligence = {
         "confidence_score": confidence["score"],
         "confidence_band": confidence["band"],
+        "extraction_confidence": row.extraction_confidence,
+        "extraction_warnings": list(row.warnings),
         "review_reasons": confidence["reasons"],
         "category_suggestion": {
             "name": category_name,
