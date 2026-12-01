@@ -408,6 +408,15 @@ def test_oauth_callback_access_log_redacts_query_string() -> None:
     assert "private" not in str(record.args)
 
 
+def test_shared_date_parser_supports_bank_alert_datetime_variants() -> None:
+    from app.services.import_adapters import _parse_date
+
+    assert _parse_date("01-Dec-2026 10:13").isoformat() == "2026-12-01"
+    assert _parse_date("Dec 1, 2026 12:55:52").isoformat() == "2026-12-01"
+    assert _parse_date("Dec 1, 2026 12:55").isoformat() == "2026-12-01"
+    assert _parse_date("01-Dec-2026 10:13:45").isoformat() == "2026-12-01"
+
+
 def test_uba_html_table_alert_with_transaction_and_balance_amounts() -> None:
     from app.services.email_imports import parse_bank_alert
 
