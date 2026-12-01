@@ -889,6 +889,12 @@ def test_gmail_diagnostic_timestamp_prefers_gmail_internal_date() -> None:
     assert result["processed_at"] is not None
     assert result["processed_at"] != result["received_at"]
 
+    fallback = _message_diagnostic_timestamps({
+        "internal_date": "0",
+        "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+    })
+    assert fallback["received_at"] == "2026-11-26T09:00:00+00:00"
+
 
 def test_gmail_sync_persists_outcomes_backlog_and_safe_message_timestamps(
     client: TestClient, monkeypatch
@@ -980,6 +986,7 @@ def test_gmail_sync_persists_outcomes_backlog_and_safe_message_timestamps(
     assert status.json()["last_sync_summary"]["scanned"] == 4
     assert status.json()["last_sync_summary"]["duplicate"] == 1
     assert status.json()["last_sync_summary"]["last_checked_at"]
+    assert status.json()["review_queue"] == {"pending_review": 1, "rejected": 1}
 
     with TestingSessionLocal() as db:
         jobs = db.query(ImportJob).filter(
@@ -996,3 +1003,14 @@ def test_gmail_sync_persists_outcomes_backlog_and_safe_message_timestamps(
         assert rejected.result["rejection"]["category"] == "amount"
         queued = next(job for job in jobs if job.status == "pending_review")
         assert queued.result["received_at"] == "2026-11-26T09:00:00+00:00"
+        queued.status = "completed"
+        db.add(queued)
+        db.commit()
+
+    refreshed_status = client.get("/api/v1/imports/gmail/connection")
+    assert refreshed_status.status_code == 200
+    assert refreshed_status.json()["last_sync_summary"]["scanned"] == 4
+    assert refreshed_status.json()["review_queue"] == {
+        "pending_review": 0,
+        "rejected": 1,
+    }
