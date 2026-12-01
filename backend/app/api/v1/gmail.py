@@ -474,12 +474,19 @@ def gmail_sync_cron(
         "queued": 0,
         "auto_posted": 0,
         "rejected": 0,
+        "ignored": 0,
+        "duplicate": 0,
+        "pending_review_total": 0,
+        "rejected_total": 0,
         "failed": 0,
     }
     for row in rows:
         try:
             result = _sync_connection(db, row)
-            for key in ("scanned", "queued", "auto_posted", "rejected", "ignored", "duplicate"):
+            for key in (
+                "scanned", "queued", "auto_posted", "rejected", "ignored", "duplicate",
+                "pending_review_total", "rejected_total",
+            ):
                 total[key] += result[key]
         except Exception:
             db.rollback()
