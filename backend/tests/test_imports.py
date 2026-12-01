@@ -343,7 +343,7 @@ def test_email_mailbox_and_approval_are_household_scoped(client: TestClient, mon
 
 
 def test_bank_alert_uses_provider_date_only_when_transaction_date_is_absent() -> None:
-    from datetime import date, timedelta
+    from datetime import date
 
     from app.services.email_imports import parse_bank_alert
 
@@ -671,7 +671,7 @@ def test_email_alert_currency_must_match_destination_account(
 def test_imported_transactions_trigger_proactive_recurring_detection(
     client: TestClient,
 ) -> None:
-    from datetime import date
+    from datetime import date, timedelta
 
     from app.services.recurring import add_months
 
