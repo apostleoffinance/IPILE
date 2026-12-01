@@ -380,9 +380,17 @@ export default function ImportPage() {
                     </div>
                   ) : null}
                   {rejected ? (
-                    <ul className="list-disc pl-5 text-sm text-muted">
-                      {(job.result?.errors ?? ["This alert could not be parsed safely."]).map((message) => <li key={message}>{message}</li>)}
-                    </ul>
+                    <div className="space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
+                      <p className="font-medium">Why this alert was rejected</p>
+                      <div className="grid gap-1 text-xs text-muted sm:grid-cols-2">
+                        <p>Subject: {job.result?.subject ?? job.filename ?? "Bank alert"}</p>
+                        <p>Received: {job.result?.received_at ? new Date(job.result.received_at).toLocaleString() : "Timestamp unavailable"}</p>
+                        <p>Source: {(job.result?.provider ?? job.source).toUpperCase()}</p>
+                        <p>Failure category: {(job.result?.rejection?.category ?? "unsupported_format").replaceAll("_", " ")}</p>
+                      </div>
+                      <p className="text-sm">{job.result?.rejection?.reason ?? job.result?.errors?.[0] ?? "This alert could not be parsed safely."}</p>
+                      <p className="text-xs text-muted">The email body and credentials are not displayed. No transaction or balance was changed.</p>
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       <div className="grid gap-2 sm:grid-cols-2">

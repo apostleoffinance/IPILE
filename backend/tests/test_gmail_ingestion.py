@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.services.email_imports import parse_bank_alert
@@ -405,3 +406,241 @@ def test_oauth_callback_access_log_redacts_query_string() -> None:
     assert record.args[2] == "/api/v1/imports/gmail/callback"
     assert "secret" not in str(record.args)
     assert "private" not in str(record.args)
+
+
+def test_shared_date_parser_supports_bank_alert_datetime_variants() -> None:
+    from app.services.import_adapters import _parse_date
+
+    assert _parse_date("01-Dec-2026 10:13").isoformat() == "2026-12-01"
+    assert _parse_date("Dec 1, 2026 12:55:52").isoformat() == "2026-12-01"
+    assert _parse_date("Dec 1, 2026 12:55").isoformat() == "2026-12-01"
+    assert _parse_date("01-Dec-2026 10:13:45").isoformat() == "2026-12-01"
+
+
+def test_uba_html_table_alert_with_transaction_and_balance_amounts() -> None:
+    from app.services.email_imports import parse_bank_alert
+
+    row = parse_bank_alert(
+        sender="UBA Alerts <alerts@ubagroup.com>",
+        subject="Transaction Alert",
+        body=(
+            "Transaction Type DEBIT ALERT Transaction Amount 36,281.56 "
+            "Transaction Currency NGN Transaction Narration Web Pur RENDER.COM "
+            "Transaction Remarks 120153132107 / 000000172703 "
+            "Date and Time 01-Dec-2026 10:13 Available Balance 3,414.87 "
+            "Cleared Balance 3,414.87"
+        ),
+        email_date="Tue, 1 Dec 2026 10:13:00 +0100",
+    )
+    assert row.amount == Decimal("36281.56")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-12-01"
+
+
+def test_opay_transfer_confirmation_with_available_balance() -> None:
+    from app.services.email_imports import parse_bank_alert
+
+    row = parse_bank_alert(
+        sender="OPay <no-reply@opay-nigeria.com>",
+        subject="Transfer successful",
+        body=(
+            "Your transfer of ₦5,100.00 is successful. Your available balance is "
+            "₦45,712.99. Transfer Details: Name POS Transfer-BLESSING "
+            "Bank MONIE POINT Amount ₦5,100.00 Transaction No. 261201020100326228267126 "
+            "Transaction Date: Dec 1st, 2026 12:55:52"
+        ),
+        email_date="Tue, 1 Dec 2026 12:56:00 +0100",
+    )
+    assert row.amount == Decimal("5100.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-12-01"
+
+
+def test_rejection_reason_has_stable_failure_category() -> None:
+    from app.services.email_imports import classify_bank_alert_rejection
+
+    assert classify_bank_alert_rejection("Bank alert date is missing.") == "date"
+    assert (
+        classify_bank_alert_rejection("Could not determine debit or credit.")
+        == "transaction_direction"
+    )
+    assert (
+        classify_bank_alert_rejection("Sender authentication did not pass DMARC.")
+        == "sender_authentication"
+    )
+
+
+def test_provider_neutral_parser_handles_unseen_institution_and_multiple_currencies() -> None:
+    samples = [
+        (
+            "alerts@northstar-finance.example",
+            "Payment notification",
+            "Your card payment of GBP 42.80 was successful on 2026-11-28. Ref: NS123456",
+            "GBP",
+            "expense",
+            "42.80",
+        ),
+        (
+            "notify@river-wallet.example",
+            "Money received",
+            "You received KES 12,500.00 on 28 Nov 2026. Reference: RW123456",
+            "KES",
+            "income",
+            "12500.00",
+        ),
+        (
+            "mail@contoso-payments.example",
+            "Outgoing transfer completed",
+            "Outgoing transfer amount: SGD 88.20; Transaction Date: 2026-11-29; Status: completed",
+            "SGD",
+            "expense",
+            "88.20",
+        ),
+    ]
+    for sender, subject, body, currency, direction, amount in samples:
+        row = parse_bank_alert(
+            sender=sender,
+            subject=subject,
+            body=body,
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
+        assert row.currency == currency
+        assert row.type == direction
+        assert row.amount == Decimal(amount)
+        assert row.extraction_confidence is not None
+
+
+def test_provider_neutral_parser_ignores_balance_after_transaction_amount() -> None:
+    row = parse_bank_alert(
+        sender="alerts@unlisted-institution.example",
+        subject="Payment confirmation",
+        body=(
+            "Your payment of USD 25.00 was successful. "
+            "Available balance USD 975.00. Date: 2026-11-29."
+        ),
+        email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("25.00")
+    assert row.currency == "USD"
+    assert row.type == "expense"
+
+
+def test_provider_neutral_parser_rejects_conflicting_direction_and_multiple_amounts() -> None:
+    with pytest.raises(ValueError, match="conflicting debit and credit"):
+        parse_bank_alert(
+            sender="alerts@unlisted-institution.example",
+            subject="Transaction update",
+            body=(
+                "Your account was debited USD 20.00 and then credited USD 20.00 "
+                "on 2026-11-29."
+            ),
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
+
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@unlisted-institution.example",
+            subject="Activity notification",
+            body=(
+                "Two payments were made: USD 20.00 and USD 30.00 "
+                "on 2026-11-29."
+            ),
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
+
+def test_parser_excludes_available_amount_and_rejects_multiple_transaction_amounts() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Debit Alert",
+        body=(
+            "Your account was debited NGN 500.00. "
+            "Available Amount: NGN 9000.00 on 2026-11-30."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("500.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount NGN 100.00. "
+                "Transaction Amount NGN 200.00 on 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+
+def test_parser_rejects_conflicting_transaction_currency_indicators() -> None:
+    with pytest.raises(ValueError, match="conflicting transaction currency"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount 100.00. Transaction Currency NGN. "
+                "Transaction Currency USD. Date: 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+    with pytest.raises(ValueError, match="conflicts with transaction currency field"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount USD 100.00. Transaction Currency NGN. "
+                "Date: 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+
+def test_parser_does_not_borrow_currency_from_balance() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Debit Alert",
+        body=(
+            "Available balance NGN 500.00. "
+            "Transaction Amount USD 10.00 on 2026-11-30."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("10.00")
+    assert row.currency == "USD"
+
+
+def test_parser_prioritizes_explicit_credit_over_purchase_narration() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Credit Alert",
+        body=(
+            "Your account was credited NGN 100.00 on 2026-11-30. "
+            "Narration: purchase refund."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.type == "income"
+
+
+def test_parser_rejects_invalid_transaction_date_even_when_email_date_is_valid() -> None:
+    with pytest.raises(ValueError, match="transaction date is invalid"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Debit Alert",
+            body="Your account was debited NGN 125.50 on 31/02/2026.",
+            email_date="Tue, 1 Dec 2026 10:00:00 +0000",
+        )
+
+def test_reference_currency_prefix_is_not_parsed_as_an_amount() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Credit Alert",
+        body="You received USD 125.50 on 26/11/2026. Ref: USD123456",
+    )
+    assert row.amount == Decimal("125.50")
+    assert row.currency == "USD"

@@ -62,3 +62,21 @@ def test_high_confidence_requires_verified_sender_and_exact_account() -> None:
         category_points=5,
     )
     assert result == {"score": 100, "band": "high", "reasons": []}
+
+
+def test_unknown_provider_domain_can_match_account_without_hardcoded_alias() -> None:
+    class AccountStub:
+        def __init__(self, institution: str, currency: str = "USD"):
+            self.institution = institution
+            self.currency = currency
+
+    account, status = match_alert_account(
+        [AccountStub("Northstar Finance")],
+        "transaction-alerts@notify.northstar-finance.example",
+        "USD",
+    )
+    assert account is not None
+    assert status == "exact_institution"
+    assert sender_institution_key(
+        "transaction-alerts@notify.northstar-finance.example"
+    ) == "northstarfinance"

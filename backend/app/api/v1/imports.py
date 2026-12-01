@@ -24,7 +24,11 @@ from app.models.imports import (
 )
 from app.models.transaction import Transaction
 from app.schemas.imports import ImportBody, ImportCommitBody, ImportJobOut, ImportPreviewBody
-from app.services.email_imports import apply_alert_automation, parse_bank_alert
+from app.services.email_imports import (
+    apply_alert_automation,
+    classify_bank_alert_rejection,
+    parse_bank_alert,
+)
 from app.services.import_adapters import ImportRow
 from app.services.imports import (
     apply_import_rows,
@@ -88,6 +92,9 @@ def _reject_inbound_email(
         result={
             "sender": sender[:200],
             "message_id": message_id or None,
+            "subject": subject[:200],
+            "received_at": datetime.now(UTC).isoformat(),
+            "rejection": {"category": classify_bank_alert_rejection(reason), "reason": reason},
             "errors": [reason],
         },
     )
@@ -596,6 +603,8 @@ def receive_inbound_email(
                 "external_id": row.external_id,
                 "merchant": row.merchant,
                 "category_name": row.category_name,
+                "extraction_confidence": row.extraction_confidence,
+                "warnings": list(row.warnings),
             }],
         },
     )
