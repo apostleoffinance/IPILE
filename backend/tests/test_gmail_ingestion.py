@@ -391,7 +391,13 @@ def test_oauth_callback_access_log_redacts_query_string() -> None:
         __file__,
         1,
         '%s - "%s %s HTTP/%s" %s',
-        ("127.0.0.1", "GET", "/api/v1/imports/gmail/callback?code=secret&state=private", "1.1", 303),
+        (
+            "127.0.0.1",
+            "GET",
+            "/api/v1/imports/gmail/callback?code=secret&state=private",
+            "1.1",
+            303,
+        ),
         None,
     )
 
