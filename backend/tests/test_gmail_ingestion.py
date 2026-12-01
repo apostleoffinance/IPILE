@@ -676,3 +676,85 @@ def test_gmail_intent_classifier_separates_transaction_alerts_from_other_mail() 
         assert classify_bank_alert_intent(subject, body) == expected
 
 
+
+
+def test_amount_extraction_prioritizes_transaction_field_over_fee_and_rewards() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Debit Alert",
+        body=(
+            "Transaction Amount NGN 12,500.00\n"
+            "Transaction Currency NGN\n"
+            "Transaction Fee NGN 50.00\n"
+            "Cashback Reward NGN 250.00\n"
+            "Available Balance NGN 87,450.00"
+        ),
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert row.amount == Decimal("12500.00")
+    assert row.currency == "NGN"
+
+
+def test_amount_extraction_prefers_explicit_field_to_other_currency_values() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Payment confirmation",
+        body=(
+            "Payment of USD 25.00 completed.\n"
+            "Service fee USD 1.00.\n"
+            "New wallet balance USD 974.00."
+        ),
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert row.amount == Decimal("25.00")
+    assert row.currency == "USD"
+
+
+def test_amount_extraction_rejects_distinct_explicit_transaction_amounts() -> None:
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount NGN 100.00\n"
+                "Transaction Amount NGN 200.00"
+            ),
+            email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+        )
+
+
+def test_html_extraction_preserves_table_row_and_cell_boundaries() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    html_body = """
+    <html><body><table>
+      <tr><td>Transaction Amount</td><td>36,281.56</td></tr>
+      <tr><td>Transaction Currency</td><td>NGN</td></tr>
+      <tr><td>Available Balance</td><td>3,414.87</td></tr>
+    </table></body></html>
+    """
+    encoded = base64.urlsafe_b64encode(html_body.encode()).decode().rstrip("=")
+    message = extract_message({
+        "id": "gmail-table-message",
+        "payload": {
+            "mimeType": "text/html",
+            "headers": [
+                {"name": "From", "value": "alerts@bank.example"},
+                {"name": "Subject", "value": "Debit Alert"},
+                {"name": "Date", "value": "Tue, 1 Dec 2026 10:00:00 +0100"},
+            ],
+            "body": {"data": encoded},
+        },
+    })
+    assert "Transaction Amount | 36,281.56" in message["body"]
+    assert "Available Balance | 3,414.87" in message["body"]
+    row = parse_bank_alert(
+        sender=message["from"],
+        subject=message["subject"],
+        body=message["body"],
+        email_date=message["date"],
+    )
+    assert row.amount == Decimal("36281.56")
+    assert row.currency == "NGN"
