@@ -80,6 +80,17 @@ def _gmail_dmarc_passes_for_sender(sender: str, authentication_results: str) -> 
 
 
 def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str]) -> str:
+    # Check delivery identity before any rejection path so overlapping sync
+    # windows do not create duplicate rejected jobs.
+    message_id = message.get("message_id", "")
+    if message_id:
+        duplicate = db.query(ImportJob).filter(
+            ImportJob.household_id == connection.household_id,
+            ImportJob.source == "email",
+            ImportJob.result["message_id"].as_string() == message_id,
+        ).first()
+        if duplicate:
+            return "duplicate"
     if not _sender_allowed(message["from"]):
         return "ignored"
     if not _gmail_dmarc_passes_for_sender(
@@ -115,13 +126,6 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             },
         ))
         return "rejected"
-    duplicate = db.query(ImportJob).filter(
-        ImportJob.household_id == connection.household_id,
-        ImportJob.source == "email",
-        ImportJob.result["message_id"].as_string() == message["message_id"],
-    ).first()
-    if duplicate:
-        return "duplicate"
     try:
         row = parse_bank_alert(
             sender=message["from"],
