@@ -119,8 +119,12 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         # phone numbers, or references rather than financial values.
         if not match.group("code") and not match.group("symbol"):
             before = text[max(0, match.start() - 28):match.start()]
-            after = text[match.end():min(len(text), match.end() + 24)]
-            if not re.search(r"\b(amount|total|paid|sent|received|debited|credited)\b", before, re.I):
+            has_amount_context = re.search(
+                r"\b(amount|total|paid|sent|received|debited|credited)\b",
+                before,
+                re.I,
+            )
+            if not has_amount_context:
                 continue
         try:
             amount = _parse_amount_value(raw)
