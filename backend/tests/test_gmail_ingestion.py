@@ -2,9 +2,9 @@
 
 from decimal import Decimal
 
-import pytest
-
 from fastapi.testclient import TestClient
+
+import pytest
 
 from app.services.email_imports import parse_bank_alert
 from tests.conftest import register
