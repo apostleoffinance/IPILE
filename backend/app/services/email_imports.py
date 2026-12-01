@@ -1,44 +1,83 @@
-"""Conservative parser for forwarded bank transaction alert emails."""
+"""Provider-neutral parsing and review safeguards for financial alert emails."""
 
 from __future__ import annotations
 
 import hashlib
 import re
+from datetime import datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
+from typing import Any
 
 from app.money import quantize_money
-from app.services.import_adapters import ImportRow
+from app.services.import_adapters import ImportRow, _parse_date
 
 _CURRENCY_CODES = (
-    "AED|AUD|BRL|CAD|CHF|CNY|CZK|DKK|EUR|GBP|GHS|HKD|HUF|IDR|ILS|INR|ISK|JPY|KES|KRW|"
-    "MXN|MYR|NOK|NZD|PHP|PLN|RON|RWF|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR|NGN"
+    "AED|ARS|AUD|BDT|BHD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|DZD|EGP|EUR|GBP|GHS|"
+    "HKD|HUF|IDR|ILS|INR|IQD|ISK|JOD|JPY|KES|KRW|KWD|LKR|MAD|MXN|MYR|NGN|NOK|"
+    "NPR|NZD|OMR|PEN|PHP|PKR|PLN|QAR|RON|RSD|RUB|RWF|SAR|SEK|SGD|THB|TND|TRY|"
+    "TWD|TZS|UAH|UGX|USD|VND|XAF|XOF|ZAR|ZMW"
 )
-_AMOUNT = re.compile(
-    rf"(?:(?P<code>\b(?:{_CURRENCY_CODES})\b)\s*|"
-    r"(?P<symbol>₦|£|€|₹|₵|د.إ|R\$)\s*|(?P<dollar>\$)\s*)"
-    r"(?P<amount>[0-9][0-9,]*(?:\.\d{1,2})?)",
+_CURRENCY_PATTERN = rf"(?:{_CURRENCY_CODES})"
+_SYMBOL_CURRENCIES = {
+    "₦": "NGN", "£": "GBP", "€": "EUR", "₹": "INR", "₵": "GHS",
+    "د.إ": "AED", "R$": "BRL", "₱": "PHP", "¥": None, "$": None,
+}
+_AMOUNT_TOKEN = re.compile(
+    rf"(?:(?P<code>\b{_CURRENCY_PATTERN}\b)\s*|"
+    r"(?P<symbol>₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$)\s*)?"
+    r"(?P<amount>\(?-?[0-9][0-9,]*(?:\.[0-9]{1,4})?\)?)",
     re.IGNORECASE,
 )
-_SYMBOL_CURRENCIES = {"₦": "NGN", "£": "GBP", "€": "EUR", "₹": "INR", "₵": "GHS", "R$": "BRL"}
-_DATE = re.compile(r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b")
 _REFERENCE = re.compile(
-    r"(?:reference|ref|session\s?id|transaction\s?id)\s*[:#-]?\s*([A-Z0-9/-]{5,})",
+    r"(?:reference|ref(?:erence)?|session\s?id|transaction\s?(?:id|no\.?|number)|"
+    r"payment\s?id|receipt\s?no\.?)\s*[:#-]?\s*([A-Z0-9/-]{5,})",
+    re.IGNORECASE,
+)
+_DATE_PATTERNS = (
+    r"\b(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?)\b",
+    r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?)\b",
+    r"\b(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+\d{4})\b",
+    r"\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+"
+    r"\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})\b",
+)
+_TRANSACTION_LABEL = re.compile(
+    r"\b(transaction\s+amount|amount\s+(?:debited|credited|sent|received|paid)|"
+    r"transfer\s+of|(?:your\s+)?(?:transfer|payment|purchase|withdrawal|deposit)\s+of|"
+    r"amount)\b",
+    re.IGNORECASE,
+)
+_NON_TRANSACTION_CONTEXT = re.compile(
+    r"\b(available|ledger|cleared|closing|opening|current|remaining|running|"
+    r"account|wallet|previous|new)\s+(?:account\s+)?balance\b|"
+    r"\b(balance|limit|fee|charge|vat|tax|cashback|reward|points)\b",
+    re.IGNORECASE,
+)
+_DEBIT = re.compile(
+    r"\b(debit(?:ed)?|withdraw(?:n|al)?|spent|purchase|paid|sent|outgoing|"
+    r"payment\s+to|transfer\s+to|cash\s+out|pos\s+transaction|"
+    r"was\s+deducted|deducted|charged)\b",
+    re.IGNORECASE,
+)
+_CREDIT = re.compile(
+    r"\b(credit(?:ed)?|received|deposit(?:ed)?|inward|incoming|"
+    r"transfer\s+from|payment\s+from|refund(?:ed)?|reversal|"
+    r"cash\s+in|salary\s+received|was\s+added)\b",
     re.IGNORECASE,
 )
 
 
 def _sender_domain(sender: str) -> str:
-    address = sender.strip().lower()
-    if "<" in address and ">" in address:
-        address = address.rsplit("<", 1)[-1].split(">", 1)[0]
-    return address.rsplit("@", 1)[-1].strip()
+    value = sender.strip().lower()
+    if "<" in value and ">" in value:
+        value = value.rsplit("<", 1)[-1].split(">", 1)[0]
+    return value.rsplit("@", 1)[-1].strip()
 
 
 def classify_bank_alert_rejection(reason: str) -> str:
-    """Return a stable, privacy-safe rejection category for UI diagnostics."""
+    """Map parser failures to stable, non-sensitive UI categories."""
     value = reason.lower()
-    if any(term in value for term in ("amount", "currency amount", "transaction amount")):
+    if "amount" in value or "unambiguous" in value:
         return "amount"
     if "date" in value or "time" in value:
         return "date"
@@ -51,52 +90,116 @@ def classify_bank_alert_rejection(reason: str) -> str:
     return "unsupported_format"
 
 
-def _extract_labeled_amount(text: str):
-    # Bank templates often include both transaction and available/cleared balances.
-    # Prefer an explicitly labelled transaction amount and never mistake a balance
-    # for the transaction itself.
-    patterns = (
-        r"(?:transaction\s+amount|amount\s+(?:debited|credited)|transfer\s+of|"
-        r"(?:you(?:r)?\s+)?(?:transfer|payment|purchase)\s+(?:of\s+)?)"
-        r"\s*[:\-]?\s*(?:NGN|₦|GHS|₵|USD|\\$)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)",
-        r"(?:amount)\s*[:\-]\s*(?:NGN|₦|GHS|₵|USD|\\$)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)",
-    )
-    for pattern in patterns:
-        match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            return match
-    return None
+def _parse_amount_value(raw: str) -> Decimal:
+    cleaned = raw.replace(",", "").strip()
+    if cleaned.startswith("(") and cleaned.endswith(")"):
+        cleaned = "-" + cleaned[1:-1]
+    return quantize_money(Decimal(cleaned))
+
+
+def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]) -> str | None:
+    explicit = token.group("code")
+    if explicit:
+        return explicit.upper()
+    symbol = token.group("symbol")
+    if symbol:
+        return _SYMBOL_CURRENCIES.get(symbol)
+    context = text[max(0, start - 24):min(len(text), end + 24)]
+    match = re.search(rf"\b{_CURRENCY_PATTERN}\b|₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$", context, re.I)
+    if not match:
+        return None
+    value = match.group(0)
+    return value.upper() if len(value) == 3 else _SYMBOL_CURRENCIES.get(value)
+
+
+def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
+    candidates: list[tuple[int, int, Decimal, str | None, float]] = []
+    for match in _AMOUNT_TOKEN.finditer(text):
+        raw = match.group("amount")
+        # Ignore isolated numeric fragments that are likely dates, account numbers,
+        # phone numbers, or references rather than financial values.
+        if not match.group("code") and not match.group("symbol"):
+            before = text[max(0, match.start() - 28):match.start()]
+            after = text[match.end():min(len(text), match.end() + 24)]
+            if not re.search(r"\b(amount|total|paid|sent|received|debited|credited)\b", before, re.I):
+                continue
+        try:
+            amount = _parse_amount_value(raw)
+        except Exception:
+            continue
+        if amount <= 0:
+            continue
+        before = text[max(0, match.start() - 70):match.start()]
+        after = text[match.end():min(len(text), match.end() + 50)]
+        context = before[-70:] + " " + after
+        if _NON_TRANSACTION_CONTEXT.search(context):
+            continue
+        label = _TRANSACTION_LABEL.search(before[-90:])
+        score = 0.98 if label else 0.78
+        if re.search(r"\b(total|amount|paid|sent|received|debited|credited)\b", before, re.I):
+            score = max(score, 0.88)
+        currency = _currency_from_context(text, match.start(), match.end(), match)
+        candidates.append((match.start(), match.end(), amount, currency, score))
+
+    if not candidates:
+        raise ValueError("Could not identify a transaction amount in this alert.")
+    labelled = [item for item in candidates if item[4] >= 0.95]
+    selected = labelled if labelled else candidates
+    distinct = {(item[2], item[3]) for item in selected}
+    if len(distinct) != 1:
+        raise ValueError(
+            "Alert does not contain exactly one unambiguous transaction amount; "
+            "it may include multiple payments or balance amounts."
+        )
+    chosen = selected[0]
+    return chosen[2], chosen[3], chosen[4]
+
+
+def _extract_direction(text: str) -> str:
+    debit = bool(_DEBIT.search(text))
+    credit = bool(_CREDIT.search(text))
+    if debit and credit:
+        # Refund/reversal language can legitimately accompany a debit alert.
+        # Do not guess which event the email represents.
+        raise ValueError("Alert contains conflicting debit and credit transaction direction.")
+    if debit:
+        return "expense"
+    if credit:
+        return "income"
+    raise ValueError("Could not determine whether this alert is a debit or credit.")
 
 
 def _extract_alert_date(text: str, email_date: str | None):
-    from app.services.import_adapters import _parse_date
-
-    patterns = (
-        r"\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b",
-        r"\b(\d{4}-\d{2}-\d{2})\b",
-        r"\b(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+\d{4})\b",
-        r"\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})\b",
-    )
-    for pattern in patterns:
+    for pattern in _DATE_PATTERNS:
         match = re.search(pattern, text, re.IGNORECASE)
-        if match:
-            raw = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", match.group(1), flags=re.IGNORECASE)
-            for fmt in ("%d-%b-%Y", "%d %b %Y", "%b %d, %Y", "%b %d %Y"):
-                try:
-                    from datetime import datetime
-                    return datetime.strptime(raw, fmt).date()
-                except ValueError:
-                    pass
+        if not match:
+            continue
+        raw = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", match.group(1), flags=re.IGNORECASE)
+        for fmt in ("%d-%b-%Y", "%d %b %Y", "%b %d, %Y", "%b %d %Y"):
             try:
-                return _parse_date(raw)
-            except (TypeError, ValueError):
+                return datetime.strptime(raw, fmt).date()
+            except ValueError:
                 pass
+        try:
+            return _parse_date(raw)
+        except (TypeError, ValueError):
+            continue
     if email_date:
         try:
             return parsedate_to_datetime(email_date).date()
         except (TypeError, ValueError, OverflowError):
             pass
     raise ValueError("Bank alert date is missing or invalid.")
+
+
+def _description(subject: str, text: str) -> str:
+    labels = (
+        r"(?:transaction\s+)?(?:narration|description|details|merchant|beneficiary)"
+        r"\s*[:\-]\s*([^\n|;]{3,120})"
+    )
+    match = re.search(labels, text, re.IGNORECASE)
+    value = match.group(1).strip() if match else subject.strip()
+    return (value or "Financial transaction alert")[:500]
 
 
 def parse_bank_alert(
@@ -107,72 +210,43 @@ def parse_bank_alert(
     email_date: str | None = None,
     message_id: str | None = None,
 ) -> ImportRow:
-    """Parse common Nigerian bank email layouts without treating balances as transactions."""
+    """Extract a transaction from common alert structures without bank-specific templates.
+
+    The parser uses semantic labels, transaction language, currency tokens and
+    conservative ambiguity checks. Sender identity is not used to infer the
+    amount, currency, direction or date.
+    """
     text = " ".join(part for part in (subject, body) if part)
-    lowered = text.lower()
+    if not text.strip():
+        raise ValueError("Alert contains no readable transaction content.")
 
-    amount_match = _extract_labeled_amount(text)
-    if amount_match:
-        amount_text = amount_match.group(1)
-        amount = quantize_money(Decimal(amount_text.replace(",", "")))
-        context = text[max(0, amount_match.start() - 30):amount_match.end() + 20]
-        currency_match = re.search(r"\b(NGN|GHS|USD|GBP|EUR|KES)\b|₦|₵|£|€", context, re.I)
-        currency_label = re.search(r"transaction\s+currency\s*[:\-]?\s*([A-Z]{3})", text, re.I)
-        currency_code = currency_label.group(1).upper() if currency_label else None
-        if not currency_code and currency_match:
-            token = currency_match.group(0).upper()
-            currency_code = token if len(token) == 3 else _SYMBOL_CURRENCIES.get(token)
-    else:
-        amount_matches = list(_AMOUNT.finditer(text))
-        if len(amount_matches) != 1:
-            raise ValueError(
-                "Could not isolate one transaction amount from the alert; "
-                "balance amounts may also be present."
-            )
-        amount_match = amount_matches[0]
-        amount = quantize_money(Decimal(amount_match.group("amount").replace(",", "")))
-        currency_code = (amount_match.group("code") or "").upper() or None
-        if not currency_code and amount_match.group("symbol"):
-            currency_code = _SYMBOL_CURRENCIES.get(amount_match.group("symbol"))
-
-    if amount <= 0:
-        raise ValueError("Transaction amount must be greater than zero.")
-
-    if re.search(
-        r"\b(debit alert|debited|withdrawal|purchase|transfer to|was debited|your transfer of)\b",
-        lowered,
-    ):
-        tx_type = "expense"
-    elif re.search(
-        r"\b(credit alert|credited|deposit received|transfer received|was credited)\b",
-        lowered,
-    ):
-        tx_type = "income"
-    else:
-        raise ValueError("Could not determine whether this alert is a debit or credit.")
-
-    tx_date = _extract_alert_date(text, email_date)
+    amount, currency, amount_confidence = _extract_amount(text)
+    direction = _extract_direction(text)
+    transaction_date = _extract_alert_date(text, email_date)
     reference = _REFERENCE.search(text)
-    description = subject.strip() or "Bank alert"
+    sender_domain = _sender_domain(sender)
     if reference:
-        external_id = f"bankref:{_sender_domain(sender)}:{reference.group(1).upper()}"
+        external_id = f"bankref:{sender_domain}:{reference.group(1).upper()}"
     else:
+        # Message IDs differ across providers and forwards; omit them so the same
+        # underlying alert remains deduplicable across ingestion paths.
         normalized = " ".join(text.lower().split())
-        fingerprint = "|".join((
-            _sender_domain(sender), tx_date.isoformat(), tx_type, str(amount), normalized
-        ))
+        fingerprint = "|".join(
+            (sender_domain, transaction_date.isoformat(), direction, str(amount), normalized)
+        )
         external_id = "alert:" + hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
     return ImportRow(
-        date=tx_date,
+        date=transaction_date,
         amount=amount,
-        type=tx_type,
-        description=description[:500],
+        type=direction,
+        description=_description(subject, body),
         external_id=external_id[:200],
-        merchant=_sender_domain(sender)[:200],
-        currency=currency_code,
+        merchant=sender_domain[:200] or None,
+        currency=currency,
+        extraction_confidence=amount_confidence,
+        warnings=() if currency else ("Currency was not explicit and requires user confirmation.",),
     )
-
 
 
 def apply_alert_automation(db, household, job, row, account):
@@ -185,8 +259,6 @@ def apply_alert_automation(db, household, job, row, account):
     if account.currency.upper() != row.currency.upper():
         return False
     intelligence = job.result.get("intelligence") or {}
-    # A verified sender and explicit account/currency match are mandatory;
-    # the confidence threshold is an additional safety gate, never a replacement.
     if (
         intelligence.get("sender_verified") is not True
         or int(intelligence.get("confidence_score") or 0) < 90
@@ -197,12 +269,7 @@ def apply_alert_automation(db, household, job, row, account):
     from app.services.imports import apply_import_rows
 
     applied = apply_import_rows(
-        db,
-        household,
-        account,
-        [row],
-        source="email",
-        filename=job.filename,
+        db, household, account, [row], source="email", filename=job.filename
     )
     job.status = "approved"
     job.created_count = applied.created_count
