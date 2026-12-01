@@ -294,6 +294,8 @@ def test_same_period_income_refreshes_allocation_and_fund_top_up(client: TestCli
 
 
 def test_read_recurring_alert_is_not_reopened_by_daily_refresh(client: TestClient) -> None:
+    from datetime import timedelta
+
     from app.services.recurring import add_months
 
     register(client, "read-proactive@example.com")
@@ -301,7 +303,7 @@ def test_read_recurring_alert_is_not_reopened_by_daily_refresh(client: TestClien
         "/api/v1/accounts",
         json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
     ).json()
-    anchor = date.today().replace(day=5)
+    anchor = date.today() - timedelta(days=1)
     for months_ago in (2, 1, 0):
         occurred_on = add_months(anchor, -months_ago)
         response = client.post(
