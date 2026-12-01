@@ -298,41 +298,61 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str) -> str:
-    """Resolve direction from transaction language, not merchant narration.
+    """Resolve ledger direction from transaction fields, not narration.
 
-    Explicit debit/credit fields take precedence over descriptive narration.
-    However, a contradictory transaction verb elsewhere in the operational
-    part of the alert is a conflict and must not be silently ignored.
+    Explicit transaction-type fields and direct account debit/credit statements
+    are authoritative. Counterparty narration and descriptive text are excluded
+    from weak verb detection. Conflicting authoritative indicators are rejected.
     """
-    explicit_debit = bool(re.search(
-        r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|account\s+was\s+debited|amount\s+debited)\b",
-        text, re.I,
-    ))
-    explicit_credit = bool(re.search(
-        r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|account\s+was\s+credited|amount\s+credited)\b",
-        text, re.I,
-    ))
-    if explicit_debit and explicit_credit:
-        raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-
-    # Narration/description can mention a purchase, refund, or transfer as
-    # context for the counterparty. It is not the ledger direction.
-    narration = re.search(
-        r"\b(?:narration|description|merchant\s+details|transaction\s+remarks)\s*[:=-]",
-        text, re.I,
+    explicit_patterns = (
+        ("expense", re.compile(
+            r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|"
+            r"account\s+was\s+debited|amount\s+debited|account\s+debited)\b",
+            re.I,
+        )),
+        ("income", re.compile(
+            r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|"
+            r"account\s+was\s+credited|amount\s+credited|account\s+credited)\b",
+            re.I,
+        )),
     )
-    operational_text = text[:narration.start()] if narration else text
+    explicit_directions = {
+        direction
+        for direction, pattern in explicit_patterns
+        if pattern.search(text)
+    }
+    if len(explicit_directions) > 1:
+        raise ValueError("Alert contains conflicting debit and credit transaction direction.")
+    if explicit_directions:
+        return next(iter(explicit_directions))
+
+    # Labels mark descriptive fields whose verbs refer to a counterparty or
+    # explanation, not the account movement itself. Exclude each field through
+    # the next recognised transaction-field boundary, not merely the first word.
+    descriptive_labels = re.compile(
+        r"\b(?:transaction\s+)?(?:narration|description|merchant\s+details|"
+        r"beneficiary\s+details|remarks|purpose)\s*[:=-]",
+        re.I,
+    )
+    field_labels = re.compile(
+        r"\b(?:transaction\s+type|transaction\s+amount|transaction\s+currency|"
+        r"transaction\s+date|date\s+and\s+time|reference|transaction\s+(?:id|no\.?))\b",
+        re.I,
+    )
+    spans: list[tuple[int, int]] = []
+    for label in descriptive_labels.finditer(text):
+        next_field = field_labels.search(text, label.end())
+        spans.append((label.start(), next_field.start() if next_field else len(text)))
+
+    operational_chars = list(text)
+    for begin, finish in spans:
+        for index in range(begin, finish):
+            if operational_chars[index] != "\n":
+                operational_chars[index] = " "
+    operational_text = "".join(operational_chars)
+
     weak_debit = bool(_DEBIT.search(operational_text))
     weak_credit = bool(_CREDIT.search(operational_text))
-
-    if explicit_debit:
-        if weak_credit and not explicit_credit:
-            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-        return "expense"
-    if explicit_credit:
-        if weak_debit and not explicit_debit:
-            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-        return "income"
     if weak_debit and weak_credit:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
     if weak_debit:

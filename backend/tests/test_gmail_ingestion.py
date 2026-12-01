@@ -758,3 +758,77 @@ def test_html_extraction_preserves_table_row_and_cell_boundaries() -> None:
     )
     assert row.amount == Decimal("36281.56")
     assert row.currency == "NGN"
+
+
+def test_direction_uses_transaction_type_not_opposite_verb_in_narration() -> None:
+    debit = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Transaction Notification",
+        body=(
+            "Transaction Type: DEBIT\n"
+            "Transaction Amount NGN 500.00\n"
+            "Transaction Currency NGN\n"
+            "Transaction Narration: Refund for a previous purchase"
+        ),
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert debit.type == "expense"
+
+    credit = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Transaction Notification",
+        body=(
+            "Transaction Type: CREDIT\n"
+            "Transaction Amount NGN 500.00\n"
+            "Transaction Currency NGN\n"
+            "Transaction Narration: Payment for purchase from merchant"
+        ),
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert credit.type == "income"
+
+
+def test_direction_ignores_transfer_and_refund_words_in_descriptive_fields() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Transaction Notification",
+        body=(
+            "Transaction Type CREDIT\n"
+            "Transaction Amount NGN 750.00\n"
+            "Transaction Currency NGN\n"
+            "Beneficiary Details: Refund desk - transfer from merchant"
+        ),
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert row.type == "income"
+
+
+def test_direction_rejects_conflicting_authoritative_transaction_fields() -> None:
+    with pytest.raises(ValueError, match="conflicting debit and credit"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Debit Alert",
+            body=(
+                "Transaction Type CREDIT\n"
+                "Transaction Amount NGN 100.00\n"
+                "Transaction Currency NGN"
+            ),
+            email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+        )
+
+
+def test_direction_still_uses_plain_transaction_language_without_type_field() -> None:
+    debit = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Payment confirmation",
+        body="Your payment of USD 25.00 was successful.",
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    credit = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Money received",
+        body="You received USD 25.00 from a customer.",
+        email_date="Tue, 1 Dec 2026 10:00:00 +0100",
+    )
+    assert debit.type == "expense"
+    assert credit.type == "income"
