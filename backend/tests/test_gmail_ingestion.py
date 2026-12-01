@@ -540,3 +540,63 @@ def test_provider_neutral_parser_rejects_conflicting_direction_and_multiple_amou
             ),
             email_date="Sun, 29 Nov 2026 10:00:00 +0000",
         )
+
+def test_parser_excludes_available_amount_and_rejects_multiple_transaction_amounts() -> None:
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Debit Alert",
+            body=(
+                "Your account was debited NGN 500.00. "
+                "Available Amount: NGN 9000.00 on 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount NGN 100.00. "
+                "Transaction Amount NGN 200.00 on 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+
+def test_parser_does_not_borrow_currency_from_balance() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Debit Alert",
+        body=(
+            "Available balance NGN 500.00. "
+            "Transaction Amount USD 10.00 on 2026-11-30."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("10.00")
+    assert row.currency == "USD"
+
+
+def test_parser_prioritizes_explicit_credit_over_purchase_narration() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Credit Alert",
+        body=(
+            "Your account was credited NGN 100.00 on 2026-11-30. "
+            "Narration: purchase refund."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.type == "income"
+
+
+def test_parser_rejects_invalid_transaction_date_even_when_email_date_is_valid() -> None:
+    with pytest.raises(ValueError, match="transaction date is invalid"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Debit Alert",
+            body="Your account was debited NGN 125.50 on 31/02/2026.",
+            email_date="Tue, 1 Dec 2026 10:00:00 +0000",
+        )
