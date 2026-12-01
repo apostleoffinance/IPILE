@@ -600,3 +600,12 @@ def test_parser_rejects_invalid_transaction_date_even_when_email_date_is_valid()
             body="Your account was debited NGN 125.50 on 31/02/2026.",
             email_date="Tue, 1 Dec 2026 10:00:00 +0000",
         )
+
+def test_reference_currency_prefix_is_not_parsed_as_an_amount() -> None:
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Credit Alert",
+        body="You received USD 125.50 on 26/11/2026. Ref: USD123456",
+    )
+    assert row.amount == Decimal("125.50")
+    assert row.currency == "USD"
