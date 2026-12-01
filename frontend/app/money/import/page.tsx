@@ -60,7 +60,11 @@ export default function ImportPage() {
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
 
   async function refreshEmailReview() {
-    const jobs = await getImportReview();
+    const [jobs, connection] = await Promise.all([
+      getImportReview(),
+      getGmailConnection().catch(() => null),
+    ]);
+    if (connection) setGmail(connection);
     const pendingEmailJobs = jobs.filter((job) => job.source === "email");
     setEmailJobs(pendingEmailJobs);
     setReviewAccounts((current) => {
@@ -300,7 +304,7 @@ export default function ImportPage() {
                     <Button type="button" size="sm" variant="ghost" disabled={gmailBusy} onClick={() => void onDisconnectGmail()}>Disconnect Gmail</Button>
                   </div>
                   {(gmail.last_sync_summary?.last_checked_at || gmail.last_sync_at) ? <p className="text-xs text-muted">Last checked: {new Date(gmail.last_sync_summary?.last_checked_at ?? gmail.last_sync_at!).toLocaleString()}</p> : null}
-                  {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="space-y-1 text-xs text-muted"><p>Latest sync: {summary.scanned} checked · {summary.queued} newly queued · {summary.auto_posted} recorded automatically · {summary.rejected} rejected · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p><p>Current email queue: {summary.pending_review_total} awaiting review · {summary.rejected_total} rejected alerts</p></div>; })() : null}
+                  {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="space-y-1 text-xs text-muted"><p>Latest sync: {summary.scanned} checked · {summary.queued} newly queued · {summary.auto_posted} recorded automatically · {summary.rejected} rejected · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p><p>Current email queue: {gmail.review_queue.pending_review} awaiting review · {gmail.review_queue.rejected} rejected alerts</p></div>; })() : null}
                   {gmail.last_error ? <p className="text-xs text-danger">{gmail.last_error}</p> : null}
                 </>
               ) : (
