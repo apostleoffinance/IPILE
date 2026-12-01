@@ -48,12 +48,24 @@ class ImportAdapter(Protocol):
 
 def _parse_date(raw: str) -> date:
     text = raw.strip()
+    # Keep date-only and date-time formats together so every import source
+    # uses the same parsing contract. Bank alerts commonly omit seconds or
+    # use month-first dates, while statement imports may include full seconds.
     for fmt in (
         "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d",
         "%d-%m-%Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y",
+        "%d %b %Y %H:%M", "%d %B %Y %H:%M",
+        "%d-%b-%Y %H:%M", "%d-%m-%Y %H:%M",
+        "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M",
+        "%m/%d/%Y %H:%M", "%Y/%m/%d %H:%M",
+        "%b %d, %Y %H:%M:%S", "%B %d, %Y %H:%M:%S",
+        "%b %d %Y %H:%M:%S", "%B %d %Y %H:%M:%S",
+        "%b %d, %Y %H:%M", "%B %d, %Y %H:%M",
+        "%b %d %Y %H:%M", "%B %d %Y %H:%M",
         "%d %b %Y %H:%M:%S", "%d %B %Y %H:%M:%S",
         "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M:%S",
         "%m/%d/%Y %H:%M:%S", "%d-%m-%Y %H:%M:%S",
+        "%d-%b-%Y %H:%M:%S", "%Y/%m/%d %H:%M:%S",
     ):
         try:
             return datetime.strptime(text, fmt).date()
