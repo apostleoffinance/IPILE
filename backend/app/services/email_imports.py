@@ -190,7 +190,12 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str) -> str:
-    # Explicit transaction fields outrank narration and merchant descriptions.
+    """Resolve direction from transaction language, not merchant narration.
+
+    Explicit debit/credit fields take precedence over descriptive narration.
+    However, a contradictory transaction verb elsewhere in the operational
+    part of the alert is a conflict and must not be silently ignored.
+    """
     explicit_debit = bool(re.search(
         r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|account\s+was\s+debited|amount\s+debited)\b",
         text, re.I,
@@ -201,17 +206,30 @@ def _extract_direction(text: str) -> str:
     ))
     if explicit_debit and explicit_credit:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
+
+    # Narration/description can mention a purchase, refund, or transfer as
+    # context for the counterparty. It is not the ledger direction.
+    narration = re.search(
+        r"\b(?:narration|description|merchant\s+details|transaction\s+remarks)\s*[:=-]",
+        text, re.I,
+    )
+    operational_text = text[:narration.start()] if narration else text
+    weak_debit = bool(_DEBIT.search(operational_text))
+    weak_credit = bool(_CREDIT.search(operational_text))
+
     if explicit_debit:
+        if weak_credit and not explicit_credit:
+            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
         return "expense"
     if explicit_credit:
+        if weak_debit and not explicit_debit:
+            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
         return "income"
-    debit = bool(_DEBIT.search(text))
-    credit = bool(_CREDIT.search(text))
-    if debit and credit:
+    if weak_debit and weak_credit:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-    if debit:
+    if weak_debit:
         return "expense"
-    if credit:
+    if weak_credit:
         return "income"
     raise ValueError("Could not determine whether this alert is a debit or credit.")
 
