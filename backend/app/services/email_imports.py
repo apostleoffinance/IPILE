@@ -137,6 +137,8 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         score = 0.98 if label else 0.78
         if re.search(r"\b(total|amount|paid|sent|received|debited|credited)\b", before, re.I):
             score = max(score, 0.88)
+        if re.search(r"\b(debit(?:ed)?|credit(?:ed)?|received|paid|sent)\b", before, re.I):
+            score = max(score, 0.95)
         currency = _currency_from_context(text, match.start(), match.end(), match)
         candidates.append((match.start(), match.end(), amount, currency, score))
 
