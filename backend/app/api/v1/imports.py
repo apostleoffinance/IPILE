@@ -603,6 +603,8 @@ def receive_inbound_email(
                 "external_id": row.external_id,
                 "merchant": row.merchant,
                 "category_name": row.category_name,
+                "extraction_confidence": row.extraction_confidence,
+                "warnings": list(row.warnings),
             }],
         },
     )
