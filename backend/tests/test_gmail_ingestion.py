@@ -935,7 +935,7 @@ def test_gmail_sync_persists_outcomes_backlog_and_safe_message_timestamps(
             "subject": "Credit Alert",
             "body": "Your account was credited NGN 1,000.00 on 26/11/2026. Ref: SYNC12345",
             "date": "Thu, 26 Nov 2026 09:00:00 +0000",
-            "message_id": "message-1",
+            "message_id": "message-0",
             "authentication_results": "mx; dmarc=pass header.from=bank.example",
             "internal_date": "1795683601000",
         },
