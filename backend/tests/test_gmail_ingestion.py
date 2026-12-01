@@ -452,5 +452,11 @@ def test_rejection_reason_has_stable_failure_category() -> None:
     from app.services.email_imports import classify_bank_alert_rejection
 
     assert classify_bank_alert_rejection("Bank alert date is missing.") == "date"
-    assert (\n        classify_bank_alert_rejection("Could not determine debit or credit.")\n        == "transaction_direction"\n    )
-    assert (\n        classify_bank_alert_rejection("Sender authentication did not pass DMARC.")\n        == "sender_authentication"\n    )
+    assert (
+        classify_bank_alert_rejection("Could not determine debit or credit.")
+        == "transaction_direction"
+    )
+    assert (
+        classify_bank_alert_rejection("Sender authentication did not pass DMARC.")
+        == "sender_authentication"
+    )
