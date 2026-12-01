@@ -135,9 +135,15 @@ def parse_bank_alert(
     if amount <= 0:
         raise ValueError("Transaction amount must be greater than zero.")
 
-    if re.search(r"\b(debit alert|debited|withdrawal|purchase|transfer to|was debited|your transfer of)\b", lowered):
+    if re.search(
+        r"\b(debit alert|debited|withdrawal|purchase|transfer to|was debited|your transfer of)\b",
+        lowered,
+    ):
         tx_type = "expense"
-    elif re.search(r"\b(credit alert|credited|deposit received|transfer received|was credited)\b", lowered):
+    elif re.search(
+        r"\b(credit alert|credited|deposit received|transfer received|was credited)\b",
+        lowered,
+    ):
         tx_type = "income"
     else:
         raise ValueError("Could not determine whether this alert is a debit or credit.")
