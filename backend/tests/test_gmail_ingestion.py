@@ -329,3 +329,79 @@ def test_gmail_prefers_plain_text_when_multipart_alternative_contains_both() -> 
     })
 
     assert message["body"] == "Debit NGN 5,000.00"
+
+
+
+def test_gmail_oauth_callback_logs_failure_stage_without_exception_details(
+    client: TestClient, monkeypatch, caplog
+) -> None:
+    import logging
+    from urllib.parse import parse_qs, urlsplit
+
+    from cryptography.fernet import Fernet
+
+    from app.api.v1 import gmail as gmail_api
+    from app.core.config import Settings
+    from app.services import gmail as gmail_service
+
+    register(client, "gmail-oauth-failure@example.com")
+    settings = Settings(
+        gmail_oauth_client_id="google-client",
+        gmail_oauth_client_secret="google-secret",
+        gmail_oauth_redirect_uri="https://api.ipile.app/api/v1/imports/gmail/callback",
+        gmail_sync_secret="sync-secret",
+        gmail_token_encryption_key=Fernet.generate_key().decode("ascii"),
+        gmail_allowed_sender_domains="bank.example",
+        cors_origins="https://ipile.app",
+    )
+    monkeypatch.setattr(gmail_api, "get_settings", lambda: settings)
+    monkeypatch.setattr(gmail_service, "get_settings", lambda: settings)
+
+    started = client.post("/api/v1/imports/gmail/connect")
+    query = parse_qs(urlsplit(started.json()["authorization_url"]).query)
+    state = query["state"][0]
+
+    def fail_exchange(_code: str) -> dict:
+        raise RuntimeError("must-not-appear-in-logs")
+
+    monkeypatch.setattr(gmail_api, "exchange_code", fail_exchange)
+    with caplog.at_level(logging.ERROR, logger="app.api.v1.gmail"):
+        callback = client.get(
+            "/api/v1/imports/gmail/callback",
+            params={"code": "sensitive-one-time-code", "state": state},
+            follow_redirects=False,
+        )
+
+    assert callback.status_code == 303
+    assert "gmail=error" in callback.headers["location"]
+    assert "stage=token_exchange" in caplog.text
+    assert "exception_type=RuntimeError" in caplog.text
+    assert "must-not-appear-in-logs" not in caplog.text
+    assert "sensitive-one-time-code" not in caplog.text
+
+
+def test_oauth_callback_access_log_redacts_query_string() -> None:
+    import logging
+
+    from app.main import OAuthCallbackQueryRedactionFilter
+
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %s',
+        (
+            "127.0.0.1",
+            "GET",
+            "/api/v1/imports/gmail/callback?code=secret&state=private",
+            "1.1",
+            303,
+        ),
+        None,
+    )
+
+    assert OAuthCallbackQueryRedactionFilter().filter(record)
+    assert record.args[2] == "/api/v1/imports/gmail/callback"
+    assert "secret" not in str(record.args)
+    assert "private" not in str(record.args)
