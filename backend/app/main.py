@@ -12,7 +12,6 @@ from app.core.db import get_db
 from app.core.monitoring import RequestContextMiddleware, initialize_error_reporting
 
 
-
 class OAuthCallbackQueryRedactionFilter(logging.Filter):
     """Remove OAuth callback query strings from Uvicorn access logs."""
 
