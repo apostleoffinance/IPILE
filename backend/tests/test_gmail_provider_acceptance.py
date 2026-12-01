@@ -45,21 +45,25 @@ def _gmail_message(fixture: dict) -> dict:
 
 
 def test_provider_fixture_matrix_classifies_and_extracts_expected_values() -> None:
+    from app.services.gmail import extract_message
+
     for fixture in _fixtures():
+        extracted = extract_message(_gmail_message(fixture))
+        body = extracted["body"]
         if fixture["kind"] == "ignored":
             assert classify_bank_alert_intent(
-                fixture["subject"], fixture["body"]
+                fixture["subject"], body
             ) == fixture["expected"]["intent"], fixture["id"]
             continue
 
         assert classify_bank_alert_intent(
-            fixture["subject"], fixture["body"]
+            fixture["subject"], body
         ) == "transaction_alert", fixture["id"]
         row = parse_bank_alert(
             sender=fixture["sender"],
             subject=fixture["subject"],
-            body=fixture["body"],
-            email_date="Tue, 1 Dec 2026 10:00:00 +0000",
+            body=body,
+            email_date=extracted["date"],
             message_id=fixture["id"],
         )
         expected = fixture["expected"]
