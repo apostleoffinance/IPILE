@@ -424,7 +424,10 @@ def test_conflicting_postmark_alert_is_rejected_without_retry(
             "To": mailbox.json()["address"],
             "From": "alerts@bank.example",
             "Subject": "Debit Alert",
-            "TextBody": "Your account was debited NGN 5,000.00 and then credited. Available balance NGN 45,000.00.",
+            "TextBody": (
+                "Your account was debited NGN 5,000.00 and then credited. "
+                "Available balance NGN 45,000.00."
+            ),
             "Date": "Sun, 15 Nov 2026 10:00:00 +0100",
             "MessageID": "postmark-rejected-0001",
         },
