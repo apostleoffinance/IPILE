@@ -90,7 +90,7 @@ def test_freeze_snapshot_does_not_change_balances(client: TestClient) -> None:
 
 
 def test_insights_include_detected_recurring_payment(client: TestClient) -> None:
-    from datetime import date
+    from datetime import date, timedelta
 
     from app.services.recurring import add_months
 
@@ -99,7 +99,7 @@ def test_insights_include_detected_recurring_payment(client: TestClient) -> None
         "/api/v1/accounts",
         json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
     ).json()
-    anchor = date.today().replace(day=5)
+    anchor = date.today() - timedelta(days=1)
     for months_ago in (2, 1, 0):
         occurred_on = add_months(anchor, -months_ago)
         response = client.post(
