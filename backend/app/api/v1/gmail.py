@@ -6,7 +6,7 @@ import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
-from email.utils import parseaddr
+from email.utils import parseaddr, parsedate_to_datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import RedirectResponse
@@ -80,6 +80,32 @@ def _gmail_dmarc_passes_for_sender(sender: str, authentication_results: str) -> 
     return bool(match and sender_domain and match.group(1).lower() == sender_domain)
 
 
+def _message_diagnostic_timestamps(message: dict[str, str]) -> dict[str, str | None]:
+    """Return safe message receipt and processing timestamps; never include body content."""
+    received_at = None
+    internal_date = message.get("internal_date")
+    if internal_date:
+        try:
+            internal_ms = int(internal_date)
+            if internal_ms > 0:
+                received_at = datetime.fromtimestamp(internal_ms / 1000, tz=UTC)
+        except (TypeError, ValueError, OverflowError, OSError):
+            received_at = None
+    if received_at is None and message.get("date"):
+        try:
+            received_at = parsedate_to_datetime(message["date"])
+            if received_at.tzinfo is None:
+                received_at = received_at.replace(tzinfo=UTC)
+            else:
+                received_at = received_at.astimezone(UTC)
+        except (TypeError, ValueError, OverflowError):
+            received_at = None
+    return {
+        "received_at": received_at.isoformat() if received_at else None,
+        "processed_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str]) -> str:
     # Check delivery identity before any rejection path so overlapping sync
     # windows do not create duplicate rejected jobs.
@@ -104,11 +130,12 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             result={
                 "sender": message["from"][:200], "subject": message["subject"][:200],
                 "message_id": message["message_id"], "provider": "gmail",
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {"category": "sender_authentication", "reason": reason},
                 "errors": [reason],
             },
         ))
+        db.flush()
         return "rejected"
     intent = classify_bank_alert_intent(message["subject"], message["body"])
     if intent != "transaction_alert":
@@ -126,13 +153,14 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "provider": "gmail",
                 "subject": message["subject"][:200],
                 "intent": intent,
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {
                     "category": "non_transaction",
                     "reason": "Email was not classified as a transaction alert.",
                 },
             },
         ))
+        db.flush()
         return "ignored"
     if not message["body"]:
         reason = (
@@ -145,11 +173,12 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             result={
                 "sender": message["from"][:200], "subject": message["subject"][:200],
                 "message_id": message["message_id"], "provider": "gmail",
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {"category": "unsupported_format", "reason": reason},
                 "errors": [reason],
             },
         ))
+        db.flush()
         return "rejected"
     try:
         row = parse_bank_alert(
@@ -171,7 +200,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "message_id": message["message_id"],
                 "provider": "gmail",
                 "subject": message["subject"][:200],
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {
                     "category": classify_bank_alert_rejection(str(exc)),
                     "reason": str(exc),
@@ -179,6 +208,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "errors": [str(exc)],
             },
         ))
+        db.flush()
         return "rejected"
     if db.query(Transaction.id).filter(
         Transaction.household_id == connection.household_id,
@@ -217,6 +247,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             "sender": message["from"][:200],
             "message_id": message["message_id"],
             "provider": "gmail",
+            **_message_diagnostic_timestamps(message),
             "suggested_account_id": str(suggested.id) if suggested else None,
             "account_match": intelligence["account_match"],
             "intelligence": intelligence,
@@ -237,14 +268,22 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
     if household is not None:
         auto_posted = apply_alert_automation(db, household, job, row, suggested)
     db.add(job)
+    db.flush()
     return "auto_posted" if auto_posted else "queued"
 
 
 def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
     if not row.enabled or not row.refresh_token_encrypted:
-        return {"scanned": 0, "queued": 0, "rejected": 0, "ignored": 0}
+        return {
+            "scanned": 0, "queued": 0, "auto_posted": 0,
+            "rejected": 0, "ignored": 0, "duplicate": 0,
+            "pending_review_total": 0, "rejected_total": 0,
+        }
     token = refresh_access_token(decrypt_refresh_token(row.refresh_token_encrypted))
-    counts = {"scanned": 0, "queued": 0, "auto_posted": 0, "rejected": 0, "ignored": 0}
+    counts = {
+        "scanned": 0, "queued": 0, "auto_posted": 0,
+        "rejected": 0, "ignored": 0, "duplicate": 0,
+    }
     latest = row.last_message_internal_date or int(datetime.now(UTC).timestamp() * 1000)
     sender_domains = get_settings().gmail_sender_domain_list
     for item in list_recent_messages(token, row.last_message_internal_date, sender_domains):
@@ -257,9 +296,22 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
     row.last_message_internal_date = latest or None
     row.last_sync_at = datetime.now(UTC)
     row.last_error = None
+    db.flush()
+    counts["pending_review_total"] = db.query(ImportJob).filter(
+        ImportJob.household_id == row.household_id,
+        ImportJob.source == "email",
+        ImportJob.status == "pending_review",
+    ).count()
+    counts["rejected_total"] = db.query(ImportJob).filter(
+        ImportJob.household_id == row.household_id,
+        ImportJob.source == "email",
+        ImportJob.status == "rejected",
+    ).count()
+    row.last_sync_summary = {**counts, "last_checked_at": row.last_sync_at.isoformat()}
     db.add(row)
     db.commit()
-    return counts
+    return {**counts, "pending_review_total": counts["pending_review_total"],
+            "rejected_total": counts["rejected_total"]}
 
 
 @router.get("/gmail/connection")
@@ -270,11 +322,25 @@ def gmail_status(
     row = db.query(GmailConnection).filter(
         GmailConnection.household_id == ctx.household.id
     ).first()
+    review_queue = {"pending_review": 0, "rejected": 0}
+    if row and row.enabled:
+        review_queue["pending_review"] = db.query(ImportJob).filter(
+            ImportJob.household_id == ctx.household.id,
+            ImportJob.source == "email",
+            ImportJob.status == "pending_review",
+        ).count()
+        review_queue["rejected"] = db.query(ImportJob).filter(
+            ImportJob.household_id == ctx.household.id,
+            ImportJob.source == "email",
+            ImportJob.status == "rejected",
+        ).count()
     return {
         "connected": bool(row and row.enabled),
         "email_address": row.email_address if row and row.enabled else None,
         "last_sync_at": row.last_sync_at if row and row.enabled else None,
         "last_error": row.last_error if row and row.enabled else None,
+        "last_sync_summary": row.last_sync_summary if row and row.enabled else None,
+        "review_queue": review_queue,
     }
 
 
@@ -429,12 +495,19 @@ def gmail_sync_cron(
         "queued": 0,
         "auto_posted": 0,
         "rejected": 0,
+        "ignored": 0,
+        "duplicate": 0,
+        "pending_review_total": 0,
+        "rejected_total": 0,
         "failed": 0,
     }
     for row in rows:
         try:
             result = _sync_connection(db, row)
-            for key in ("scanned", "queued", "auto_posted", "rejected"):
+            for key in (
+                "scanned", "queued", "auto_posted", "rejected", "ignored", "duplicate",
+                "pending_review_total", "rejected_total",
+            ):
                 total[key] += result[key]
         except Exception:
             db.rollback()

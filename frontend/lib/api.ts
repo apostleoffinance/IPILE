@@ -869,8 +869,10 @@ export type ImportJob = {
   result: {
     sender?: string;
     subject?: string;
-    received_at?: string;
-    rejection?: { category: "amount" | "date" | "transaction_direction" | "currency" | "sender_authentication" | "unsupported_format"; reason: string };
+    received_at?: string | null;
+    processed_at?: string;
+    intent?: string;
+    rejection?: { category: string; reason: string };
     provider?: string;
     message_id?: string | null;
     suggested_account_id?: string | null;
@@ -1018,16 +1020,27 @@ export function correctEmailImport(
   });
 }
 
+export type GmailSyncSummary = {
+  scanned: number;
+  queued: number;
+  auto_posted: number;
+  rejected: number;
+  ignored: number;
+  duplicate: number;
+  last_checked_at: string;
+};
 export type GmailConnectionStatus = {
   connected: boolean;
   email_address: string | null;
   last_sync_at: string | null;
   last_error: string | null;
+  last_sync_summary: GmailSyncSummary | null;
+  review_queue: { pending_review: number; rejected: number };
 };
 export const getGmailConnection = () => request<GmailConnectionStatus>("/api/v1/imports/gmail/connection");
 export const connectGmail = () => request<{ authorization_url: string }>("/api/v1/imports/gmail/connect", { method: "POST" });
 export const disconnectGmail = () => request<{ connected: boolean }>("/api/v1/imports/gmail/disconnect", { method: "POST" });
-export const syncGmail = () => request<{ scanned: number; queued: number; auto_posted: number; rejected: number; ignored: number }>("/api/v1/imports/gmail/sync", { method: "POST" });
+export const syncGmail = () => request<GmailSyncSummary>("/api/v1/imports/gmail/sync", { method: "POST" });
 export type ImportAutomationMode = "review_everything" | "auto_trusted" | "full_automation";
 export const getImportPreferences = () => request<{ automation_mode: ImportAutomationMode }>("/api/v1/imports/preferences");
 export const updateImportPreferences = (automation_mode: ImportAutomationMode) =>

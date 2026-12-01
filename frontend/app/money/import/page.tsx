@@ -30,6 +30,7 @@ import {
   type Account,
   type ImportJob,
   type GmailConnectionStatus,
+  type GmailSyncSummary,
   type ImportAutomationMode,
 } from "@/lib/api";
 
@@ -55,11 +56,15 @@ export default function ImportPage() {
   const [mailboxBusy, setMailboxBusy] = useState(false);
   const [gmail, setGmail] = useState<GmailConnectionStatus | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
-  const [gmailSyncSummary, setGmailSyncSummary] = useState<{ scanned: number; queued: number; auto_posted: number; rejected: number; ignored: number } | null>(null);
+  const [gmailSyncSummary, setGmailSyncSummary] = useState<GmailSyncSummary | null>(null);
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
 
   async function refreshEmailReview() {
-    const jobs = await getImportReview();
+    const [jobs, connection] = await Promise.all([
+      getImportReview(),
+      getGmailConnection().catch(() => null),
+    ]);
+    if (connection) setGmail(connection);
     const pendingEmailJobs = jobs.filter((job) => job.source === "email");
     setEmailJobs(pendingEmailJobs);
     setReviewAccounts((current) => {
@@ -298,8 +303,8 @@ export default function ImportPage() {
                     <Button type="button" size="sm" variant="outline" disabled={gmailBusy} onClick={() => void onSyncGmail()}>{gmailBusy ? "Syncing..." : "Sync now"}</Button>
                     <Button type="button" size="sm" variant="ghost" disabled={gmailBusy} onClick={() => void onDisconnectGmail()}>Disconnect Gmail</Button>
                   </div>
-                  {gmail.last_sync_at ? <p className="text-xs text-muted">Last checked: {new Date(gmail.last_sync_at).toLocaleString()}</p> : null}
-                  {gmailSyncSummary ? <p className="text-xs text-muted">{gmailSyncSummary.scanned} messages checked · {gmailSyncSummary.queued} awaiting review · {gmailSyncSummary.auto_posted} recorded automatically · {gmailSyncSummary.rejected} rejected</p> : null}
+                  {(gmail.last_sync_summary?.last_checked_at || gmail.last_sync_at) ? <p className="text-xs text-muted">Last checked: {new Date(gmail.last_sync_summary?.last_checked_at ?? gmail.last_sync_at!).toLocaleString()}</p> : null}
+                  {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="space-y-1 text-xs text-muted"><p>Latest sync: {summary.scanned} checked · {summary.queued} newly queued · {summary.auto_posted} recorded automatically · {summary.rejected} rejected · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p><p>Current email queue: {gmail.review_queue.pending_review} awaiting review · {gmail.review_queue.rejected} rejected alerts</p></div>; })() : null}
                   {gmail.last_error ? <p className="text-xs text-danger">{gmail.last_error}</p> : null}
                 </>
               ) : (
@@ -364,6 +369,7 @@ export default function ImportPage() {
                     <span className="text-xs uppercase text-muted">{job.status.replaceAll("_", " ")}</span>
                   </div>
                   <p className="text-xs text-muted">From: {String(job.result?.sender ?? "Unknown sender")}</p>
+                  {job.result?.received_at ? <p className="text-xs text-muted">Received {new Date(job.result.received_at).toLocaleString()} · Processed {job.result.processed_at ? new Date(job.result.processed_at).toLocaleString() : "time unavailable"}</p> : null}
                   {row ? (
                     <div className="grid gap-1 text-sm sm:grid-cols-2">
                       <p>{row.date} · {row.type} · {row.currency ?? "Currency not detected"}</p>
@@ -385,6 +391,7 @@ export default function ImportPage() {
                       <div className="grid gap-1 text-xs text-muted sm:grid-cols-2">
                         <p>Subject: {job.result?.subject ?? job.filename ?? "Bank alert"}</p>
                         <p>Received: {job.result?.received_at ? new Date(job.result.received_at).toLocaleString() : "Timestamp unavailable"}</p>
+                        <p>Processed: {job.result?.processed_at ? new Date(job.result.processed_at).toLocaleString() : "Timestamp unavailable"}</p>
                         <p>Source: {(job.result?.provider ?? job.source).toUpperCase()}</p>
                         <p>Failure category: {(job.result?.rejection?.category ?? "unsupported_format").replaceAll("_", " ")}</p>
                       </div>

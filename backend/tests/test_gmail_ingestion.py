@@ -872,3 +872,145 @@ def test_direction_rejects_conflicting_direct_movements_with_authoritative_field
             ),
             email_date="Tue, 1 Dec 2026 10:00:00 +0100",
         )
+
+
+def test_gmail_diagnostic_timestamp_prefers_gmail_internal_date() -> None:
+    from datetime import UTC, datetime
+
+    from app.api.v1.gmail import _message_diagnostic_timestamps
+
+    internal_ms = 1795683600000
+    result = _message_diagnostic_timestamps({
+        "internal_date": str(internal_ms),
+        "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+    })
+    expected = datetime.fromtimestamp(internal_ms / 1000, tz=UTC).isoformat()
+    assert result["received_at"] == expected
+    assert result["processed_at"] is not None
+    assert result["processed_at"] != result["received_at"]
+
+    fallback = _message_diagnostic_timestamps({
+        "internal_date": "0",
+        "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+    })
+    assert fallback["received_at"] == "2026-11-26T09:00:00+00:00"
+
+
+def test_gmail_sync_persists_outcomes_backlog_and_safe_message_timestamps(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.api.v1 import gmail as gmail_api
+    from app.core.config import Settings
+    from app.models.gmail import GmailConnection
+    from app.models.household import Household
+    from app.models.imports import ImportJob
+    from tests.conftest import TestingSessionLocal
+
+    register(client, "gmail-stage-four@example.com")
+    with TestingSessionLocal() as db:
+        household = db.query(Household).one()
+        db.add(GmailConnection(
+            household_id=household.id,
+            enabled=True,
+            email_address="alerts@example.com",
+            refresh_token_encrypted="encrypted-placeholder",
+        ))
+        db.commit()
+
+    settings = Settings(gmail_allowed_sender_domains="bank.example")
+    monkeypatch.setattr(gmail_api, "get_settings", lambda: settings)
+    monkeypatch.setattr(gmail_api, "decrypt_refresh_token", lambda _value: "refresh-token")
+    monkeypatch.setattr(gmail_api, "refresh_access_token", lambda _value: "access-token")
+    monkeypatch.setattr(
+        gmail_api,
+        "list_recent_messages",
+        lambda *_args: [{"id": f"message-{index}"} for index in range(4)],
+    )
+    message_by_id = {
+        "message-0": {
+            "from": "alerts@bank.example",
+            "subject": "Credit Alert",
+            "body": "Your account was credited NGN 1,000.00 on 26/11/2026. Ref: SYNC12345",
+            "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+            "message_id": "message-0",
+            "authentication_results": "mx; dmarc=pass header.from=bank.example",
+            "internal_date": "1795683600000",
+        },
+        "message-1": {
+            "from": "alerts@bank.example",
+            "subject": "Credit Alert",
+            "body": "Your account was credited NGN 1,000.00 on 26/11/2026. Ref: SYNC12345",
+            "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+            "message_id": "message-0",
+            "authentication_results": "mx; dmarc=pass header.from=bank.example",
+            "internal_date": "1795683601000",
+        },
+        "message-2": {
+            "from": "alerts@bank.example",
+            "subject": "Debit Alert",
+            "body": (
+                "Your account was debited NGN 1,000.00 and NGN 2,000.00 "
+                "on 26/11/2026."
+            ),
+            "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+            "message_id": "message-2",
+            "authentication_results": "mx; dmarc=pass header.from=bank.example",
+            "internal_date": "1795683602000",
+        },
+        "message-3": {
+            "from": "alerts@bank.example",
+            "subject": "Monthly Statement Available",
+            "body": "Your monthly statement is ready.",
+            "date": "Thu, 26 Nov 2026 09:00:00 +0000",
+            "message_id": "message-3",
+            "authentication_results": "mx; dmarc=pass header.from=bank.example",
+            "internal_date": "1795683603000",
+        },
+    }
+    monkeypatch.setattr(gmail_api, "fetch_message", lambda _token, message_id: {"id": message_id})
+    monkeypatch.setattr(gmail_api, "extract_message", lambda raw: message_by_id[raw["id"]])
+
+    response = client.post("/api/v1/imports/gmail/sync")
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["scanned"] == 4
+    assert summary["queued"] == 1
+    assert summary["duplicate"] == 1
+    assert summary["rejected"] == 1
+    assert summary["ignored"] == 1
+    assert summary["pending_review_total"] == 1
+    assert summary["rejected_total"] == 1
+
+    status = client.get("/api/v1/imports/gmail/connection")
+    assert status.status_code == 200
+    assert status.json()["last_sync_summary"]["scanned"] == 4
+    assert status.json()["last_sync_summary"]["duplicate"] == 1
+    assert status.json()["last_sync_summary"]["last_checked_at"]
+    assert status.json()["review_queue"] == {"pending_review": 1, "rejected": 1}
+
+    with TestingSessionLocal() as db:
+        jobs = db.query(ImportJob).filter(
+            ImportJob.household_id == db.query(Household).one().id,
+            ImportJob.source == "email",
+        ).all()
+        assert len(jobs) == 3
+        for job in jobs:
+            assert job.result.get("received_at")
+            assert job.result.get("processed_at")
+            assert "Your account was credited" not in str(job.result)
+            assert "Your monthly statement is ready" not in str(job.result)
+        rejected = next(job for job in jobs if job.status == "rejected")
+        assert rejected.result["rejection"]["category"] == "amount"
+        queued = next(job for job in jobs if job.status == "pending_review")
+        assert queued.result["received_at"] == "2026-11-26T09:00:00+00:00"
+        queued.status = "completed"
+        db.add(queued)
+        db.commit()
+
+    refreshed_status = client.get("/api/v1/imports/gmail/connection")
+    assert refreshed_status.status_code == 200
+    assert refreshed_status.json()["last_sync_summary"]["scanned"] == 4
+    assert refreshed_status.json()["review_queue"] == {
+        "pending_review": 0,
+        "rejected": 1,
+    }
