@@ -54,7 +54,7 @@ _NON_TRANSACTION_CONTEXT = re.compile(
 )
 _DEBIT = re.compile(
     r"\b(debit(?:ed)?|withdraw(?:n|al)?|spent|purchase|paid|sent|outgoing|"
-    r"payment\s+to|transfer\s+to|cash\s+out|pos\s+transaction|"
+    r"payment\s+(?:to|of)|transfer\s+(?:to|of)|your\s+transfer|cash\s+out|pos\s+transaction|"
     r"was\s+deducted|deducted|charged)\b",
     re.IGNORECASE,
 )
