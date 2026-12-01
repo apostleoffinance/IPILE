@@ -19,7 +19,11 @@ from app.models.gmail import GmailConnection
 from app.models.household import Household
 from app.models.imports import ImportJob
 from app.models.transaction import Transaction
-from app.services.email_imports import (\n    apply_alert_automation,\n    classify_bank_alert_rejection,\n    parse_bank_alert,\n)
+from app.services.email_imports import (
+    apply_alert_automation,
+    classify_bank_alert_rejection,
+    parse_bank_alert,
+)
 from app.services.gmail import (
     authorization_url,
     decrypt_refresh_token,
@@ -95,7 +99,10 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
         ))
         return "rejected"
     if not message["body"]:
-        reason = (\n            "Email has no readable text body; this format is not supported "\n            "by the email parser."\n        )
+        reason = (
+            "Email has no readable text body; this format is not supported "
+            "by the email parser."
+        )
         db.add(ImportJob(
             household_id=connection.household_id, source="email",
             filename=message["subject"][:200], status="rejected", error_count=1,
@@ -136,7 +143,10 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "provider": "gmail",
                 "subject": message["subject"][:200],
                 "received_at": datetime.now(UTC).isoformat(),
-                "rejection": {\n                    "category": classify_bank_alert_rejection(str(exc)),\n                    "reason": str(exc),\n                },
+                "rejection": {
+                    "category": classify_bank_alert_rejection(str(exc)),
+                    "reason": str(exc),
+                },
                 "errors": [str(exc)],
             },
         ))
