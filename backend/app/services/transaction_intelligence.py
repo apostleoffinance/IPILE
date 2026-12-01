@@ -58,28 +58,49 @@ def _token(value: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (value or "").lower())
 
 
-def sender_institution_key(sender: str) -> str:
+_NON_INSTITUTION_DOMAIN_LABELS = {
+    "alerts", "alert", "notify", "notification", "mail", "email", "no",
+    "noreply", "support", "secure", "message", "messages", "service",
+    "services", "com", "net", "org", "co", "uk", "ng", "io", "app",
+}
+
+
+def _sender_domain_labels(sender: str) -> list[str]:
     address = parseaddr(sender)[1] or sender
-    domain = address.rsplit("@", 1)[-1].lower()
-    root = domain.split(".", 1)[0]
-    normalized = _token(root)
+    domain = address.rsplit("@", 1)[-1].lower().strip(".")
+    return [
+        _token(label) for label in domain.split(".")
+        if _token(label) and _token(label) not in _NON_INSTITUTION_DOMAIN_LABELS
+    ]
+
+
+def sender_institution_key(sender: str) -> str:
+    labels = _sender_domain_labels(sender)
     for canonical, aliases in _INSTITUTION_ALIASES.items():
-        if normalized in aliases:
+        if any(label in aliases for label in labels):
             return canonical
-    return normalized
+    # Unknown providers remain matchable without adding a bank-specific alias:
+    # use the most descriptive sender-domain label, never the mailbox local part.
+    return max(labels, key=len) if labels else ""
 
 
 def match_alert_account(
     accounts: list[Account], sender: str, currency: str | None
 ) -> tuple[Account | None, str]:
-    """Return an account only for a unique institution match."""
+    """Match known aliases or exact normalized sender-domain institution names."""
     institution_key = sender_institution_key(sender)
-    matches = [
-        account for account in accounts
-        if _token(account.institution) in _INSTITUTION_ALIASES.get(
-            institution_key, {institution_key}
-        )
-    ]
+    known_aliases = _INSTITUTION_ALIASES.get(institution_key)
+    if known_aliases:
+        matches = [
+            account for account in accounts
+            if _token(account.institution) in known_aliases
+        ]
+    else:
+        domain_labels = set(_sender_domain_labels(sender))
+        matches = [
+            account for account in accounts
+            if _token(account.institution) and _token(account.institution) in domain_labels
+        ]
     if len(matches) != 1:
         return None, "needs_selection" if not matches else "ambiguous_institution"
     account = matches[0]
