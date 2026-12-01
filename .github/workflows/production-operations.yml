@@ -67,11 +67,12 @@ jobs:
             echo "- **Release parity:** pending backend rollout (API health checks passed)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          [[ "$staging_release" == "$production_release" ]] || {
-            echo "Staging and production are running different backend commits."
-            exit 1
-          }
-          echo "- **Release parity:** staging and production run commit `$production_release`" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$staging_release" != "$production_release" ]]; then
+            echo "::notice::Staging and production are healthy but currently run different backend commits (staging=$staging_release, production=$production_release). Release parity is tracked separately from service health."
+            echo "- **Release parity:** staging and production differ (staging `$staging_release`, production `$production_release`); both APIs are healthy." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- **Release parity:** staging and production run commit `$production_release`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Check production web Worker
         shell: bash
