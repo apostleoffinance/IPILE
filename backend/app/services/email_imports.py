@@ -125,7 +125,6 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     for match in _AMOUNT_TOKEN.finditer(text):
         raw = match.group("amount")
         before = text[max(0, match.start() - 120):match.start()]
-        after = text[match.end():min(len(text), match.end() + 100)]
 
         # Ignore bare numbers unless adjacent to a transaction/amount label.
         if not match.group("code") and not match.group("symbol"):
@@ -183,18 +182,30 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
 
 
 def _extract_direction(text: str) -> str:
+    # Explicit transaction fields outrank narration and merchant descriptions.
+    explicit_debit = bool(re.search(
+        r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|account\s+was\s+debited|amount\s+debited)\b",
+        text, re.I,
+    ))
+    explicit_credit = bool(re.search(
+        r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|account\s+was\s+credited|amount\s+credited)\b",
+        text, re.I,
+    ))
+    if explicit_debit and explicit_credit:
+        raise ValueError("Alert contains conflicting debit and credit transaction direction.")
+    if explicit_debit:
+        return "expense"
+    if explicit_credit:
+        return "income"
     debit = bool(_DEBIT.search(text))
     credit = bool(_CREDIT.search(text))
     if debit and credit:
-        # Refund/reversal language can legitimately accompany a debit alert.
-        # Do not guess which event the email represents.
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
     if debit:
         return "expense"
     if credit:
         return "income"
     raise ValueError("Could not determine whether this alert is a debit or credit.")
-
 
 def _extract_alert_date(text: str, email_date: str | None):
     for pattern in _DATE_PATTERNS:
@@ -209,15 +220,14 @@ def _extract_alert_date(text: str, email_date: str | None):
                 pass
         try:
             return _parse_date(raw)
-        except (TypeError, ValueError):
-            continue
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Bank alert transaction date is invalid.") from exc
     if email_date:
         try:
             return parsedate_to_datetime(email_date).date()
         except (TypeError, ValueError, OverflowError):
             pass
-    raise ValueError("Bank alert date is missing or invalid.")
-
+    raise ValueError("Bank alert has no transaction date or valid provider message date.")
 
 def _description(subject: str, text: str) -> str:
     labels = (
