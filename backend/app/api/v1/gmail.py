@@ -133,6 +133,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "errors": [reason],
             },
         ))
+        db.flush()
         return "rejected"
     intent = classify_bank_alert_intent(message["subject"], message["body"])
     if intent != "transaction_alert":
@@ -157,6 +158,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 },
             },
         ))
+        db.flush()
         return "ignored"
     if not message["body"]:
         reason = (
@@ -174,6 +176,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "errors": [reason],
             },
         ))
+        db.flush()
         return "rejected"
     try:
         row = parse_bank_alert(
@@ -203,6 +206,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "errors": [str(exc)],
             },
         ))
+        db.flush()
         return "rejected"
     if db.query(Transaction.id).filter(
         Transaction.household_id == connection.household_id,
@@ -262,6 +266,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
     if household is not None:
         auto_posted = apply_alert_automation(db, household, job, row, suggested)
     db.add(job)
+    db.flush()
     return "auto_posted" if auto_posted else "queued"
 
 
