@@ -112,8 +112,9 @@ class _HTMLTextExtractor(HTMLParser):
     """Extract readable text from HTML-only bank alerts without script/style noise."""
 
     _BLOCK_TAGS = {
-        "br", "div", "li", "p", "td", "th", "tr", "table", "h1", "h2", "h3",
+        "br", "div", "li", "p", "tr", "table", "h1", "h2", "h3",
     }
+    _CELL_TAGS = {"td", "th"}
     _IGNORED_TAGS = {"head", "script", "style"}
 
     def __init__(self) -> None:
@@ -126,13 +127,15 @@ class _HTMLTextExtractor(HTMLParser):
         if tag in self._IGNORED_TAGS:
             self._ignored_depth += 1
         elif not self._ignored_depth and tag in self._BLOCK_TAGS:
-            self.parts.append(" ")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._IGNORED_TAGS and self._ignored_depth:
             self._ignored_depth -= 1
         elif not self._ignored_depth and tag in self._BLOCK_TAGS:
-            self.parts.append(" ")
+            self.parts.append("\n")
+        elif not self._ignored_depth and tag in self._CELL_TAGS:
+            self.parts.append(" | ")
 
     def handle_data(self, data: str) -> None:
         if not self._ignored_depth:
@@ -143,7 +146,8 @@ def _html_to_text(value: str) -> str:
     parser = _HTMLTextExtractor()
     parser.feed(value)
     parser.close()
-    return " ".join("".join(parser.parts).split())
+    lines = [" ".join(line.split()) for line in "".join(parser.parts).splitlines()]
+    return "\n".join(line for line in lines if line)
 
 
 def _walk_parts(part: dict[str, Any]) -> tuple[list[str], list[str]]:
