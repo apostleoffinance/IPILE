@@ -25,7 +25,8 @@ _SYMBOL_CURRENCIES = {
 _AMOUNT_TOKEN = re.compile(
     rf"(?:(?P<code>\b{_CURRENCY_PATTERN}\b)\s*|"
     r"(?P<symbol>₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$)\s*)?"
-    r"(?P<amount>\(?-?[0-9][0-9,]*(?:\.[0-9]{1,4})?\)?)",
+    r"(?P<amount>\(?-?[0-9][0-9,]*(?:\.[0-9]{1,4})?\)?)"
+    r"(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 _REFERENCE = re.compile(
