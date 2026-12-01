@@ -460,3 +460,82 @@ def test_rejection_reason_has_stable_failure_category() -> None:
         classify_bank_alert_rejection("Sender authentication did not pass DMARC.")
         == "sender_authentication"
     )
+
+
+def test_provider_neutral_parser_handles_unseen_institution_and_multiple_currencies() -> None:
+    samples = [
+        (
+            "alerts@northstar-finance.example",
+            "Payment notification",
+            "Your card payment of GBP 42.80 was successful on 2026-11-28. Ref: NS123456",
+            "GBP",
+            "expense",
+            "42.80",
+        ),
+        (
+            "notify@river-wallet.example",
+            "Money received",
+            "You received KES 12,500.00 on 28 Nov 2026. Reference: RW123456",
+            "KES",
+            "income",
+            "12500.00",
+        ),
+        (
+            "mail@contoso-payments.example",
+            "Transfer completed",
+            "Transfer Amount: SGD 88.20; Transaction Date: 2026-11-29; Status: completed",
+            "SGD",
+            "expense",
+            "88.20",
+        ),
+    ]
+    for sender, subject, body, currency, direction, amount in samples:
+        row = parse_bank_alert(
+            sender=sender,
+            subject=subject,
+            body=body,
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
+        assert row.currency == currency
+        assert row.type == direction
+        assert row.amount == Decimal(amount)
+        assert row.extraction_confidence is not None
+
+
+def test_provider_neutral_parser_ignores_balance_after_transaction_amount() -> None:
+    row = parse_bank_alert(
+        sender="alerts@unlisted-institution.example",
+        subject="Payment confirmation",
+        body=(
+            "Your payment of USD 25.00 was successful. "
+            "Available balance USD 975.00. Date: 2026-11-29."
+        ),
+        email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("25.00")
+    assert row.currency == "USD"
+    assert row.type == "expense"
+
+
+def test_provider_neutral_parser_rejects_conflicting_direction_and_multiple_amounts() -> None:
+    with pytest.raises(ValueError, match="conflicting debit and credit"):
+        parse_bank_alert(
+            sender="alerts@unlisted-institution.example",
+            subject="Transaction update",
+            body=(
+                "Your account was debited USD 20.00 and then credited USD 20.00 "
+                "on 2026-11-29."
+            ),
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
+
+    with pytest.raises(ValueError, match="exactly one unambiguous"):
+        parse_bank_alert(
+            sender="alerts@unlisted-institution.example",
+            subject="Activity notification",
+            body=(
+                "Two payments were made: USD 20.00 and USD 30.00 "
+                "on 2026-11-29."
+            ),
+            email_date="Sun, 29 Nov 2026 10:00:00 +0000",
+        )
