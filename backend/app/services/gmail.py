@@ -128,8 +128,6 @@ class _HTMLTextExtractor(HTMLParser):
             self._ignored_depth += 1
         elif not self._ignored_depth and tag in self._BLOCK_TAGS:
             self.parts.append("\n")
-        elif not self._ignored_depth and tag in self._CELL_TAGS:
-            self.parts.append(" | ")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._IGNORED_TAGS and self._ignored_depth:

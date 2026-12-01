@@ -237,6 +237,17 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         # sentence and semicolon boundaries provide a conservative field scope.
         before = text[max(0, start - 180):start]
         field_prefix = re.split(r"[\n;]|(?<=[.!?])\s+", before)[-1][-140:]
+        field_markers = list(re.finditer(
+            r"\b(?:transaction\s+(?:currency|narration|description|remarks|reference|date|time|status)|"
+            r"date\s+and\s+time|(?:available|cleared|ledger|current|opening|closing)\s+balance)\b",
+            field_prefix,
+            re.I,
+        ))
+        if field_markers:
+            last_marker = field_markers[-1]
+            if "balance" in last_marker.group(0).lower():
+                continue
+            field_prefix = field_prefix[last_marker.end():]
         if non_transaction_label.search(field_prefix):
             continue
 
@@ -267,7 +278,7 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         elif generic:
             confidence = 0.92
         else:
-            confidence = 0.80
+            confidence = 0.90
 
         currency = _currency_from_context(text, start, end, match)
         candidates.append((start, end, amount, currency, confidence))
