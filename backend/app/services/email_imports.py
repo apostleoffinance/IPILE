@@ -99,22 +99,39 @@ def _parse_amount_value(raw: str) -> Decimal:
 
 
 def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]) -> str | None:
+    # A transaction-level currency field is authoritative, but it must be
+    # unique. Conflicting fields must never be silently resolved by taking
+    # whichever currency happens to appear first in the email.
+    transaction_currencies = {
+        match.group(1).upper()
+        for match in re.finditer(
+            rf"transaction\s+currency\s*[:=-]?\s*({_CURRENCY_PATTERN})\b",
+            text,
+            re.I,
+        )
+    }
+    if len(transaction_currencies) > 1:
+        raise ValueError("Alert contains conflicting transaction currency indicators.")
+    labelled_currency = next(iter(transaction_currencies), None)
+
     explicit = token.group("code")
     if explicit:
-        return explicit.upper()
+        explicit = explicit.upper()
+        if labelled_currency and explicit != labelled_currency:
+            raise ValueError("Transaction amount currency conflicts with transaction currency field.")
+        return explicit
     symbol = token.group("symbol")
     if symbol:
-        return _SYMBOL_CURRENCIES.get(symbol)
-    # Bank templates frequently print the currency in a separate field
-    # (e.g. "Transaction Amount 100.00 Transaction Currency NGN").
-    field_context = text[max(0, start - 120):min(len(text), end + 120)]
-    labelled = re.search(
-        rf"(?:transaction\s+currency|currency|currency\s+code)\s*[:=-]?\s*({_CURRENCY_PATTERN})\b",
-        field_context,
-        re.I,
-    )
-    if labelled:
-        return labelled.group(1).upper()
+        symbol_currency = _SYMBOL_CURRENCIES.get(symbol)
+        if labelled_currency and symbol_currency and symbol_currency != labelled_currency:
+            raise ValueError("Transaction amount currency conflicts with transaction currency field.")
+        return symbol_currency or labelled_currency
+    if labelled_currency:
+        return labelled_currency
+
+    # Fall back only to currency evidence local to this amount, never the
+    # first currency anywhere in a broad window that may include a balance.
+    field_context = text[max(0, start - 80):min(len(text), end + 80)]
     nearby = re.search(rf"\b{_CURRENCY_PATTERN}\b|₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$", field_context, re.I)
     if nearby:
         value = nearby.group(0)
