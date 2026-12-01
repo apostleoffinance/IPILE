@@ -576,6 +576,30 @@ def test_parser_excludes_available_amount_and_rejects_multiple_transaction_amoun
         )
 
 
+def test_parser_rejects_conflicting_transaction_currency_indicators() -> None:
+    with pytest.raises(ValueError, match="conflicting transaction currency"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount 100.00. Transaction Currency NGN. "
+                "Transaction Currency USD. Date: 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+    with pytest.raises(ValueError, match="conflicts with transaction currency field"):
+        parse_bank_alert(
+            sender="alerts@bank.example",
+            subject="Transaction Alert",
+            body=(
+                "Transaction Amount USD 100.00. Transaction Currency NGN. "
+                "Date: 2026-11-30."
+            ),
+            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+        )
+
+
 def test_parser_does_not_borrow_currency_from_balance() -> None:
     row = parse_bank_alert(
         sender="alerts@bank.example",
