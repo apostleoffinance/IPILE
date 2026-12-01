@@ -122,12 +122,24 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
 
 
 def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
+    # Exclude date and reference spans before scanning for monetary values.
+    excluded: list[tuple[int, int]] = []
+    for pattern in _DATE_PATTERNS:
+        excluded.extend((m.start(), m.end()) for m in re.finditer(pattern, text, re.I))
+    excluded.extend((m.start(), m.end()) for m in _REFERENCE.finditer(text))
+
     candidates: list[tuple[int, int, Decimal, str | None, float]] = []
     for match in _AMOUNT_TOKEN.finditer(text):
+        start, end = match.span()
+        # The optional currency prefix in the token regex can backtrack and
+        # begin at digits inside an alphanumeric reference. Reject embedded
+        # matches and any overlap with known non-amount spans.
+        if start > 0 and text[start - 1].isalnum():
+            continue
+        if any(start < stop and end > begin for begin, stop in excluded):
+            continue
         raw = match.group("amount")
-        before = text[max(0, match.start() - 120):match.start()]
-
-        # Ignore bare numbers unless adjacent to a transaction/amount label.
+        before = text[max(0, start - 120):start]
         if not match.group("code") and not match.group("symbol"):
             if not re.search(
                 r"\b(amount|total|paid|sent|received|debited|credited|transaction amount)\b",
@@ -142,45 +154,39 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         if amount <= 0:
             continue
 
-        # Balance/fee labels immediately preceding the value make it a
-        # non-transaction candidate. Do not let later balance fields suppress
-        # the actual transaction amount.
+        # Balance and fee labels belong to their own numeric value, not to a
+        # preceding transaction candidate.
         if re.search(
-            r"\b(available|ledger|cleared|closing|opening|current|remaining|running|"
-            r"account|wallet|previous|new)\s+(?:account\s+)?balance\s*$|"
-            r"\b(balance|limit|fee|charge|vat|tax|cashback|reward|points)\s*$",
-            before[-90:],
+            r"\b(available|ledger|cleared|closing|opening|current|remaining|running|account|wallet|previous|new)\s+(?:account\s+)?balance\s*[:=-]?\s*$|"
+            r"\b(balance|available amount|cleared amount|ledger amount|limit|fee|charge|vat|tax|cashback|reward|points)\s*[:=-]?\s*$",
+            before[-100:],
             re.I,
         ):
             continue
 
+        # A transaction-specific label is stronger than a generic amount
+        # token. Date and reference values were already excluded above.
         label = _TRANSACTION_LABEL.search(before[-120:])
-        # Explicit transaction labels get priority. The transaction-type
-        # statement also applies to a separately printed transaction currency.
-        has_tx_type = bool(re.search(r"\btransaction\s+type\s+(?:debit|credit)", text, re.I))
-        score = 0.99 if label or has_tx_type else 0.78
-        if re.search(r"\b(total|amount|paid|sent|received|debited|credited)\b", before, re.I):
-            score = max(score, 0.90)
-        currency = _currency_from_context(text, match.start(), match.end(), match)
-        candidates.append((match.start(), match.end(), amount, currency, score))
+        has_transaction_type = bool(re.search(
+            r"\btransaction\s+type\s+(?:debit|credit)\b", text, re.I
+        ))
+        confidence = 0.99 if label or has_transaction_type else 0.90
+        currency = _currency_from_context(text, start, end, match)
+        candidates.append((start, end, amount, currency, confidence))
 
     if not candidates:
         raise ValueError("Could not identify a transaction amount in this alert.")
-    labelled = [item for item in candidates if item[4] >= 0.95]
-    selected = labelled if labelled else candidates
 
-    # Multiple renderings of the same transaction amount are common in bank
-    # emails. Collapse identical amount/currency pairs but reject genuinely
-    # different plausible values.
-    distinct = {(item[2], item[3]) for item in selected}
-    if len(distinct) != 1:
+    strongest = [item for item in candidates if item[4] >= 0.99]
+    selected = strongest if strongest else candidates
+    values = {(item[2], item[3]) for item in selected}
+    if len(values) != 1:
         raise ValueError(
             "Alert must contain exactly one unambiguous transaction amount; "
             "it may include multiple payments or balance amounts."
         )
     chosen = selected[0]
     return chosen[2], chosen[3], chosen[4]
-
 
 def _extract_direction(text: str) -> str:
     # Explicit transaction fields outrank narration and merchant descriptions.
