@@ -1027,8 +1027,6 @@ export type GmailSyncSummary = {
   rejected: number;
   ignored: number;
   duplicate: number;
-  pending_review_total: number;
-  rejected_total: number;
   last_checked_at: string;
 };
 export type GmailConnectionStatus = {
@@ -1037,6 +1035,7 @@ export type GmailConnectionStatus = {
   last_sync_at: string | null;
   last_error: string | null;
   last_sync_summary: GmailSyncSummary | null;
+  review_queue: { pending_review: number; rejected: number };
 };
 export const getGmailConnection = () => request<GmailConnectionStatus>("/api/v1/imports/gmail/connection");
 export const connectGmail = () => request<{ authorization_url: string }>("/api/v1/imports/gmail/connect", { method: "POST" });
