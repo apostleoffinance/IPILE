@@ -177,7 +177,8 @@ def extract_message(message: dict[str, Any]) -> dict[str, str]:
     body = "\n".join(part for part in body_parts if part).strip()
     if not body:
         raw_body = _decode_body((payload.get("body") or {}).get("data"))
-        body = _html_to_text(raw_body) if str(payload.get("mimeType") or "").lower() == "text/html" else raw_body
+        is_html = str(payload.get("mimeType") or "").lower() == "text/html"
+        body = _html_to_text(raw_body) if is_html else raw_body
     internal_ms = int(message.get("internalDate") or 0)
     email_date = (
         formatdate(internal_ms / 1000, usegmt=True)
