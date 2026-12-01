@@ -869,8 +869,10 @@ export type ImportJob = {
   result: {
     sender?: string;
     subject?: string;
-    received_at?: string;
-    rejection?: { category: "amount" | "date" | "transaction_direction" | "currency" | "sender_authentication" | "unsupported_format"; reason: string };
+    received_at?: string | null;
+    processed_at?: string;
+    intent?: string;
+    rejection?: { category: string; reason: string };
     provider?: string;
     message_id?: string | null;
     suggested_account_id?: string | null;
