@@ -21,6 +21,7 @@ from app.models.imports import ImportJob
 from app.models.transaction import Transaction
 from app.services.email_imports import (
     apply_alert_automation,
+    classify_bank_alert_intent,
     classify_bank_alert_rejection,
     parse_bank_alert,
 )
@@ -109,6 +110,30 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             },
         ))
         return "rejected"
+    intent = classify_bank_alert_intent(message["subject"], message["body"])
+    if intent != "transaction_alert":
+        # Preserve a lightweight diagnostic record without creating a rejected
+        # transaction import or exposing/storing the email body.
+        db.add(ImportJob(
+            household_id=connection.household_id,
+            source="email",
+            filename=message["subject"][:200],
+            status="ignored",
+            error_count=0,
+            result={
+                "sender": message["from"][:200],
+                "message_id": message["message_id"],
+                "provider": "gmail",
+                "subject": message["subject"][:200],
+                "intent": intent,
+                "received_at": datetime.now(UTC).isoformat(),
+                "rejection": {
+                    "category": "non_transaction",
+                    "reason": "Email was not classified as a transaction alert.",
+                },
+            },
+        ))
+        return "ignored"
     if not message["body"]:
         reason = (
             "Email has no readable text body; this format is not supported "

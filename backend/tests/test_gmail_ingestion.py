@@ -644,3 +644,35 @@ def test_reference_currency_prefix_is_not_parsed_as_an_amount() -> None:
     )
     assert row.amount == Decimal("125.50")
     assert row.currency == "USD"
+
+
+def test_gmail_intent_classifier_separates_transaction_alerts_from_other_mail() -> None:
+    from app.services.email_imports import classify_bank_alert_intent
+
+    cases = [
+        ("Transfer Successful", "Your transfer of ₦5,100.00 is successful.", "transaction_alert"),
+        (
+            "UBA DEBIT Transaction Notification",
+            "Transaction Amount NGN 100.00",
+            "transaction_alert",
+        ),
+        (
+            "UBA CREDIT Transaction Notification",
+            "Transaction Amount NGN 100.00",
+            "transaction_alert",
+        ),
+        ("Transaction Notification", "Your account was debited NGN 100.00", "transaction_alert"),
+        ("Olaoluwa, ₦2.37 has been added to your Flex Wallet", "Flex Wallet", "transaction_alert"),
+        ("Monthly Statement for NOVEMBER 2026", "Your account statement is ready", "statement"),
+        ("Statement for OPay Account", "Download your statement", "statement"),
+        ("Secure Your Account", "Protect your account today", "account_notification"),
+        ("INACTIVE ACCOUNT NOTICE", "Your account is inactive", "account_notification"),
+        ("Today's FX Rate for Naira Card Transactions", "Today's exchange rates", "marketing"),
+        ("Register for the Zenith SME Learning Series", "Join our event", "marketing"),
+        ("Checked Your Cashback Lately?", "See your cashback offers", "marketing"),
+        ("Financial update", "Please review this information", "unknown_financial"),
+    ]
+    for subject, body, expected in cases:
+        assert classify_bank_alert_intent(subject, body) == expected
+
+
