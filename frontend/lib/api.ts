@@ -868,6 +868,10 @@ export type ImportJob = {
   error_count: number;
   result: {
     sender?: string;
+    subject?: string;
+    received_at?: string;
+    rejection?: { category: "amount" | "date" | "transaction_direction" | "currency" | "sender_authentication" | "unsupported_format"; reason: string };
+    provider?: string;
     message_id?: string | null;
     suggested_account_id?: string | null;
     account_match?: string;
