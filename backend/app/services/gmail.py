@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import base64
+from email.parser import BytesParser
+from email.policy import default
 from email.utils import formatdate
+from html.parser import HTMLParser
 from typing import Any
 
 import httpx
@@ -107,14 +110,56 @@ def _decode_body(data: str | None) -> str:
     return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8", errors="replace")
 
 
-def _walk_parts(part: dict[str, Any]) -> list[str]:
+class _HTMLTextExtractor(HTMLParser):
+    """Extract readable text from HTML-only bank alerts without script/style noise."""
+
+    _BLOCK_TAGS = {
+        "br", "div", "li", "p", "td", "th", "tr", "table", "h1", "h2", "h3",
+    }
+    _IGNORED_TAGS = {"head", "script", "style"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._ignored_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        del attrs
+        if tag in self._IGNORED_TAGS:
+            self._ignored_depth += 1
+        elif not self._ignored_depth and tag in self._BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._IGNORED_TAGS and self._ignored_depth:
+            self._ignored_depth -= 1
+        elif not self._ignored_depth and tag in self._BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignored_depth:
+            self.parts.append(data)
+
+
+def _html_to_text(value: str) -> str:
+    parser = _HTMLTextExtractor()
+    parser.feed(value)
+    parser.close()
+    return " ".join("".join(parser.parts).split())
+
+
+def _walk_parts(part: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Return plain-text and HTML body parts separately, preferring plain text."""
     mime = str(part.get("mimeType") or "").lower()
     body = part.get("body") if isinstance(part.get("body"), dict) else {}
-    result = [_decode_body(body.get("data"))] if mime == "text/plain" else []
+    plain_parts = [_decode_body(body.get("data"))] if mime == "text/plain" else []
+    html_parts = [_html_to_text(_decode_body(body.get("data")))] if mime == "text/html" else []
     for child in part.get("parts") or []:
         if isinstance(child, dict):
-            result.extend(_walk_parts(child))
-    return result
+            child_plain, child_html = _walk_parts(child)
+            plain_parts.extend(child_plain)
+            html_parts.extend(child_html)
+    return plain_parts, html_parts
 
 
 def extract_message(message: dict[str, Any]) -> dict[str, str]:
@@ -127,10 +172,14 @@ def extract_message(message: dict[str, Any]) -> dict[str, str]:
             # occurrence rather than a sender-supplied duplicate header.
             if name and name not in headers:
                 headers[name] = str(item.get("value", ""))
-    body_parts = _walk_parts(payload)
+    plain_parts, html_parts = _walk_parts(payload)
+    # Multipart/alternative messages commonly contain both versions. Use the
+    # plain-text version when available to avoid counting the same amount twice.
+    body_parts = plain_parts or html_parts
     body = "\n".join(part for part in body_parts if part).strip()
     if not body:
-        body = _decode_body((payload.get("body") or {}).get("data"))
+        raw_body = _decode_body((payload.get("body") or {}).get("data"))
+        body = _html_to_text(raw_body) if str(payload.get("mimeType") or "").lower() == "text/html" else raw_body
     internal_ms = int(message.get("internalDate") or 0)
     email_date = (
         formatdate(internal_ms / 1000, usegmt=True)
