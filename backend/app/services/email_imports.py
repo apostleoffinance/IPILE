@@ -75,6 +75,57 @@ def _sender_domain(sender: str) -> str:
     return value.rsplit("@", 1)[-1].strip()
 
 
+
+def classify_bank_alert_intent(subject: str, body: str) -> str:
+    """Classify email intent before transaction extraction.
+
+    Returns transaction_alert, statement, marketing, account_notification,
+    or unknown_financial. This is deliberately sender-agnostic: trusted sender
+    domains authenticate the source, not the purpose of an individual email.
+    """
+    subject_text = " ".join(subject.lower().split())
+    content = " ".join((subject + " " + body).lower().split())
+
+    if re.search(
+        r"\\b(statement|account statement|monthly statement|e-statement|"
+        r"statement of account)\\b",
+        subject_text,
+    ):
+        return "statement"
+
+    if re.search(
+        r"\\b(cashback|promotional offer|special offer|newsletter|"
+        r"register for|join us live|learning series|don't save all your money|"
+        r"your .* plans shouldn't wait|today.?s fx rate|fx rate for .* transactions)\\b",
+        subject_text,
+    ):
+        return "marketing"
+
+    if re.search(
+        r"\\b(inactive account|secure your account|account security|"
+        r"verify your account|password|one.?time password|otp|"
+        r"account update|profile update)\\b",
+        subject_text,
+    ):
+        return "account_notification"
+
+    transaction_subject = re.search(
+        r"\\b(debit(?:ed)?|credit(?:ed)?|transfer successful|"
+        r"transaction (?:alert|notification)|debit alert|credit alert|"
+        r"money received|payment successful|purchase notification)\\b",
+        subject_text,
+    )
+    transaction_body = re.search(
+        r"\\b(account was debited|account was credited|amount debited|"
+        r"amount credited|transaction amount|transfer of|you received|"
+        r"has been added to your .*wallet|deposit successful|withdrawal successful)\\b",
+        content,
+    )
+    if transaction_subject or transaction_body:
+        return "transaction_alert"
+
+    return "unknown_financial"
+
 def classify_bank_alert_rejection(reason: str) -> str:
     """Map parser failures to stable, non-sensitive UI categories."""
     value = reason.lower()
