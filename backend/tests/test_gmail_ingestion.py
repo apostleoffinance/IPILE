@@ -265,3 +265,67 @@ def test_same_bank_event_has_same_identity_across_ingestion_providers() -> None:
         message_id="gmail-message-id",
     )
     assert forwarded.external_id == gmail.external_id
+
+
+def test_gmail_extracts_html_only_bank_alerts_without_script_noise() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    html_body = """
+    <html><head><style>.amount { color: red; }</style></head>
+    <body>
+      <p>Debit Alert</p>
+      <p>Your account was debited NGN 5,000.00 on 26/11/2026.</p>
+      <p>Ref: GTB123456</p>
+      <script>NGN 999,999.00</script>
+    </body></html>
+    """
+    encoded = base64.urlsafe_b64encode(html_body.encode()).decode().rstrip("=")
+    message = extract_message({
+        "id": "gmail-html-message",
+        "payload": {
+            "mimeType": "text/html",
+            "headers": [
+                {"name": "From", "value": "GTBank <alerts@gtbank.com>"},
+                {"name": "Subject", "value": "Debit Alert"},
+                {"name": "Date", "value": "Thu, 26 Nov 2026 09:00:00 +0100"},
+            ],
+            "body": {"data": encoded},
+        },
+    })
+
+    assert "NGN 5,000.00" in message["body"]
+    assert "999,999.00" not in message["body"]
+    row = parse_bank_alert(
+        sender=message["from"],
+        subject=message["subject"],
+        body=message["body"],
+        email_date=message["date"],
+        message_id=message["message_id"],
+    )
+    assert row.amount == Decimal("5000.00")
+    assert row.currency == "NGN"
+
+
+def test_gmail_prefers_plain_text_when_multipart_alternative_contains_both() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    def encoded(value: str) -> str:
+        return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+
+    message = extract_message({
+        "id": "gmail-multipart-message",
+        "payload": {
+            "mimeType": "multipart/alternative",
+            "headers": [{"name": "From", "value": "alerts@gtbank.com"}],
+            "parts": [
+                {"mimeType": "text/plain", "body": {"data": encoded("Debit NGN 5,000.00")}},
+                {"mimeType": "text/html", "body": {"data": encoded("<p>Debit NGN 5,000.00</p>")}},
+            ],
+        },
+    })
+
+    assert message["body"] == "Debit NGN 5,000.00"
