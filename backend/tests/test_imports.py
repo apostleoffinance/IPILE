@@ -343,7 +343,7 @@ def test_email_mailbox_and_approval_are_household_scoped(client: TestClient, mon
 
 
 def test_bank_alert_uses_provider_date_only_when_transaction_date_is_absent() -> None:
-    from datetime import date
+    from datetime import date, timedelta
 
     from app.services.email_imports import parse_bank_alert
 
@@ -680,7 +680,7 @@ def test_imported_transactions_trigger_proactive_recurring_detection(
         "/api/v1/accounts",
         json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
     ).json()
-    anchor = date.today().replace(day=5)
+    anchor = date.today() - timedelta(days=1)
     rows = ["date,amount,type,description,merchant,external_id"]
     for months_ago in (2, 1, 0):
         occurred_on = add_months(anchor, -months_ago)
