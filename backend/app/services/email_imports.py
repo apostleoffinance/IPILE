@@ -147,7 +147,7 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     distinct = {(item[2], item[3]) for item in selected}
     if len(distinct) != 1:
         raise ValueError(
-            "Alert does not contain exactly one unambiguous transaction amount; "
+            "Alert must contain exactly one unambiguous transaction amount; "
             "it may include multiple payments or balance amounts."
         )
     chosen = selected[0]
