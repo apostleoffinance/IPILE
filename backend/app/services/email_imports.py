@@ -7,7 +7,6 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
-from typing import Any
 
 from app.money import quantize_money
 from app.services.import_adapters import ImportRow, _parse_date
@@ -130,9 +129,9 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         if amount <= 0:
             continue
         before = text[max(0, match.start() - 70):match.start()]
-        after = text[match.end():min(len(text), match.end() + 50)]
-        context = before[-70:] + " " + after
-        if _NON_TRANSACTION_CONTEXT.search(context):
+        # Use preceding context only: an available-balance label after a valid
+        # transaction amount must not invalidate that earlier amount.
+        if _NON_TRANSACTION_CONTEXT.search(before[-70:]):
             continue
         label = _TRANSACTION_LABEL.search(before[-90:])
         score = 0.98 if label else 0.78
