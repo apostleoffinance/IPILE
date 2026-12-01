@@ -125,7 +125,7 @@ def parse_bank_alert(
     else:
         amount_matches = list(_AMOUNT.finditer(text))
         if len(amount_matches) != 1:
-            raise ValueError("Could not isolate one transaction amount from the alert; balance amounts may also be present.")
+            raise ValueError(\n                "Could not isolate one transaction amount from the alert; "\n                "balance amounts may also be present."\n            )
         amount_match = amount_matches[0]
         amount = quantize_money(Decimal(amount_match.group("amount").replace(",", "")))
         currency_code = (amount_match.group("code") or "").upper() or None
@@ -149,7 +149,7 @@ def parse_bank_alert(
         external_id = f"bankref:{_sender_domain(sender)}:{reference.group(1).upper()}"
     else:
         normalized = " ".join(text.lower().split())
-        fingerprint = "|".join((_sender_domain(sender), tx_date.isoformat(), tx_type, str(amount), normalized))
+        fingerprint = "|".join((\n            _sender_domain(sender), tx_date.isoformat(), tx_type, str(amount), normalized\n        ))
         external_id = "alert:" + hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
     return ImportRow(
