@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,8 @@ from app.services.gmail import (
     revoke_refresh_token,
 )
 from app.services.transaction_intelligence import enrich_bank_alert
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -257,26 +260,40 @@ def gmail_callback(
         db.add(row)
         db.commit()
         return _frontend_redirect("expired")
+    stage = "token_exchange"
     try:
         token_data = exchange_code(code)
         refresh = token_data.get("refresh_token")
         if not refresh and row.refresh_token_encrypted:
+            stage = "refresh_token_decryption"
             refresh = decrypt_refresh_token(row.refresh_token_encrypted)
         if not refresh:
+            logger.warning("Gmail OAuth callback requires reauthorization: refresh token missing")
             return _frontend_redirect("reauthorize")
+        stage = "gmail_profile_fetch"
         profile = gmail_get(str(token_data["access_token"]), "profile")
+        stage = "refresh_token_encryption"
+        encrypted_refresh = encrypt_refresh_token(str(refresh))
         row.email_address = str(profile.get("emailAddress") or "")[:320]
         row.google_subject = row.email_address
-        row.refresh_token_encrypted = encrypt_refresh_token(str(refresh))
+        row.refresh_token_encrypted = encrypted_refresh
         row.enabled = True
         row.revoked_at = None
         row.state_hash = None
         row.state_expires_at = None
         row.last_error = None
         db.add(row)
+        stage = "database_commit"
         db.commit()
-    except Exception:
+    except Exception as exc:
         db.rollback()
+        # Deliberately log only the operation and exception class. HTTP/client
+        # exception messages and tracebacks may contain request or response data.
+        logger.error(
+            "Gmail OAuth callback failed stage=%s exception_type=%s",
+            stage,
+            type(exc).__name__,
+        )
         return _frontend_redirect("error")
     return _frontend_redirect("connected")
 
