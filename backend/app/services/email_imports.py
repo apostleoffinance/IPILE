@@ -195,34 +195,56 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
 
 
 def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
-    # Exclude date and reference spans before scanning for monetary values.
+    """Select the transaction amount while excluding other monetary fields.
+
+    Explicit transaction fields outrank narrative amounts, which outrank a
+    currency-only fallback. Non-transaction fields are excluded using their
+    local field context so balances, fees and rewards cannot win by proximity.
+    """
     excluded: list[tuple[int, int]] = []
     for pattern in _DATE_PATTERNS:
         excluded.extend((m.start(), m.end()) for m in re.finditer(pattern, text, re.I))
     excluded.extend((m.start(), m.end()) for m in _REFERENCE.finditer(text))
 
     candidates: list[tuple[int, int, Decimal, str | None, float]] = []
+    explicit_transaction_label = re.compile(
+        r"\b(transaction\s+amount|amount\s+(?:debited|credited|sent|received|paid)|"
+        r"transaction\s+total|total\s+(?:debited|credited|paid))\b",
+        re.I,
+    )
+    narrative_transaction_label = re.compile(
+        r"\b(?:transfer|payment|purchase|withdrawal|deposit|card\s+payment)\s+of\b",
+        re.I,
+    )
+    generic_amount_label = re.compile(r"\bamount\s*[:=-]?\s*$", re.I)
+    non_transaction_label = re.compile(
+        r"\b(?:available|ledger|cleared|closing|opening|current|remaining|running|"
+        r"account|wallet|previous|new)\s+(?:account\s+)?balance\s*(?:(?:is|of)\s+|[:=-]\s*)?$|"
+        r"\b(?:balance|available\s+amount|cleared\s+amount|ledger\s+amount|"
+        r"limit|fee|fees|charge|charges|vat|tax|cashback|reward|rewards|"
+        r"interest|commission|points|bonus)\s*(?:(?:is|of)\s+|[:=-]\s*)?$",
+        re.I,
+    )
+
     for match in _AMOUNT_TOKEN.finditer(text):
         start, end = match.span()
-        # The optional currency prefix in the token regex can backtrack and
-        # begin at digits inside an alphanumeric reference. Reject embedded
-        # matches and any overlap with known non-amount spans.
         if start > 0 and text[start - 1].isalnum():
             continue
         if any(start < stop and end > begin for begin, stop in excluded):
             continue
+
+        # HTML extraction preserves table rows as lines. For plain-text alerts,
+        # sentence and semicolon boundaries provide a conservative field scope.
+        before = text[max(0, start - 180):start]
+        field_prefix = re.split(r"[\n;]|(?<=[.!?])\s+", before)[-1][-140:]
+        if non_transaction_label.search(field_prefix):
+            continue
+
+        explicit = explicit_transaction_label.search(field_prefix)
+        narrative = narrative_transaction_label.search(field_prefix)
+        generic = generic_amount_label.search(field_prefix)
+
         raw = match.group("amount")
-        before = text[max(0, start - 120):start]
-        if not match.group("code") and not match.group("symbol"):
-            # Only accept a nearby amount label in the current sentence/field.
-            # A distant "Amount" must not turn date/time components into money.
-            label_context = re.split(r"[.!?;]\s+", before)[-1][-90:]
-            if not re.search(
-                r"\b(amount|total|paid|sent|received|debited|credited|transaction amount)\b",
-                label_context,
-                re.I,
-            ):
-                continue
         try:
             amount = _parse_amount_value(raw)
         except Exception:
@@ -230,41 +252,38 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         if amount <= 0:
             continue
 
-        # Balance and fee labels belong to their own numeric value, not to a
-        # preceding transaction candidate.
-        if re.search(
-            r"\b(available|ledger|cleared|closing|opening|current|remaining|running|account|wallet|previous|new)"
-            r"\s+(?:account\s+)?balance\s*(?:(?:is|of)\s+|[:=-]\s*)?$|"
-            r"\b(balance|available amount|cleared amount|ledger amount|limit|fee|charge|vat|tax|"
-            r"cashback|reward|points)\s*(?:(?:is|of)\s+|[:=-]\s*)?$",
-            before[-100:],
-            re.I,
+        # Bare numeric values are accepted only when explicitly attached to
+        # an amount field or transaction narrative. Currency-bearing values
+        # retain a lower-confidence fallback for terse provider alerts.
+        if not (match.group("code") or match.group("symbol")) and not (
+            explicit or narrative or generic
         ):
             continue
 
-        # A transaction-specific label is stronger than a generic amount
-        # token. Date and reference values were already excluded above.
-        label_context = re.split(r"[.!?;]\s+", before)[-1][-120:]
-        label = _TRANSACTION_LABEL.search(label_context)
-        has_transaction_type = bool(re.search(
-            r"\btransaction\s+type\s+(?:debit|credit)\b", text, re.I
-        ))
-        confidence = 0.99 if label or has_transaction_type else 0.90
+        if explicit:
+            confidence = 1.0
+        elif narrative:
+            confidence = 0.97
+        elif generic:
+            confidence = 0.92
+        else:
+            confidence = 0.80
+
         currency = _currency_from_context(text, start, end, match)
         candidates.append((start, end, amount, currency, confidence))
 
     if not candidates:
         raise ValueError("Could not identify a transaction amount in this alert.")
 
-    strongest = [item for item in candidates if item[4] >= 0.99]
-    selected = strongest if strongest else candidates
-    values = {(item[2], item[3]) for item in selected}
+    strongest_confidence = max(item[4] for item in candidates)
+    strongest = [item for item in candidates if item[4] == strongest_confidence]
+    values = {(item[2], item[3]) for item in strongest}
     if len(values) != 1:
         raise ValueError(
             "Alert must contain exactly one unambiguous transaction amount; "
             "it may include multiple payments or balance amounts."
         )
-    chosen = selected[0]
+    chosen = strongest[0]
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str) -> str:
