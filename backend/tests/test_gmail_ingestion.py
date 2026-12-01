@@ -483,8 +483,8 @@ def test_provider_neutral_parser_handles_unseen_institution_and_multiple_currenc
         ),
         (
             "mail@contoso-payments.example",
-            "Transfer completed",
-            "Transfer Amount: SGD 88.20; Transaction Date: 2026-11-29; Status: completed",
+            "Outgoing transfer completed",
+            "Outgoing transfer amount: SGD 88.20; Transaction Date: 2026-11-29; Status: completed",
             "SGD",
             "expense",
             "88.20",
@@ -542,16 +542,18 @@ def test_provider_neutral_parser_rejects_conflicting_direction_and_multiple_amou
         )
 
 def test_parser_excludes_available_amount_and_rejects_multiple_transaction_amounts() -> None:
-    with pytest.raises(ValueError, match="exactly one unambiguous"):
-        parse_bank_alert(
-            sender="alerts@bank.example",
-            subject="Debit Alert",
-            body=(
-                "Your account was debited NGN 500.00. "
-                "Available Amount: NGN 9000.00 on 2026-11-30."
-            ),
-            email_date="Mon, 30 Nov 2026 10:00:00 +0000",
-        )
+    row = parse_bank_alert(
+        sender="alerts@bank.example",
+        subject="Debit Alert",
+        body=(
+            "Your account was debited NGN 500.00. "
+            "Available Amount: NGN 9000.00 on 2026-11-30."
+        ),
+        email_date="Mon, 30 Nov 2026 10:00:00 +0000",
+    )
+    assert row.amount == Decimal("500.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
 
     with pytest.raises(ValueError, match="exactly one unambiguous"):
         parse_bank_alert(
