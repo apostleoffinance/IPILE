@@ -81,9 +81,33 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
     if not _gmail_dmarc_passes_for_sender(
         message["from"], message.get("authentication_results", "")
     ):
-        return "ignored"
+        reason = "Sender authentication did not pass aligned DMARC verification."
+        db.add(ImportJob(
+            household_id=connection.household_id, source="email",
+            filename=message["subject"][:200], status="rejected", error_count=1,
+            result={
+                "sender": message["from"][:200], "subject": message["subject"][:200],
+                "message_id": message["message_id"], "provider": "gmail",
+                "received_at": datetime.now(UTC).isoformat(),
+                "rejection": {"category": "sender_authentication", "reason": reason},
+                "errors": [reason],
+            },
+        ))
+        return "rejected"
     if not message["body"]:
-        return "ignored"
+        reason = "Email has no readable text body; this format is not supported by the email parser."
+        db.add(ImportJob(
+            household_id=connection.household_id, source="email",
+            filename=message["subject"][:200], status="rejected", error_count=1,
+            result={
+                "sender": message["from"][:200], "subject": message["subject"][:200],
+                "message_id": message["message_id"], "provider": "gmail",
+                "received_at": datetime.now(UTC).isoformat(),
+                "rejection": {"category": "unsupported_format", "reason": reason},
+                "errors": [reason],
+            },
+        ))
+        return "rejected"
     duplicate = db.query(ImportJob).filter(
         ImportJob.household_id == connection.household_id,
         ImportJob.source == "email",
