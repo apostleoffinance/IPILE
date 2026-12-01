@@ -86,7 +86,9 @@ def _message_diagnostic_timestamps(message: dict[str, str]) -> dict[str, str | N
     internal_date = message.get("internal_date")
     if internal_date:
         try:
-            received_at = datetime.fromtimestamp(int(internal_date) / 1000, tz=UTC)
+            internal_ms = int(internal_date)
+            if internal_ms > 0:
+                received_at = datetime.fromtimestamp(internal_ms / 1000, tz=UTC)
         except (TypeError, ValueError, OverflowError, OSError):
             received_at = None
     if received_at is None and message.get("date"):
@@ -308,7 +310,8 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
     row.last_sync_summary = {**counts, "last_checked_at": row.last_sync_at.isoformat()}
     db.add(row)
     db.commit()
-    return counts
+    return {**counts, "pending_review_total": counts["pending_review_total"],
+            "rejected_total": counts["rejected_total"]}
 
 
 @router.get("/gmail/connection")
@@ -319,12 +322,25 @@ def gmail_status(
     row = db.query(GmailConnection).filter(
         GmailConnection.household_id == ctx.household.id
     ).first()
+    review_queue = {"pending_review": 0, "rejected": 0}
+    if row and row.enabled:
+        review_queue["pending_review"] = db.query(ImportJob).filter(
+            ImportJob.household_id == ctx.household.id,
+            ImportJob.source == "email",
+            ImportJob.status == "pending_review",
+        ).count()
+        review_queue["rejected"] = db.query(ImportJob).filter(
+            ImportJob.household_id == ctx.household.id,
+            ImportJob.source == "email",
+            ImportJob.status == "rejected",
+        ).count()
     return {
         "connected": bool(row and row.enabled),
         "email_address": row.email_address if row and row.enabled else None,
         "last_sync_at": row.last_sync_at if row and row.enabled else None,
         "last_error": row.last_error if row and row.enabled else None,
         "last_sync_summary": row.last_sync_summary if row and row.enabled else None,
+        "review_queue": review_queue,
     }
 
 
