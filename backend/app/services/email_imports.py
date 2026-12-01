@@ -63,7 +63,7 @@ _DEBIT = re.compile(
 _CREDIT = re.compile(
     r"\b(credit(?:ed)?|received|deposit(?:ed)?|inward|incoming|"
     r"transfer\s+from|payment\s+from|refund(?:ed)?|reversal|"
-    r"cash\s+in|salary\s+received|was\s+added)\b",
+    r"cash\s+in|salary\s+received|(?:has\s+been|was)\s+added)\b",
     re.IGNORECASE,
 )
 
