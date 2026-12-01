@@ -37,9 +37,10 @@ _REFERENCE = re.compile(
 _DATE_PATTERNS = (
     r"\b(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?)\b",
     r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?)\b",
-    r"\b(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+\d{4})\b",
+    r"\b(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
+    r"\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?)\b",
     r"\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+"
-    r"\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})\b",
+    r"\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?)\b",
 )
 _TRANSACTION_LABEL = re.compile(
     r"\b(transaction\s+amount|amount\s+(?:debited|credited|sent|received|paid)|"
@@ -141,9 +142,12 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         raw = match.group("amount")
         before = text[max(0, start - 120):start]
         if not match.group("code") and not match.group("symbol"):
+            # Only accept a nearby amount label in the current sentence/field.
+            # A distant "Amount" must not turn date/time components into money.
+            label_context = re.split(r"[.!?;]\s+", before)[-1][-90:]
             if not re.search(
                 r"\b(amount|total|paid|sent|received|debited|credited|transaction amount)\b",
-                before[-90:],
+                label_context,
                 re.I,
             ):
                 continue
@@ -168,7 +172,8 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
 
         # A transaction-specific label is stronger than a generic amount
         # token. Date and reference values were already excluded above.
-        label = _TRANSACTION_LABEL.search(before[-120:])
+        label_context = re.split(r"[.!?;]\s+", before)[-1][-120:]
+        label = _TRANSACTION_LABEL.search(label_context)
         has_transaction_type = bool(re.search(
             r"\btransaction\s+type\s+(?:debit|credit)\b", text, re.I
         ))
