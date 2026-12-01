@@ -118,13 +118,17 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
     if explicit:
         explicit = explicit.upper()
         if labelled_currency and explicit != labelled_currency:
-            raise ValueError("Transaction amount currency conflicts with transaction currency field.")
+            raise ValueError(
+                "Transaction amount currency conflicts with transaction currency field."
+            )
         return explicit
     symbol = token.group("symbol")
     if symbol:
         symbol_currency = _SYMBOL_CURRENCIES.get(symbol)
         if labelled_currency and symbol_currency and symbol_currency != labelled_currency:
-            raise ValueError("Transaction amount currency conflicts with transaction currency field.")
+            raise ValueError(
+                "Transaction amount currency conflicts with transaction currency field."
+            )
         return symbol_currency or labelled_currency
     if labelled_currency:
         return labelled_currency
