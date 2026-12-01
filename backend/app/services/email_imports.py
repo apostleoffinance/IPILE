@@ -158,7 +158,8 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         # preceding transaction candidate.
         if re.search(
             r"\b(available|ledger|cleared|closing|opening|current|remaining|running|account|wallet|previous|new)\s+(?:account\s+)?balance\s*[:=-]?\s*$|"
-            r"\b(balance|available amount|cleared amount|ledger amount|limit|fee|charge|vat|tax|cashback|reward|points)\s*[:=-]?\s*$",
+            r"\b(balance|available amount|cleared amount|ledger amount|limit|fee|charge|vat|tax|"
+            r"cashback|reward|points)\s*[:=-]?\s*$",
             before[-100:],
             re.I,
         ):
