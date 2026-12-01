@@ -405,3 +405,52 @@ def test_oauth_callback_access_log_redacts_query_string() -> None:
     assert record.args[2] == "/api/v1/imports/gmail/callback"
     assert "secret" not in str(record.args)
     assert "private" not in str(record.args)
+
+
+def test_uba_html_table_alert_with_transaction_and_balance_amounts() -> None:
+    from app.services.email_imports import parse_bank_alert
+
+    row = parse_bank_alert(
+        sender="UBA Alerts <alerts@ubagroup.com>",
+        subject="Transaction Alert",
+        body=(
+            "Transaction Type DEBIT ALERT Transaction Amount 36,281.56 "
+            "Transaction Currency NGN Transaction Narration Web Pur RENDER.COM "
+            "Transaction Remarks 120153132107 / 000000172703 "
+            "Date and Time 01-Dec-2026 10:13 Available Balance 3,414.87 "
+            "Cleared Balance 3,414.87"
+        ),
+        email_date="Tue, 1 Dec 2026 10:13:00 +0100",
+    )
+    assert row.amount == Decimal("36281.56")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-12-01"
+
+
+def test_opay_transfer_confirmation_with_available_balance() -> None:
+    from app.services.email_imports import parse_bank_alert
+
+    row = parse_bank_alert(
+        sender="OPay <no-reply@opay-nigeria.com>",
+        subject="Transfer successful",
+        body=(
+            "Your transfer of ₦5,100.00 is successful. Your available balance is "
+            "₦45,712.99. Transfer Details: Name POS Transfer-BLESSING "
+            "Bank MONIE POINT Amount ₦5,100.00 Transaction No. 261201020100326228267126 "
+            "Transaction Date: Dec 1st, 2026 12:55:52"
+        ),
+        email_date="Tue, 1 Dec 2026 12:56:00 +0100",
+    )
+    assert row.amount == Decimal("5100.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-12-01"
+
+
+def test_rejection_reason_has_stable_failure_category() -> None:
+    from app.services.email_imports import classify_bank_alert_rejection
+
+    assert classify_bank_alert_rejection("Bank alert date is missing.") == "date"
+    assert classify_bank_alert_rejection("Could not determine debit or credit.") == "transaction_direction"
+    assert classify_bank_alert_rejection("Sender authentication did not pass DMARC.") == "sender_authentication"
