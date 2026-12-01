@@ -234,20 +234,17 @@ def test_postmark_basic_auth_inbound_webhook(client: TestClient, monkeypatch) ->
     assert len(client.get("/api/v1/transactions").json()) == 1
 
 
-def test_email_parser_rejects_ambiguous_amount_and_missing_date() -> None:
+def test_email_parser_uses_transaction_amount_and_requires_a_date() -> None:
     from app.services.email_imports import parse_bank_alert
 
-    with pytest.raises(ValueError, match="exactly one unambiguous"):
-        parse_bank_alert(
-            sender="alerts@bank.example",
-            subject="Debit Alert",
-            body="Debited NGN 5,000.00. Available balance NGN 45,000.00.",
-        )
+    # The available balance is not a second transaction amount. Parsing must
+    # identify NGN 5,000.00, then reject only because no transaction/provider
+    # date was supplied.
     with pytest.raises(ValueError, match="no transaction date"):
         parse_bank_alert(
             sender="alerts@bank.example",
             subject="Debit Alert",
-            body="Your account was debited NGN 5,000.00.",
+            body="Debited NGN 5,000.00. Available balance NGN 45,000.00.",
         )
 
 
@@ -404,7 +401,7 @@ def test_statement_upload_uses_configured_size_limit(client: TestClient, monkeyp
     assert "8-byte" in response.json()["detail"]
 
 
-def test_permanently_unparseable_postmark_alert_is_acknowledged_without_retry(
+def test_conflicting_postmark_alert_is_rejected_without_retry(
     client: TestClient, monkeypatch
 ) -> None:
     from app.api.v1 import imports as imports_api
@@ -427,7 +424,7 @@ def test_permanently_unparseable_postmark_alert_is_acknowledged_without_retry(
             "To": mailbox.json()["address"],
             "From": "alerts@bank.example",
             "Subject": "Debit Alert",
-            "TextBody": "Debited NGN 5,000.00. Available balance NGN 45,000.00.",
+            "TextBody": "Your account was debited NGN 5,000.00 and then credited NGN 2,000.00. Available balance NGN 45,000.00.",
             "Date": "Sun, 15 Nov 2026 10:00:00 +0100",
             "MessageID": "postmark-rejected-0001",
         },
@@ -437,7 +434,7 @@ def test_permanently_unparseable_postmark_alert_is_acknowledged_without_retry(
     queue = client.get("/api/v1/imports/review").json()
     assert len(queue) == 1
     assert queue[0]["status"] == "rejected"
-    assert "unambiguous" in queue[0]["result"]["errors"][0]
+    assert "conflicting debit and credit" in queue[0]["result"]["errors"][0]
 
 
 def test_imported_transfer_is_not_posted_without_counterparty_account(client: TestClient) -> None:
