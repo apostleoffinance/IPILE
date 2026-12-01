@@ -840,7 +840,7 @@ def test_direction_ignores_direction_words_inside_descriptive_fields_before_auth
         sender="alerts@bank.example",
         subject="Money received",
         body=(
-            "Your account received USD 25.00.\\n"
+            "Your account received USD 25.00.\n"
             "Description: Correction for account debited in error."
         ),
         email_date="Tue, 1 Dec 2026 10:00:00 +0100",
@@ -853,7 +853,7 @@ def test_direction_does_not_end_description_on_unlabelled_reference_word() -> No
         sender="alerts@bank.example",
         subject="Money received",
         body=(
-            "You received USD 25.00.\\n"
+            "You received USD 25.00.\n"
             "Description: Customer reference for previous purchase."
         ),
         email_date="Tue, 1 Dec 2026 10:00:00 +0100",
@@ -867,7 +867,7 @@ def test_direction_rejects_conflicting_direct_movements_with_authoritative_field
             sender="alerts@bank.example",
             subject="Debit Alert",
             body=(
-                "Transaction Type: DEBIT\\n"
+                "Transaction Type: DEBIT\n"
                 "Your account has been credited NGN 5,000.00."
             ),
             email_date="Tue, 1 Dec 2026 10:00:00 +0100",
