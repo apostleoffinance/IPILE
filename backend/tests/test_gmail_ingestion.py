@@ -835,7 +835,7 @@ def test_direction_still_uses_plain_transaction_language_without_type_field() ->
 
 
 
-def test_direction_ignores_direction_words_inside_descriptive_fields_before_authoritative_matching() -> None:
+def test_direction_ignores_descriptive_field_direction_words() -> None:
     row = parse_bank_alert(
         sender="alerts@bank.example",
         subject="Money received",
