@@ -24,7 +24,7 @@ from app.models.imports import (
 )
 from app.models.transaction import Transaction
 from app.schemas.imports import ImportBody, ImportCommitBody, ImportJobOut, ImportPreviewBody
-from app.services.email_imports import apply_alert_automation, classify_bank_alert_rejection, parse_bank_alert
+from app.services.email_imports import (\n    apply_alert_automation,\n    classify_bank_alert_rejection,\n    parse_bank_alert,\n)
 from app.services.import_adapters import ImportRow
 from app.services.imports import (
     apply_import_rows,
