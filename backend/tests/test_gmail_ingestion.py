@@ -651,8 +651,16 @@ def test_gmail_intent_classifier_separates_transaction_alerts_from_other_mail() 
 
     cases = [
         ("Transfer Successful", "Your transfer of ₦5,100.00 is successful.", "transaction_alert"),
-        ("UBA DEBIT Transaction Notification", "Transaction Amount NGN 100.00", "transaction_alert"),
-        ("UBA CREDIT Transaction Notification", "Transaction Amount NGN 100.00", "transaction_alert"),
+        (
+            "UBA DEBIT Transaction Notification",
+            "Transaction Amount NGN 100.00",
+            "transaction_alert",
+        ),
+        (
+            "UBA CREDIT Transaction Notification",
+            "Transaction Amount NGN 100.00",
+            "transaction_alert",
+        ),
         ("Transaction Notification", "Your account was debited NGN 100.00", "transaction_alert"),
         ("Olaoluwa, ₦2.37 has been added to your Flex Wallet", "Flex Wallet", "transaction_alert"),
         ("Monthly Statement for NOVEMBER 2026", "Your account statement is ready", "statement"),
