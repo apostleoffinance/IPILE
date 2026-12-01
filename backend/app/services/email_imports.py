@@ -103,28 +103,37 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
     symbol = token.group("symbol")
     if symbol:
         return _SYMBOL_CURRENCIES.get(symbol)
-    context = text[max(0, start - 24):min(len(text), end + 24)]
-    match = re.search(rf"\b{_CURRENCY_PATTERN}\b|₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$", context, re.I)
-    if not match:
-        return None
-    value = match.group(0)
-    return value.upper() if len(value) == 3 else _SYMBOL_CURRENCIES.get(value)
+    # Bank templates frequently print the currency in a separate field
+    # (e.g. "Transaction Amount 100.00 Transaction Currency NGN").
+    field_context = text[max(0, start - 120):min(len(text), end + 120)]
+    labelled = re.search(
+        rf"(?:transaction\s+currency|currency|currency\s+code)\s*[:=-]?\s*({_CURRENCY_PATTERN})\b",
+        field_context,
+        re.I,
+    )
+    if labelled:
+        return labelled.group(1).upper()
+    nearby = re.search(rf"\b{_CURRENCY_PATTERN}\b|₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$", field_context, re.I)
+    if nearby:
+        value = nearby.group(0)
+        return value.upper() if len(value) == 3 else _SYMBOL_CURRENCIES.get(value)
+    return None
 
 
 def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     candidates: list[tuple[int, int, Decimal, str | None, float]] = []
     for match in _AMOUNT_TOKEN.finditer(text):
         raw = match.group("amount")
-        # Ignore isolated numeric fragments that are likely dates, account numbers,
-        # phone numbers, or references rather than financial values.
+        before = text[max(0, match.start() - 120):match.start()]
+        after = text[match.end():min(len(text), match.end() + 100)]
+
+        # Ignore bare numbers unless adjacent to a transaction/amount label.
         if not match.group("code") and not match.group("symbol"):
-            before = text[max(0, match.start() - 28):match.start()]
-            has_amount_context = re.search(
-                r"\b(amount|total|paid|sent|received|debited|credited)\b",
-                before,
+            if not re.search(
+                r"\b(amount|total|paid|sent|received|debited|credited|transaction amount)\b",
+                before[-90:],
                 re.I,
-            )
-            if not has_amount_context:
+            ):
                 continue
         try:
             amount = _parse_amount_value(raw)
@@ -132,17 +141,26 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
             continue
         if amount <= 0:
             continue
-        before = text[max(0, match.start() - 70):match.start()]
-        # Use preceding context only: an available-balance label after a valid
-        # transaction amount must not invalidate that earlier amount.
-        if _NON_TRANSACTION_CONTEXT.search(before[-70:]):
+
+        # Balance/fee labels immediately preceding the value make it a
+        # non-transaction candidate. Do not let later balance fields suppress
+        # the actual transaction amount.
+        if re.search(
+            r"\b(available|ledger|cleared|closing|opening|current|remaining|running|"
+            r"account|wallet|previous|new)\s+(?:account\s+)?balance\s*$|"
+            r"\b(balance|limit|fee|charge|vat|tax|cashback|reward|points)\s*$",
+            before[-90:],
+            re.I,
+        ):
             continue
-        label = _TRANSACTION_LABEL.search(before[-90:])
-        score = 0.98 if label else 0.78
+
+        label = _TRANSACTION_LABEL.search(before[-120:])
+        # Explicit transaction labels get priority. The transaction-type
+        # statement also applies to a separately printed transaction currency.
+        has_tx_type = bool(re.search(r"\btransaction\s+type\s+(?:debit|credit)", text, re.I))
+        score = 0.99 if label or has_tx_type else 0.78
         if re.search(r"\b(total|amount|paid|sent|received|debited|credited)\b", before, re.I):
-            score = max(score, 0.88)
-        if re.search(r"\b(debit(?:ed)?|credit(?:ed)?|received|paid|sent)\b", before, re.I):
-            score = max(score, 0.95)
+            score = max(score, 0.90)
         currency = _currency_from_context(text, match.start(), match.end(), match)
         candidates.append((match.start(), match.end(), amount, currency, score))
 
@@ -150,6 +168,10 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         raise ValueError("Could not identify a transaction amount in this alert.")
     labelled = [item for item in candidates if item[4] >= 0.95]
     selected = labelled if labelled else candidates
+
+    # Multiple renderings of the same transaction amount are common in bank
+    # emails. Collapse identical amount/currency pairs but reject genuinely
+    # different plausible values.
     distinct = {(item[2], item[3]) for item in selected}
     if len(distinct) != 1:
         raise ValueError(
