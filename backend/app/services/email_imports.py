@@ -299,17 +299,17 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
 
 def _extract_direction(text: str) -> str:
     """Resolve account direction while excluding descriptive transaction fields."""
-    # Mask narration-like fields before looking for direction words. Only treat
-    # a subsequent field as a boundary when it is explicitly labelled/delimited;
-    # ordinary prose such as "customer reference" must remain masked.
+    # Mask narration-like fields before direction matching. Resume only at a
+    # structurally delimited field label; prose such as "customer reference"
+    # is not a field boundary.
     descriptive_labels = re.compile(
-        r"(?im)(?:^|[|;])\\s*(?:transaction\\s+)?"
-        r"(?:narration|description|merchant\\s+details|beneficiary\\s+details|"
-        r"remarks|purpose)\\s*[:=-]"
+        r"(?im)(?:^|[|;])\s*(?:transaction\s+)?"
+        r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
+        r"remarks|purpose)\s*[:=-]"
     )
     next_field_labels = re.compile(
-        r"(?im)(?:^|[|;])\\s*(?:transaction\\s+(?:type|amount|currency|date|id|no\\.?)|"
-        r"date\\s+and\\s+time|reference)\\s*[:=-]"
+        r"(?im)(?:^|[|;])\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
+        r"date\s+and\s+time|reference)\s*[:=-]"
     )
     spans: list[tuple[int, int]] = []
     for label in descriptive_labels.finditer(text):
@@ -319,40 +319,35 @@ def _extract_direction(text: str) -> str:
     chars = list(text)
     for begin, finish in spans:
         for index in range(begin, finish):
-            if chars[index] not in "\\r\\n":
+            if chars[index] not in "\r\n":
                 chars[index] = " "
     operational_text = "".join(chars)
 
-    # Explicit transaction type / direct account movement phrases are
-    # authoritative. Subject-only alert wording is also retained as a strong
-    # signal when present in the combined input.
-    patterns = (
+    explicit_patterns = (
         ("expense", re.compile(
-            r"\\b(?:transaction\\s+type\\s*[:=-]?\\s*debit|debit\\s+alert|"
-            r"account\\s+(?:was\\s+)?debited|amount\\s+debited)\\b", re.I
+            r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|"
+            r"account\s+(?:was\s+)?debited|amount\s+debited)\b", re.I
         )),
         ("income", re.compile(
-            r"\\b(?:transaction\\s+type\\s*[:=-]?\\s*credit|credit\\s+alert|"
-            r"account\\s+(?:was\\s+)?credited|amount\\s+credited)\\b", re.I
+            r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|"
+            r"account\s+(?:was\s+)?credited|amount\s+credited)\b", re.I
         )),
     )
     explicit = {
         direction
-        for direction, pattern in patterns
+        for direction, pattern in explicit_patterns
         if pattern.search(operational_text)
     }
 
-    # Also inspect operational weak signals. Conflicts anywhere outside
-    # descriptive fields must not be silently resolved by first-match priority.
+    # Weak signals are retained for provider-neutral plain-language alerts.
+    # Any opposing operational signal is a conflict, including when one side
+    # comes from an explicit transaction type and the other from direct wording.
     weak = set()
     if _DEBIT.search(operational_text):
         weak.add("expense")
     if _CREDIT.search(operational_text):
         weak.add("income")
 
-    # Contradictory direct movements (e.g. account debited and then credited)
-    # are real conflicts even when one appears in a direct phrase and another
-    # is captured by the generic vocabulary.
     directions = explicit | weak
     if len(directions) > 1:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
