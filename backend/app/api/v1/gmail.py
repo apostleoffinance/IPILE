@@ -169,7 +169,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             result={
                 "sender": message["from"][:200], "subject": message["subject"][:200],
                 "message_id": message["message_id"], "provider": "gmail",
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {"category": "unsupported_format", "reason": reason},
                 "errors": [reason],
             },
@@ -195,7 +195,7 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "message_id": message["message_id"],
                 "provider": "gmail",
                 "subject": message["subject"][:200],
-                "received_at": datetime.now(UTC).isoformat(),
+                **_message_diagnostic_timestamps(message),
                 "rejection": {
                     "category": classify_bank_alert_rejection(str(exc)),
                     "reason": str(exc),
@@ -318,7 +318,8 @@ def gmail_status(
         "connected": bool(row and row.enabled),
         "email_address": row.email_address if row and row.enabled else None,
         "last_sync_at": row.last_sync_at if row and row.enabled else None,
-        "last_error": row.last_error if row and row.enabled else None,\n        "last_sync_summary": row.last_sync_summary if row and row.enabled else None,
+        "last_error": row.last_error if row and row.enabled else None,
+        "last_sync_summary": row.last_sync_summary if row and row.enabled else None,
     }
 
 
