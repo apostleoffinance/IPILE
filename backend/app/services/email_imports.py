@@ -434,6 +434,7 @@ def _extract_direction(text: str, sender: str = "") -> str:
         r"\b(?:your\s+)?account\s+(?:was\s+|has\s+been\s+)?credited\b",
         r"\baccount\s+received\b",
         r"\bamount\s+credited\b",
+        r"\b(?:and\s+then\s+|then\s+)credited\b",
         r"\bcredit\s+transaction\s+occurred\b",
         r"\byou\s+(?:have\s+)?received\b",
         r"\bmoney\s+received\b",
