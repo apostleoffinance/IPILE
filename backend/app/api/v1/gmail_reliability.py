@@ -273,6 +273,27 @@ def reprocess_gmail_rejections(
     candidates = _fetch_candidates(db, ctx.household.id, payload)
     counts = Counter()
     for job, message, row, category, reason in candidates:
+        if row is None and category == "non_transaction":
+            result = dict(job.result or {})
+            intent = classify_bank_alert_intent(
+                (message or {}).get("subject", ""),
+                (message or {}).get("body", ""),
+            )
+            result["intent"] = intent
+            result["rejection"] = {
+                "category": "non_transaction",
+                "reason": "Reprocessing classified this message as a non-transaction email.",
+            }
+            result["reprocessing"] = {
+                "attempted_at": datetime.now(UTC).isoformat(),
+                "outcome": "ignored",
+            }
+            job.result = result
+            job.status = "ignored"
+            job.error_count = 0
+            db.add(job)
+            counts["ignored"] += 1
+            continue
         if row is None:
             result = dict(job.result or {})
             result["rejection"] = {
