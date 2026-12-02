@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from email.utils import formatdate
 from html.parser import HTMLParser
 from typing import Any
@@ -185,10 +186,10 @@ def extract_message(message: dict[str, Any]) -> dict[str, str]:
 
     def has_transaction_evidence(value: str) -> bool:
         return bool(re.search(
-            r"\\b(transaction\\s+amount|amount\\s*[:=|]|transfer\\s+of|"
-            r"debit\\s+alert|credit\\s+alert|you\\s+received|"
-            r"has\\s+been\\s+added|transaction\\s+notification)\\b|"
-            r"[₦£€₹₵]|\\b(?:NGN|USD|GBP|EUR)\\s*[0-9]",
+            r"\b(transaction\s+amount|amount\s*[:=|]|transfer\s+of|"
+            r"debit\s+alert|credit\s+alert|you\s+received|"
+            r"has\s+been\s+added|transaction\s+notification)\b|"
+            r"[₦£€₹₵]|\b(?:NGN|USD|GBP|EUR)\s*[0-9]",
             value,
             re.IGNORECASE,
         ))
