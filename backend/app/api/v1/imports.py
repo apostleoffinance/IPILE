@@ -41,8 +41,8 @@ from app.services.statement_jobs import (
     enqueue_statement_extraction,
     process_next_statement_task,
 )
-from app.services.transaction_intelligence import enrich_bank_alert
 from app.services.provider_compatibility import compatibility_dashboard
+from app.services.transaction_intelligence import enrich_bank_alert
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 INBOUND_BASIC_AUTH = HTTPBasic(auto_error=False)
