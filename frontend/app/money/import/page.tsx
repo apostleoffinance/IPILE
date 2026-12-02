@@ -414,10 +414,9 @@ export default function ImportPage() {
             <div className="grid gap-3" role="radiogroup" aria-label="Transaction automation">
               {([
                 { value: "review_everything", title: "Manual review", description: "Every bank alert waits for your approval before it enters your household ledger.", note: "You approve every transaction." },
-                { value: "auto_trusted", title: "Trusted automation", description: "Automatically record alerts from trusted providers when transaction details and account matching pass validation.", note: "Uncertain alerts remain in review." },
-                { value: "full_automation", title: "Full automation", description: "Automatically record alerts that satisfy IPÌLẸ̀'s strict confidence and validation rules.", note: "Validation and safety checks are never bypassed." },
+                { value: "auto_trusted", title: "Automatic for verified alerts", description: "IPÌLẸ̀ records only alerts with a verified sender, high-confidence transaction details and an exact institution/account match.", note: "Anything uncertain remains in review." },
               ] as const).map((option) => {
-                const selected = automationMode === option.value;
+                const selected = option.value === "review_everything" ? automationMode === "review_everything" : automationMode !== "review_everything";
                 return (
                   <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={automationBusy}
                     onClick={() => void onAutomationChange(option.value)}
@@ -427,7 +426,7 @@ export default function ImportPage() {
                         {selected ? <span className="h-2 w-2 rounded-full bg-accent" /> : null}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-2 font-medium">{option.title}{option.value === "auto_trusted" ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">Recommended</span> : null}</span>
+                        <span className="flex flex-wrap items-center gap-2 font-medium">{option.title}{option.value === "review_everything" ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">Recommended</span> : null}</span>
                         <span className="mt-1 block text-sm text-muted">{option.description}</span>
                         <span className="mt-2 block text-xs text-muted">{option.note}</span>
                       </span>
