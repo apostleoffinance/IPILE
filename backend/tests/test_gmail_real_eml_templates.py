@@ -338,25 +338,25 @@ def test_real_mime_line_breaks_extract_transaction_without_using_balances(sample
         (
             "UBA.Alert@ubagroup.com",
             "UBA DEBIT Transaction Notification",
-            "Transaction Type |\nDEBIT ALERT |\nTransaction Narration |\nPayment sent to merchant |\nDate and Time |\n02-Dec-2026 03:18",
+            "\n".join(\n                [\n                    "Transaction Type |", "DEBIT ALERT |",\n                    "Transaction Narration |", "Payment sent to merchant |",\n                    "Date and Time |", "02-Dec-2026 03:18",\n                ]\n            ),
             "expense",
         ),
         (
             "UBA.Alert@ubagroup.com",
             "UBA CREDIT Transaction Notification",
-            "Transaction Type |\nCREDIT ALERT |\nTransaction Narration |\nTransfer from customer |\nDate and Time |\n01-Dec-2026 10:13",
+            "\n".join(\n                [\n                    "Transaction Type |", "CREDIT ALERT |",\n                    "Transaction Narration |", "Transfer from customer |",\n                    "Date and Time |", "01-Dec-2026 10:13",\n                ]\n            ),
             "income",
         ),
         (
             "no-reply@opay-nigeria.com",
             "Transfer Successful",
-            "Your transfer of\n₦11,313.00\nis successful.\nFor enquiries, contact support about deposits and withdrawals.",
+            "\n".join(\n                [\n                    "Your transfer of", "₦11,313.00", "is successful.",\n                    "For enquiries, contact support about deposits and withdrawals.",\n                ]\n            ),
             "expense",
         ),
         (
             "GeNS@gtbank.com",
             "GeNS Transaction Alert [Credit: NGN 2,500.00]",
-            "A Credit transaction occurred on your account.\nRemarks |\nTransfer to GUARANTY TRUST BANK",
+            "\n".join(\n                [\n                    "A Credit transaction occurred on your account.",\n                    "Remarks |", "Transfer to GUARANTY TRUST BANK",\n                ]\n            ),
             "income",
         ),
         (
@@ -366,7 +366,7 @@ def test_real_mime_line_breaks_extract_transaction_without_using_balances(sample
             "expense",
         ),
     ],
-    ids=["uba-debit-narration", "uba-credit-narration", "opay-footer", "gtbank-credit-remarks", "gtbank-debit-remarks"],
+    ids=[\n        "uba-debit-narration", "uba-credit-narration", "opay-footer",\n        "gtbank-credit-remarks", "gtbank-debit-remarks",\n    ],
 )
 def test_direction_uses_provider_transaction_evidence_not_incidental_words(
     sender: str, subject: str, body: str, expected: str
