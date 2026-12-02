@@ -48,7 +48,10 @@ def _connection(db: Session, household_id: UUID) -> GmailConnection:
         GmailConnection.enabled.is_(True),
     ).first()
     if row is None or not row.refresh_token_encrypted:
-        raise HTTPException(status_code=409, detail="Connect Gmail before retrying rejected alerts.")
+        raise HTTPException(
+            status_code=409,
+            detail="Connect Gmail before retrying rejected alerts.",
+        )
     return row
 
 
@@ -90,14 +93,23 @@ def _fetch_candidates(db: Session, household_id: UUID, payload: ReprocessBody):
             match = re.search(r"\bdmarc=pass\b.*?\bheader\.from=([a-z0-9.-]+)", auth, re.I)
             authenticated = bool(match and match.group(1).lower() == domain)
             if not allowed:
-                candidates.append((job, message, None, "sender_not_allowlisted", "Sender domain is not allowlisted."))
+                candidates.append((
+                    job, message, None, "sender_not_allowlisted",
+                    "Sender domain is not allowlisted.",
+                ))
                 continue
             if not authenticated:
-                candidates.append((job, message, None, "sender_authentication", "Aligned DMARC verification did not pass."))
+                candidates.append((
+                    job, message, None, "sender_authentication",
+                    "Aligned DMARC verification did not pass.",
+                ))
                 continue
             intent = classify_bank_alert_intent(message.get("subject", ""), message.get("body", ""))
             if intent != "transaction_alert":
-                candidates.append((job, message, None, "non_transaction", "Email is not a transaction alert."))
+                candidates.append((
+                    job, message, None, "non_transaction",
+                    "Email is not a transaction alert.",
+                ))
                 continue
             row = parse_bank_alert(
                 sender=message["from"], subject=message["subject"], body=message["body"],
@@ -108,11 +120,16 @@ def _fetch_candidates(db: Session, household_id: UUID, payload: ReprocessBody):
             candidates.append((job, None, None, classify_bank_alert_rejection(str(exc)), str(exc)))
         except Exception:
             # Do not expose Gmail API errors or message contents in diagnostics.
-            candidates.append((job, None, None, "gmail_fetch_error", "Message could not be fetched from Gmail."))
+            candidates.append((
+                job, None, None, "gmail_fetch_error",
+                "Message could not be fetched from Gmail.",
+            ))
     return candidates
 
 
-def _is_duplicate(db: Session, household_id: UUID, external_id: str, current_job: ImportJob) -> bool:
+def _is_duplicate(
+    db: Session, household_id: UUID, external_id: str, current_job: ImportJob
+) -> bool:
     existing = db.query(Transaction.id).filter(
         Transaction.household_id == household_id,
         Transaction.external_id == external_id,
@@ -126,7 +143,10 @@ def _is_duplicate(db: Session, household_id: UUID, external_id: str, current_job
         ImportJob.status == "pending_review",
         ImportJob.id != current_job.id,
     ).all():
-        if any(item.get("external_id") == external_id for item in (job.result or {}).get("rows", [])):
+        if any(
+            item.get("external_id") == external_id
+            for item in (job.result or {}).get("rows", [])
+        ):
             return True
     return False
 
@@ -175,8 +195,15 @@ def preview_gmail_reprocessing(
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
-    if payload.received_from and payload.received_to and payload.received_from > payload.received_to:
-        raise HTTPException(status_code=422, detail="received_from must be on or before received_to.")
+    if (
+        payload.received_from
+        and payload.received_to
+        and payload.received_from > payload.received_to
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="received_from must be on or before received_to.",
+        )
     candidates = _fetch_candidates(db, ctx.household.id, payload)
     outcomes = Counter()
     samples = []
@@ -198,7 +225,12 @@ def preview_gmail_reprocessing(
             "direction": row.type if row else None,
             "date": row.date.isoformat() if row else None,
         })
-    return {"dry_run": True, "scanned": len(candidates), "outcomes": dict(outcomes), "items": samples}
+    return {
+        "dry_run": True,
+        "scanned": len(candidates),
+        "outcomes": dict(outcomes),
+        "items": samples,
+    }
 
 
 @router.post("/reprocess")
@@ -208,7 +240,10 @@ def reprocess_gmail_rejections(
     db: Session = Depends(get_db),
 ):
     if not payload.confirm:
-        raise HTTPException(status_code=400, detail="Set confirm=true after reviewing the dry-run preview.")
+        raise HTTPException(
+            status_code=400,
+            detail="Set confirm=true after reviewing the dry-run preview.",
+        )
     if payload.received_from and payload.received_to and payload.received_from > payload.received_to:
         raise HTTPException(status_code=422, detail="received_from must be on or before received_to.")
     candidates = _fetch_candidates(db, ctx.household.id, payload)
@@ -216,8 +251,14 @@ def reprocess_gmail_rejections(
     for job, message, row, category, reason in candidates:
         if row is None:
             result = dict(job.result or {})
-            result["rejection"] = {"category": category or "unavailable", "reason": reason or "Unable to recover this message."}
-            result["reprocessing"] = {"attempted_at": datetime.now(UTC).isoformat(), "outcome": "still_rejected"}
+            result["rejection"] = {
+                "category": category or "unavailable",
+                "reason": reason or "Unable to recover this message.",
+            }
+            result["reprocessing"] = {
+                "attempted_at": datetime.now(UTC).isoformat(),
+                "outcome": "still_rejected",
+            }
             job.result = result
             job.error_count = 1
             db.add(job)
@@ -225,8 +266,14 @@ def reprocess_gmail_rejections(
             continue
         if _is_duplicate(db, ctx.household.id, row.external_id, job):
             result = dict(job.result or {})
-            result["reprocessing"] = {"attempted_at": datetime.now(UTC).isoformat(), "outcome": "duplicate"}
-            result["rejection"] = {"category": "duplicate", "reason": "An equivalent transaction is already recorded or awaiting review."}
+            result["reprocessing"] = {
+                "attempted_at": datetime.now(UTC).isoformat(),
+                "outcome": "duplicate",
+            }
+            result["rejection"] = {
+                "category": "duplicate",
+                "reason": "An equivalent transaction is already recorded or awaiting review.",
+            }
             job.result = result
             job.status = "ignored"
             job.error_count = 0
