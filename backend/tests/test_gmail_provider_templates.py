@@ -49,7 +49,7 @@ def test_opay_transfer_templates_extract_transaction_not_balance(
         sender=sender,
         subject=subject,
         body=body,
-        email_date="Tue, 1 Dec 2026 19:38:23 +0000",
+        email_date="Wed, 2 Dec 2026 19:38:23 +0000",
     )
 
     assert row.amount == Decimal(expected_amount)
@@ -247,7 +247,7 @@ def test_piggyvest_flex_wallet_credit_subject_templates(
         sender="PiggyVest <contact@piggyvest.com>",
         subject=subject,
         body="Transaction Date: 01-Dec-2026 14:05",
-        email_date="Tue, 1 Dec 2026 14:05:00 +0000",
+        email_date="Wed, 2 Dec 2026 14:05:00 +0000",
     )
 
     assert row.amount == Decimal(amount)
