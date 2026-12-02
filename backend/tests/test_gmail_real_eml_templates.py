@@ -205,3 +205,128 @@ def test_real_provider_templates_do_not_use_balances_as_transaction_amount(sampl
         Decimal("8178.48"),
         Decimal("48.47"),
     }
+
+
+# These fixtures preserve the line breaks observed in the original MIME parts.
+# They intentionally do not reproduce the compressed, same-line HTML fixtures
+# above: Gmail's text/plain alternatives and HTML-to-text conversion frequently
+# place each table cell on a separate line.
+MULTILINE_MIME_SAMPLES = [
+    {
+        "id": "opay-plain-mime",
+        "sender": "no-reply@opay-nigeria.com",
+        "subject": "Transfer Successful",
+        "body": """Your transfer of
+₦11,313.00
+is successful.
+Your available balance is
+₦101,845.99.
+Transfer Details:
+Amount:
+₦11,313.00
+Transaction Date:
+Dec 1st, 2026 09:01:17""",
+        "amount": "11313.00", "currency": "NGN",
+        "direction": "expense", "date": date(2026, 12, 1),
+    },
+    {
+        "id": "uba-debit-html-text",
+        "sender": "UBA.Alert@ubagroup.com",
+        "subject": "UBA DEBIT Transaction Notification",
+        "body": """Transaction Type |
+DEBIT ALERT |
+Transaction Amount |
+53.75 |
+Transaction Currency |
+NGN |
+Date and Time |
+02-Dec-2026 03:18 |
+Available Balance |
+3,311.12 |
+Cleared Balance |
+3,311.12 |""",
+        "amount": "53.75", "currency": "NGN",
+        "direction": "expense", "date": date(2026, 12, 2),
+    },
+    {
+        "id": "uba-credit-html-text",
+        "sender": "UBA.Alert@ubagroup.com",
+        "subject": "UBA CREDIT Transaction Notification",
+        "body": """Transaction Type |
+CREDIT ALERT |
+Transaction Amount |
+37,000.00 |
+Transaction Currency |
+NGN |
+Date and Time |
+01-Dec-2026 10:13 |
+Available Balance |
+39,696.43 |
+Cleared Balance |
+39,696.43 |""",
+        "amount": "37000.00", "currency": "NGN",
+        "direction": "income", "date": date(2026, 12, 1),
+    },
+    {
+        "id": "gtbank-credit-plain-mime",
+        "sender": "GeNS@gtbank.com",
+        "subject": "GeNS Transaction Alert [Credit: NGN 2,500.00]",
+        "body": """07-Mar-2022
+We wish to inform you that a Credit transaction occurred on your account with us.
+Description
+:
+TRANSFER BETWEEN CUSTOMERS
+Amount
+:
+NGN 2,500.00
+Value Date
+:
+07-Mar-2022
+Current Balance
+:
+NGN 9,281.68
+Available Balance
+:
+NGN 8,178.48""",
+        "amount": "2500.00", "currency": "NGN",
+        "direction": "income", "date": date(2022, 3, 7),
+    },
+    {
+        "id": "gtbank-debit-plain-mime",
+        "sender": "GeNS@gtbank.com",
+        "subject": "GeNS Transaction Alert [Debit: 48,200.00]",
+        "body": """16-Apr-2021
+We wish to inform you that a Debit transaction occurred on your account with us.
+Description
+:
+NIBSS Instant Payment Outward
+Amount
+:
+48,200.00
+Value Date
+:
+16-Apr-2021
+Current Balance
+:
+48.47
+Available Balance
+:
+48.47""",
+        "amount": "48200.00", "currency": None,
+        "direction": "expense", "date": date(2021, 4, 16),
+    },
+]
+
+
+@pytest.mark.parametrize("sample", MULTILINE_MIME_SAMPLES, ids=lambda sample: sample["id"])
+def test_real_mime_line_breaks_extract_transaction_without_using_balances(sample: dict) -> None:
+    row = parse_bank_alert(
+        sender=sample["sender"],
+        subject=sample["subject"],
+        body=sample["body"],
+        email_date=None,
+    )
+    assert row.amount == Decimal(sample["amount"])
+    assert row.currency == sample["currency"]
+    assert row.type == sample["direction"]
+    assert row.date == sample["date"]
