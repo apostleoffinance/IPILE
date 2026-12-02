@@ -198,3 +198,28 @@ Current Balance | 25,000.00""",
     assert row.currency == "NGN"
     assert row.type == "income"
     assert row.date.isoformat() == "2026-01-16"
+
+
+def test_access_bank_subject_amount_with_currency_suffix_and_summary_balance() -> None:
+    row = parse_bank_alert(
+        sender="no_reply@accessbankplc.com",
+        subject="AccessAlert Transaction Alert [Credit: 30,000.00 NGN]",
+        body="""Dear CUSTOMER,
+Your account has been Credited
+NGN 30,000.00
+Transaction Summary
+A/C Number: 171******249
+Account Name: CUSTOMER
+Description: TRANSFER FROM CUSTOMER
+Reference Number: 099MNP2412650ty
+Transaction Branch: HEAD OFFICE
+Transaction Date: 05-May-2024
+Value Date: 05-May-2024
+Available Balance: 131,730.11""",
+        email_date="Sun, 5 May 2024 16:38:00 +0000",
+    )
+
+    assert row.amount == Decimal("30000.00")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2024-05-05"
