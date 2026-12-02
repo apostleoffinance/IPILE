@@ -249,10 +249,10 @@ def _extract_amount(text: str, sender: str = "") -> tuple[Decimal, str | None, f
     # or from nearby current/available balances.
     if identify_email_provider(sender) == "gtbank":
         gtbank_amount_pattern = re.compile(
-            rf"(?im)(?:^|[|\\n])\\s*amount\\s*(?:[|:=\\-]\\s*)+"
-            rf"(?:(?P<code>{_CURRENCY_PATTERN})\\s*|"
-            r"(?P<symbol>₦|£|€|₹|₵|د\\.إ|R\\$|₱|¥|\\$)\\s*)?"
-            r"(?P<amount>\\d[\\d,]*(?:\\.\\d{1,2})?)\\b"
+            rf"(?im)(?:^|[|\n])\s*amount\s*(?:[|:=\-]\s*)+"
+            rf"(?:(?P<code>{_CURRENCY_PATTERN})\s*|"
+            r"(?P<symbol>₦|£|€|₹|₵|د\.إ|R\$|₱|¥|\$)\s*)?"
+            r"(?P<amount>\d[\d,]*(?:\.\d{1,2})?)\b"
         )
         gtbank_amounts = list(gtbank_amount_pattern.finditer(text))
         if len(gtbank_amounts) != 1:
