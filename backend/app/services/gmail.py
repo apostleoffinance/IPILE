@@ -194,7 +194,10 @@ def extract_message(message: dict[str, Any]) -> dict[str, str]:
             re.IGNORECASE,
         ))
 
-    if plain_text and (has_transaction_evidence(plain_text) or not has_transaction_evidence(html_text)):
+    plain_is_preferred = plain_text and (
+        has_transaction_evidence(plain_text) or not has_transaction_evidence(html_text)
+    )
+    if plain_is_preferred:
         body = plain_text
     else:
         body = html_text
