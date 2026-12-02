@@ -94,7 +94,7 @@ def classify_bank_alert_intent(subject: str, body: str) -> str:
         return "statement"
 
     if re.search(
-        r"\b(cashback|promotional offer|special offer|newsletter|"
+        r"\b(cashback|discount|promotional offer|special offer|newsletter|"
         r"register for|join us live|learning series|don't save all your money|"
         r"your .* plans shouldn't wait|today.?s fx rate|fx rate for .* transactions)\b",
         subject_text,
@@ -118,7 +118,8 @@ def classify_bank_alert_intent(subject: str, body: str) -> str:
     transaction_body = re.search(
         r"\b(account was debited|account was credited|amount debited|"
         r"amount credited|transaction amount|transfer of|you received|"
-        r"has been added to your .*wallet|deposit successful|withdrawal successful)\b",
+        r"has been added to your .*wallet|deposit successful|withdrawal successful|"
+        r"(?:a )?(?:debit|credit) transaction occurred)\b",
         content,
     )
     if transaction_subject or transaction_body:
@@ -298,10 +299,8 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str) -> str:
-    """Resolve account direction while excluding descriptive transaction fields."""
-    # Mask narration-like fields before direction matching. Resume only at a
-    # structurally delimited field label; prose such as "customer reference"
-    # is not a field boundary.
+    """Resolve direction, trusting only a structured transaction-type field."""
+    # Mask narration-like fields before evaluating narrative signals.
     descriptive_labels = re.compile(
         r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
         r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
@@ -323,38 +322,51 @@ def _extract_direction(text: str) -> str:
                 chars[index] = " "
     operational_text = "".join(chars)
 
-    explicit_patterns = (
-        ("expense", re.compile(
-            r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|"
-            r"account\s+(?:was\s+)?debited|amount\s+debited)\b", re.I
-        )),
-        ("income", re.compile(
-            r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|"
-            r"account\s+(?:was\s+)?credited|amount\s+credited)\b", re.I
-        )),
+    # Do not treat the email subject ("Debit Alert") as a structured field.
+    transaction_type = re.search(
+        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=-]\s*(debit|credit)\b",
+        operational_text,
     )
-    explicit = {
-        direction
-        for direction, pattern in explicit_patterns
-        if pattern.search(operational_text)
-    }
+    if transaction_type:
+        return "expense" if transaction_type.group(1).lower() == "debit" else "income"
 
-    # Weak signals are retained for provider-neutral plain-language alerts.
-    # Any opposing operational signal is a conflict, including when one side
-    # comes from an explicit transaction type and the other from direct wording.
-    weak = set()
+    weak: set[str] = set()
     if _DEBIT.search(operational_text):
         weak.add("expense")
     if _CREDIT.search(operational_text):
         weak.add("income")
 
-    directions = explicit | weak
-    if len(directions) > 1:
+    if len(weak) > 1:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-    if directions:
-        return next(iter(directions))
+    if weak:
+        return next(iter(weak))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
+
+
 def _extract_alert_date(text: str, email_date: str | None):
+    # Prefer explicitly labelled transaction/value dates over dates embedded
+    # in narration (e.g. a monthly interest period such as 01-11 to 30-11).
+    labelled_date = re.search(
+        r"\b(?:value\s+date|date\s+and\s+time|transaction\s+date)\s*[:|=-]\s*"
+        r"(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
+        r"\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+"
+        r"\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?)",
+        text,
+        re.IGNORECASE,
+    )
+    if labelled_date:
+        raw = re.sub(
+            r"(\d)(st|nd|rd|th)\b", r"\1", labelled_date.group(1),
+            flags=re.IGNORECASE,
+        )
+        try:
+            return _parse_date(raw)
+        except (TypeError, ValueError):
+            pass
+
     for pattern in _DATE_PATTERNS:
         match = re.search(pattern, text, re.IGNORECASE)
         if not match:
