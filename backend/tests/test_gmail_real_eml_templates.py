@@ -97,8 +97,8 @@ SAMPLES = [
           <p>Account Number : XXXXXX2720</p>
           <p>Transaction Location : E-CHANNELS</p>
           <p>Description : TRANSFER BETWEEN CUSTOMERS</p>
-          <p>Amount : NGN 2,500.00</p>
-          <p>Value Date : 07-Mar-2022</p>
+          <table><tr><td>Amount</td><td>:</td><td>NGN 2,500.00</td></tr></table>
+          <table><tr><td>Value Date</td><td>:</td><td>07-Mar-2022</td></tr></table>
           <p>Remarks : REDACTED-REFERENCE</p>
           <p>Time of Transaction : 07-Mar-2022 05:59</p>
           <p>Current Balance : NGN 9,281.68</p>
@@ -122,8 +122,8 @@ SAMPLES = [
           <p>Account Number : XXXXXX2720</p>
           <p>Transaction Location : E-CHANNELS</p>
           <p>Description : NIBSS Instant Payment Outward</p>
-          <p>Amount : 48,200.00</p>
-          <p>Value Date : 16-Apr-2021</p>
+          <table><tr><td>Amount</td><td>:</td><td>48,200.00</td></tr></table>
+          <table><tr><td>Value Date</td><td>:</td><td>16-Apr-2021</td></tr></table>
           <p>Remarks : REDACTED-REFERENCE</p>
           <p>Time of Transaction : 06:53</p>
           <p>Current Balance : 48.47</p>
