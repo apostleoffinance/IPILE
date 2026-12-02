@@ -118,7 +118,8 @@ def classify_bank_alert_intent(subject: str, body: str) -> str:
     transaction_body = re.search(
         r"\b(account was debited|account was credited|amount debited|"
         r"amount credited|transaction amount|transfer of|you received|"
-        r"has been added to your .*wallet|deposit successful|withdrawal successful)\b",
+        r"has been added to your .*wallet|deposit successful|withdrawal successful|"
+        r"(?:a )?(?:debit|credit) transaction occurred)\b",
         content,
     )
     if transaction_subject or transaction_body:
@@ -326,11 +327,13 @@ def _extract_direction(text: str) -> str:
     explicit_patterns = (
         ("expense", re.compile(
             r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|"
-            r"account\s+(?:was\s+)?debited|amount\s+debited)\b", re.I
+            r"account\s+(?:was\s+)?debited|amount\s+debited|"
+            r"(?:a )?debit\s+transaction\s+occurred)\b", re.I
         )),
         ("income", re.compile(
             r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|"
-            r"account\s+(?:was\s+)?credited|amount\s+credited)\b", re.I
+            r"account\s+(?:was\s+)?credited|amount\s+credited|"
+            r"(?:a )?credit\s+transaction\s+occurred)\b", re.I
         )),
     )
     explicit = {
@@ -339,9 +342,12 @@ def _extract_direction(text: str) -> str:
         if pattern.search(operational_text)
     }
 
-    # Weak signals are retained for provider-neutral plain-language alerts.
-    # Any opposing operational signal is a conflict, including when one side
-    # comes from an explicit transaction type and the other from direct wording.
+    # Explicit provider transaction-type fields are authoritative. Do not
+    # let incidental wording elsewhere in the email template override them.
+    if len(explicit) == 1:
+        return next(iter(explicit))
+
+    # Narrative-only alerts retain conservative conflict detection.
     weak = set()
     if _DEBIT.search(operational_text):
         weak.add("expense")
