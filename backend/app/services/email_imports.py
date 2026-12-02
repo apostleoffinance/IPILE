@@ -90,7 +90,9 @@ def safe_sender_label(sender: str) -> str:
     """Retain provider context without storing the sender's personal mailbox."""
     domain = _sender_domain(sender)
     provider = identify_email_provider(sender)
-    return f"{provider} ({domain})" if provider != "other" else f"unverified ({domain or 'unknown'})"
+    if provider != "other":
+        return f"{provider} ({domain})"
+    return f"unverified ({domain or 'unknown'})"
 
 
 def extract_transaction_reference(text: str, sender: str = "") -> str | None:
