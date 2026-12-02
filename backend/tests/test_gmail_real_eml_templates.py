@@ -513,7 +513,7 @@ def test_direction_ignores_descriptive_text_and_preserves_provider_templates(
 def test_uba_real_debit_mime_footer_is_not_misread_as_a_credit() -> None:
     from app.services.email_imports import _extract_direction
 
-    text = "\\n".join((
+    text = "\n".join((
         "UBA DEBIT Transaction Notification",
         "Transaction Type |",
         "DEBIT ALERT |",
@@ -546,21 +546,21 @@ def test_uba_received_money_still_classifies_as_credit() -> None:
     [
         (
             "GeNS Transaction Alert [Debit: 48,200.00]",
-            "We wish to inform you that a Debit transaction occurred on your account.\\n"
-            "Description | : | NIBSS Instant Payment Outward\\n"
-            "Amount | : | 48,200.00\\n"
-            "Value Date | : | 16-Apr-2021\\n"
-            "Current Balance | : | 48.47\\n"
+            "We wish to inform you that a Debit transaction occurred on your account.\n"
+            "Description | : | NIBSS Instant Payment Outward\n"
+            "Amount | : | 48,200.00\n"
+            "Value Date | : | 16-Apr-2021\n"
+            "Current Balance | : | 48.47\n"
             "Available Balance | : | 48.47",
             Decimal("48200.00"), None, "expense", date(2021, 4, 16),
         ),
         (
             "GeNS Transaction Alert [Credit: NGN 2,500.00]",
-            "We wish to inform you that a Credit transaction occurred on your account.\\n"
-            "Description | : | TRANSFER BETWEEN CUSTOMERS\\n"
-            "Amount | : | NGN 2,500.00\\n"
-            "Value Date | : | 07-Mar-2022\\n"
-            "Current Balance | : | NGN 9,281.68\\n"
+            "We wish to inform you that a Credit transaction occurred on your account.\n"
+            "Description | : | TRANSFER BETWEEN CUSTOMERS\n"
+            "Amount | : | NGN 2,500.00\n"
+            "Value Date | : | 07-Mar-2022\n"
+            "Current Balance | : | NGN 9,281.68\n"
             "Available Balance | : | NGN 8,178.48",
             Decimal("2500.00"), "NGN", "income", date(2022, 3, 7),
         ),
@@ -593,9 +593,9 @@ def test_gtbank_rejects_multiple_amount_rows_instead_of_guessing() -> None:
             sender="GeNS@gtbank.com",
             subject="Transaction Notification",
             body=(
-                "Amount | : | 100.00\\n"
-                "Amount | : | 200.00\\n"
-                "Value Date | : | 16-Apr-2021\\n"
+                "Amount | : | 100.00\n"
+                "Amount | : | 200.00\n"
+                "Value Date | : | 16-Apr-2021\n"
                 "Current Balance | : | 48.47"
             ),
             email_date=None,
