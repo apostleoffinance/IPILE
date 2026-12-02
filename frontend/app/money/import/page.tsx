@@ -24,12 +24,10 @@ import {
   updateImportPreferences,
   commitStagedImport,
   confirmStatementReview,
-  createImportMailbox,
   correctEmailImport,
   getAccounts,
   getImportReview,
   getStatementImportJob,
-  previewImport,
   previewStatementUpload,
   type Account,
   type ImportJob,
@@ -40,26 +38,18 @@ import {
   type ImportAutomationMode,
 } from "@/lib/api";
 
-const CSV_HINT = "Use a bank-exported CSV with a transaction date and amount. Debit and credit columns are supported. A description or merchant name is helpful but optional.";
-const STATEMENT_HINT = "For pasted statements, put the date, amount, description and optional reference on each line, separated by |. Negative amounts mean money received; positive amounts mean money spent.";
-
 export default function ImportPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [accountId, setAccountId] = useState("");
-  const [source, setSource] = useState<"csv" | "statement">("csv");
-  const [content, setContent] = useState("");
-  const [filename, setFilename] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [accountSection, setAccountSection] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportJob | null>(null);
   const [reviewReason, setReviewReason] = useState("");
-  const [mailboxAddress, setMailboxAddress] = useState<string | null>(null);
   const [emailJobs, setEmailJobs] = useState<ImportJob[]>([]);
   const [reviewAccounts, setReviewAccounts] = useState<Record<string, string>>({});
   const [emailCorrections, setEmailCorrections] = useState<Record<string, { amount?: string; date?: string; type?: "income" | "expense"; description?: string; currency?: string }>>({});
-  const [mailboxBusy, setMailboxBusy] = useState(false);
   const [gmail, setGmail] = useState<GmailConnectionStatus | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [gmailSyncSummary, setGmailSyncSummary] = useState<GmailSyncSummary | null>(null);
@@ -110,7 +100,7 @@ export default function ImportPage() {
             setGmailProviders(providers);
           }
         } catch {
-          // Email forwarding remains available if Gmail integration is not configured.
+          // Gmail diagnostics are optional; statement imports remain available.
         }
       })
       .catch((err: Error) => setError(err.message));
@@ -137,14 +127,12 @@ export default function ImportPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!accountId || (!file && !content.trim())) return;
+    if (!accountId || !file) return;
     setPending(true);
     setError(null);
     setResult(null);
     try {
-      const job = file
-        ? await previewStatementUpload(accountId, file, accountSection || undefined)
-        : await previewImport({ account_id: accountId, source, content, filename: filename || undefined });
+      const job = await previewStatementUpload(accountId, file, accountSection || undefined);
       setResult(job);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not prepare this import.";
@@ -183,19 +171,6 @@ export default function ImportPage() {
       setError(err instanceof Error ? err.message : "Could not record your statement review.");
     } finally {
       setPending(false);
-    }
-  }
-
-  async function onCreateMailbox() {
-    setMailboxBusy(true);
-    setError(null);
-    try {
-      const mailbox = await createImportMailbox();
-      setMailboxAddress(mailbox.address);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create an inbound email address.");
-    } finally {
-      setMailboxBusy(false);
     }
   }
 
@@ -341,14 +316,14 @@ export default function ImportPage() {
         <PageHeader
           eyebrow="Money"
           title="Import transactions"
-          description="Import a bank statement or forward bank alerts by email. Review every item before it enters your household ledger."
+          description="Connect your bank-alert inbox or upload a statement. Review imported activity before it enters your household ledger."
         />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">
             <h2 className="font-semibold">1. Connect your bank-alert inbox</h2>
             <p className="text-sm text-muted">
-              Connect Gmail once for automatic read-only monitoring, or use the private forwarding address as an alternative for other email providers.
+              Connect the Gmail inbox where your bank alerts arrive. IPÌLẸ̀ monitors trusted bank senders using read-only access.
             </p>
             <div className="space-y-2 border border-line bg-surface p-3">
               {gmail?.connected ? (
@@ -421,24 +396,6 @@ export default function ImportPage() {
                 </>
               )}
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Other email providers</p>
-              <p className="text-xs text-muted">Create the private IPÌLẸ̀ address below, then add a one-time forwarding/filter rule in your email provider. Only bank-alert emails should be forwarded; you do not need to forward each alert manually.</p>
-            </div>
-            {mailboxAddress ? (
-              <div className="space-y-2 border border-line bg-surface p-3">
-                <p className="break-all font-mono text-sm">{mailboxAddress}</p>
-                <Button type="button" variant="outline" onClick={() => void navigator.clipboard.writeText(mailboxAddress)}>
-                  Copy email address
-                </Button>
-                <p className="text-xs text-muted">
-                  Keep this address private. Generating another address invalidates this one. If you leave this page, generate a new address to retrieve one.
-                </p>
-              </div>
-            ) : null}
-            <Button type="button" variant="outline" disabled={mailboxBusy} onClick={() => void onCreateMailbox()}>
-              {mailboxBusy ? "Generating..." : mailboxAddress ? "Generate a new address" : "Generate bank-alert email"}
-            </Button>
             <p className="text-xs text-muted">
               Only verified bank sender domains are accepted. Alerts with unclear amounts or dates are held for review as rejected items. Email attachments are not imported automatically.
             </p>
