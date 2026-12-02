@@ -35,6 +35,8 @@ import {
   type ImportJob,
   type GmailConnectionStatus,
   type GmailSyncSummary,
+  type GmailDiagnostics,
+  type GmailReprocessPreview,
   type ImportAutomationMode,
 } from "@/lib/api";
 
