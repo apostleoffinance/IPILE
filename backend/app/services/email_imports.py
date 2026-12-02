@@ -10,6 +10,7 @@ from email.utils import parsedate_to_datetime
 
 from app.money import quantize_money
 from app.services.import_adapters import ImportRow, _parse_date
+from app.services.provider_compatibility import identify_provider
 
 _CURRENCY_CODES = (
     "AED|ARS|AUD|BDT|BHD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|DZD|EGP|EUR|GBP|GHS|"
@@ -70,8 +71,6 @@ _CREDIT = re.compile(
     re.IGNORECASE,
 )
 
-
-from app.services.provider_compatibility import identify_provider
 
 
 def identify_email_provider(sender: str) -> str:
