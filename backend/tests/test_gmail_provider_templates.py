@@ -149,3 +149,52 @@ Available Balance: NGN 23.81""",
     assert row.currency == "NGN"
     assert row.type == "income"
     assert row.date.isoformat() == "2026-11-30"
+
+
+def test_zenith_debit_table_extracts_amount_and_ignores_balances() -> None:
+    row = parse_bank_alert(
+        sender="EbusinessGroup <ebusinessgroup@zenithbank.com>",
+        subject="ZENITH BANK TRANSACTION ALERT[DEBIT:NGN53.75]",
+        body="""DEBIT TRANSACTION NOTIFICATION
+Friday, January 16, 2026 05:26:43 PM
+Account Number | 226****549
+Date of Transaction | 16/01/2026
+Amount | 53.75
+Value Date | 16/01/2026
+Currency | NGN
+Description | 2025 Qtr 4 MASTER Card Maint.Fee-2269340549
+Reference Code |
+Branch | FALOMO
+Transaction Type | DEBIT
+Available Balance | 15.68
+Current Balance | 15.68""",
+        email_date="Fri, 16 Jan 2026 16:54:00 +0000",
+    )
+
+    assert row.amount == Decimal("53.75")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-01-16"
+
+
+def test_zenith_credit_table_uses_transaction_type_field() -> None:
+    row = parse_bank_alert(
+        sender="EbusinessGroup <ebusinessgroup@zenithbank.com>",
+        subject="ZENITH BANK TRANSACTION ALERT[CREDIT:NGN12500.00]",
+        body="""CREDIT TRANSACTION NOTIFICATION
+Account Number | 226****549
+Date of Transaction | 16/01/2026
+Amount | 12,500.00
+Value Date | 16/01/2026
+Currency | NGN
+Description | TRANSFER FROM CUSTOMER
+Transaction Type | CREDIT
+Available Balance | 25,000.00
+Current Balance | 25,000.00""",
+        email_date="Fri, 16 Jan 2026 16:54:00 +0000",
+    )
+
+    assert row.amount == Decimal("12500.00")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2026-01-16"
