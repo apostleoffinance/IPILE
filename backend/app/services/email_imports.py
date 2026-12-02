@@ -304,13 +304,13 @@ def _extract_direction(text: str) -> str:
     # structurally delimited field label; prose such as "customer reference"
     # is not a field boundary.
     descriptive_labels = re.compile(
-        r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
-        r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
-        r"remarks|purpose)\s*[:=-]"
+        r"(?im)(?:^|[|;]|\\.\\s+)\\s*(?:transaction\\s+)?"
+        r"(?:narration|description|merchant\\s+details|beneficiary\\s+details|"
+        r"remarks|purpose)\\s*[:=-]"
     )
     next_field_labels = re.compile(
-        r"(?im)(?:^|[|;])\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
-        r"date\s+and\s+time|reference)\s*[:=-]"
+        r"(?im)(?:^|[|;])\\s*(?:transaction\\s+(?:type|amount|currency|date|id|no\\.?)|"
+        r"date\\s+and\\s+time|reference)\\s*[:=-]"
     )
     spans: list[tuple[int, int]] = []
     for label in descriptive_labels.finditer(text):
@@ -320,46 +320,33 @@ def _extract_direction(text: str) -> str:
     chars = list(text)
     for begin, finish in spans:
         for index in range(begin, finish):
-            if chars[index] not in "\r\n":
+            if chars[index] not in "\\r\\n":
                 chars[index] = " "
     operational_text = "".join(chars)
 
-    explicit_patterns = (
-        ("expense", re.compile(
-            r"\b(?:transaction\s+type\s*[:=-]?\s*debit|debit\s+alert|"
-            r"account\s+(?:was\s+)?debited|amount\s+debited|"
-            r"(?:a )?debit\s+transaction\s+occurred)\b", re.I
-        )),
-        ("income", re.compile(
-            r"\b(?:transaction\s+type\s*[:=-]?\s*credit|credit\s+alert|"
-            r"account\s+(?:was\s+)?credited|amount\s+credited|"
-            r"(?:a )?credit\s+transaction\s+occurred)\b", re.I
-        )),
+    # Only a structured Transaction Type field overrides narrative cues.
+    # Generic phrases such as "debit alert" and "account was credited" remain
+    # conflict-checked, because they can describe multiple movements.
+    transaction_type = re.search(
+        r"(?im)(?:^|[|;])\\s*transaction\\s+type\\s*[:=-]\\s*(debit|credit)\\b",
+        operational_text,
     )
-    explicit = {
-        direction
-        for direction, pattern in explicit_patterns
-        if pattern.search(operational_text)
-    }
+    if transaction_type:
+        return "expense" if transaction_type.group(1).lower() == "debit" else "income"
 
-    # Explicit provider transaction-type fields are authoritative. Do not
-    # let incidental wording elsewhere in the email template override them.
-    if len(explicit) == 1:
-        return next(iter(explicit))
-
-    # Narrative-only alerts retain conservative conflict detection.
-    weak = set()
+    weak: set[str] = set()
     if _DEBIT.search(operational_text):
         weak.add("expense")
     if _CREDIT.search(operational_text):
         weak.add("income")
 
-    directions = explicit | weak
-    if len(directions) > 1:
+    if len(weak) > 1:
         raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-    if directions:
-        return next(iter(directions))
+    if weak:
+        return next(iter(weak))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
+
+
 def _extract_alert_date(text: str, email_date: str | None):
     # Prefer explicitly labelled transaction/value dates over dates embedded
     # in narration (e.g. a monthly interest period such as 01-11 to 30-11).
