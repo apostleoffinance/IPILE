@@ -145,9 +145,8 @@ def test_cash_flow_historical_native_balance_uses_account_currency_snapshot(
     account = foreign.json()
     from app.services import currencies
 
-    fake_rate = lambda _db, _household_id, _base, _quote, on_date: (
-        Decimal("1500.00"), on_date, "test-fixture"
-    )
+    def fake_rate(_db, _household_id, _base, _quote, on_date):
+        return Decimal("1500.00"), on_date, "test-fixture"
     monkeypatch.setattr(currencies, "get_rate", fake_rate)
     monkeypatch.setattr("app.api.v1.transactions.get_rate", fake_rate)
     today = date.today()
@@ -199,11 +198,9 @@ def test_cash_flow_reverses_foreign_transfer_using_destination_native_amount(
     assert eur.status_code == 201, eur.text
     from app.services import currencies
 
-    fake_rate = lambda _db, _household_id, base, _quote, on_date: (
-        Decimal("0.80") if base == "USD" else Decimal("0.90"),
-        on_date,
-        "test-fixture",
-    )
+    def fake_rate(_db, _household_id, base, _quote, on_date):
+        rate = Decimal("0.80") if base == "USD" else Decimal("0.90")
+        return rate, on_date, "test-fixture"
     monkeypatch.setattr(currencies, "get_rate", fake_rate)
     monkeypatch.setattr("app.api.v1.transactions.get_rate", fake_rate)
     today = date.today()
