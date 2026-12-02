@@ -30,11 +30,11 @@ _AMOUNT_TOKEN = re.compile(
     re.IGNORECASE,
 )
 _REFERENCE = re.compile(
-    r"(?:retrieval\\s+reference(?:\\s+number)?|transaction\\s+reference|"
-    r"payment\\s+reference|bank\\s+reference|reference\\s+number|"
-    r"transaction\\s?(?:id|no\\.?|number)|payment\\s?id|"
-    r"reference|ref(?:erence)?|session\\s?id|rrn|stan|receipt\\s?no\\.?)"
-    r"\\s*[:#-]?\\s*([A-Z0-9][A-Z0-9/-]{4,})",
+    r"(?:retrieval\s+reference(?:\s+number)?|transaction\s+reference|"
+    r"payment\s+reference|bank\s+reference|reference\s+number|"
+    r"transaction\s?(?:id|no\.?|number)|payment\s?id|"
+    r"reference|ref(?:erence)?|session\s?id|rrn|stan|receipt\s?no\.?)"
+    r"\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,})",
     re.IGNORECASE,
 )
 _DATE_PATTERNS = (
