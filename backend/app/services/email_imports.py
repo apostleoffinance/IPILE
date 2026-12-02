@@ -455,7 +455,8 @@ def _extract_direction(text: str, sender: str = "") -> str:
     resolved = set(signals)
     if len(resolved) > 1:
         raise ValueError(
-            "Alert contains conflicting debit and credit transaction direction indicators."
+            "Alert contains conflicting debit and credit transaction direction indicators "
+            "(conflicting authoritative signals)."
         )
     if resolved:
         return next(iter(resolved))
