@@ -6,7 +6,7 @@ persisted; successful recovery always lands in manual review, never the ledger.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from email.utils import parseaddr
 from uuid import UUID
 
@@ -63,14 +63,31 @@ def _rejected_jobs(db: Session, household_id: UUID, payload: ReprocessBody) -> l
         ImportJob.result["provider"].as_string() == "gmail",
         ImportJob.result["message_id"].as_string().is_not(None),
     )
+    received_at = ImportJob.result["received_at"].as_string()
     if payload.received_from:
-        query = query.filter(ImportJob.created_at >= datetime.combine(
+        start = datetime.combine(
             payload.received_from, datetime.min.time(), tzinfo=UTC
-        ))
+        )
+        query = query.filter(
+            (received_at >= start.isoformat())
+            | (
+                received_at.is_(None)
+                & (ImportJob.created_at >= start)
+            )
+        )
     if payload.received_to:
-        query = query.filter(ImportJob.created_at < datetime.combine(
-            payload.received_to + timedelta(days=1), datetime.min.time(), tzinfo=UTC
-        ))
+        end = datetime.combine(
+            payload.received_to + timedelta(days=1),
+            datetime.min.time(),
+            tzinfo=UTC,
+        )
+        query = query.filter(
+            (received_at < end.isoformat())
+            | (
+                received_at.is_(None)
+                & (ImportJob.created_at < end)
+            )
+        )
     return query.order_by(ImportJob.created_at.asc()).limit(payload.limit).all()
 
 
