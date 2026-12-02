@@ -1,0 +1,208 @@
+"""Regression tests derived from the user's five real, anonymised .eml templates."""
+
+from __future__ import annotations
+
+import base64
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app.services.email_imports import parse_bank_alert
+from app.services.gmail import extract_message
+
+
+SAMPLES = [
+    {
+        "provider": "opay",
+        "sender": "OPay <no-reply@opay-nigeria.com>",
+        "subject": "Transfer Successful",
+        "html": """
+        <html><body>
+          <p>Dear CUSTOMER,</p>
+          <p>Your transfer of <strong>₦11,313.00</strong> is successful.
+          Your available balance is <strong>₦101,845.99</strong>.</p>
+          <table>
+            <tr><td>Transfer Details:</td></tr>
+            <tr><td>Name:</td><td>REDACTED BENEFICIARY</td></tr>
+            <tr><td>Bank:</td><td>Access Bank</td></tr>
+            <tr><td>Account Number:</td><td>XXXXXX5815</td></tr>
+            <tr><td>Amount:</td><td>₦11,313.00</td></tr>
+            <tr><td>Transaction No.:</td><td>REDACTED-TRANSACTION-ID</td></tr>
+            <tr><td>Transaction Date:</td><td>Dec 1st, 2026 09:01:17</td></tr>
+          </table>
+        </body></html>
+        """,
+        "amount": "11313.00",
+        "currency": "NGN",
+        "direction": "expense",
+        "date": date(2026, 12, 1),
+    },
+    {
+        "provider": "uba",
+        "sender": "UBA.Alert@ubagroup.com",
+        "subject": "UBA CREDIT Transaction Notification",
+        "html": """
+        <html><body><p>This is to inform you that a transaction has occurred on your account.</p>
+        <table>
+          <tr><td>Account Name</td><td>REDACTED CUSTOMER</td></tr>
+          <tr><td>Transaction Type</td><td>CREDIT ALERT</td></tr>
+          <tr><td>Transaction Amount</td><td>37,000.00</td></tr>
+          <tr><td>Transaction Currency</td><td>NGN</td></tr>
+          <tr><td>Account Number</td><td>XXX..XXX</td></tr>
+          <tr><td>Transaction Narration</td><td>Transfer from REDACTED CUSTOMER</td></tr>
+          <tr><td>Transaction Remarks</td><td>REDACTED-REFERENCE</td></tr>
+          <tr><td>Date and Time</td><td>01-Dec-2026 10:13</td></tr>
+          <tr><td>Available Balance</td><td>39,696.43</td></tr>
+          <tr><td>Cleared Balance</td><td>39,696.43</td></tr>
+        </table></body></html>
+        """,
+        "amount": "37000.00",
+        "currency": "NGN",
+        "direction": "income",
+        "date": date(2026, 12, 1),
+    },
+    {
+        "provider": "uba",
+        "sender": "UBA.Alert@ubagroup.com",
+        "subject": "UBA DEBIT Transaction Notification",
+        "html": """
+        <html><body><p>This is to inform you that a transaction has occurred on your account.</p>
+        <table>
+          <tr><td>Account Name</td><td>REDACTED CUSTOMER</td></tr>
+          <tr><td>Transaction Type</td><td>DEBIT ALERT</td></tr>
+          <tr><td>Transaction Amount</td><td>53.75</td></tr>
+          <tr><td>Transaction Currency</td><td>NGN</td></tr>
+          <tr><td>Account Number</td><td>XXX..XXX</td></tr>
+          <tr><td>Transaction Narration</td><td>CARD MAINT. QTR2 2026</td></tr>
+          <tr><td>Transaction Remarks</td><td>REDACTED-REFERENCE</td></tr>
+          <tr><td>Date and Time</td><td>02-Dec-2026 03:18</td></tr>
+          <tr><td>Available Balance</td><td>3,311.12</td></tr>
+          <tr><td>Cleared Balance</td><td>3,311.12</td></tr>
+        </table></body></html>
+        """,
+        "amount": "53.75",
+        "currency": "NGN",
+        "direction": "expense",
+        "date": date(2026, 12, 2),
+    },
+    {
+        "provider": "gtbank",
+        "sender": "GeNS <noreply@gtbank.com>",
+        "subject": "GeNS Transaction Alert [Credit: NGN 2,500.00]",
+        "html": """
+        <html><body>
+          <p>07-Mar-2022</p>
+          <p>We wish to inform you that a Credit transaction occurred on your account.</p>
+          <p>The details of this transaction are shown below:</p>
+          <p>Account Number : XXXXXX2720</p>
+          <p>Transaction Location : E-CHANNELS</p>
+          <p>Description : TRANSFER BETWEEN CUSTOMERS</p>
+          <p>Amount : NGN 2,500.00</p>
+          <p>Value Date : 07-Mar-2022</p>
+          <p>Remarks : REDACTED-REFERENCE</p>
+          <p>Time of Transaction : 07-Mar-2022 05:59</p>
+          <p>Current Balance : NGN 9,281.68</p>
+          <p>Available Balance : NGN 8,178.48</p>
+        </body></html>
+        """,
+        "amount": "2500.00",
+        "currency": "NGN",
+        "direction": "income",
+        "date": date(2022, 3, 7),
+    },
+    {
+        "provider": "gtbank",
+        "sender": "GeNS <noreply@gtbank.com>",
+        "subject": "GeNS Transaction Alert [Debit: 48,200.00]",
+        "html": """
+        <html><body>
+          <p>16-Apr-2021</p>
+          <p>We wish to inform you that a Debit transaction occurred on your account.</p>
+          <p>The details of this transaction are shown below:</p>
+          <p>Account Number : XXXXXX2720</p>
+          <p>Transaction Location : E-CHANNELS</p>
+          <p>Description : NIBSS Instant Payment Outward</p>
+          <p>Amount : 48,200.00</p>
+          <p>Value Date : 16-Apr-2021</p>
+          <p>Remarks : REDACTED-REFERENCE</p>
+          <p>Time of Transaction : 06:53</p>
+          <p>Current Balance : 48.47</p>
+          <p>Available Balance : 48.47</p>
+        </body></html>
+        """,
+        "amount": "48200.00",
+        "currency": "NGN",
+        "direction": "expense",
+        "date": date(2021, 4, 16),
+    },
+]
+
+
+def _gmail_api_message(sample: dict, index: int) -> dict:
+    encoded = base64.urlsafe_b64encode(
+        sample["html"].encode("utf-8")
+    ).decode("ascii").rstrip("=")
+    return {
+        "id": f"sanitised-template-{index}",
+        "internalDate": "1796130000000",
+        "payload": {
+            "mimeType": "text/html",
+            "headers": [
+                {"name": "From", "value": sample["sender"]},
+                {"name": "Subject", "value": sample["subject"]},
+                {"name": "Date", "value": "Tue, 1 Dec 2026 10:00:00 +0000"},
+            ],
+            "body": {"data": encoded},
+        },
+    }
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=[
+    "opay-transfer",
+    "uba-credit",
+    "uba-debit",
+    "gtbank-credit",
+    "gtbank-debit",
+])
+def test_real_provider_html_template_extracts_transaction(sample: dict) -> None:
+    index = SAMPLES.index(sample)
+    message = extract_message(_gmail_api_message(sample, index))
+    row = parse_bank_alert(
+        sender=message["from"],
+        subject=message["subject"],
+        body=message["body"],
+        email_date=message["date"],
+        message_id=message["message_id"],
+    )
+
+    assert row.amount == Decimal(sample["amount"])
+    assert row.currency == sample["currency"]
+    assert row.type == sample["direction"]
+    assert row.date == sample["date"]
+
+
+@pytest.mark.parametrize("sample", SAMPLES, ids=[
+    "opay-transfer",
+    "uba-credit",
+    "uba-debit",
+    "gtbank-credit",
+    "gtbank-debit",
+])
+def test_real_provider_templates_do_not_use_balances_as_transaction_amount(sample: dict) -> None:
+    message = extract_message(_gmail_api_message(sample, SAMPLES.index(sample)))
+    row = parse_bank_alert(
+        sender=message["from"],
+        subject=message["subject"],
+        body=message["body"],
+        email_date=message["date"],
+    )
+    assert row.amount == Decimal(sample["amount"])
+    assert row.amount not in {
+        Decimal("101845.99"),
+        Decimal("39696.43"),
+        Decimal("3311.12"),
+        Decimal("9281.68"),
+        Decimal("8178.48"),
+        Decimal("48.47"),
+    }
