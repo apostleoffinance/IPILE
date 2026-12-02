@@ -6,9 +6,8 @@ persisted; successful recovery always lands in manual review, never the ledger.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parseaddr
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -67,7 +66,7 @@ def _rejected_jobs(db: Session, household_id: UUID, payload: ReprocessBody) -> l
         ))
     if payload.received_to:
         query = query.filter(ImportJob.created_at < datetime.combine(
-            payload.received_to, datetime.max.time(), tzinfo=UTC
+            payload.received_to + timedelta(days=1), datetime.min.time(), tzinfo=UTC
         ))
     return query.order_by(ImportJob.created_at.asc()).limit(payload.limit).all()
 
