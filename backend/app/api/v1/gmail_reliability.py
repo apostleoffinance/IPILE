@@ -23,9 +23,9 @@ from app.services.email_imports import (
     classify_bank_alert_intent,
     classify_bank_alert_rejection,
     parse_bank_alert,
+    extract_transaction_reference,
     identify_email_provider,
     safe_sender_label,
-    extract_transaction_reference,
 )
 from app.services.gmail import (
     decrypt_refresh_token,
@@ -176,7 +176,10 @@ def _provider_performance(jobs: list[ImportJob]) -> dict[str, dict[str, int | fl
     totals: dict[str, Counter] = {}
     for job in jobs:
         result = job.result or {}
-        provider = str(result.get("institution") or identify_email_provider(str(result.get("sender") or "")))
+        provider = str(
+            result.get("institution")
+            or identify_email_provider(str(result.get("sender") or ""))
+        )
         counts = totals.setdefault(provider, Counter())
         if job.status in {"pending_review", "approved"}:
             counts["successful"] += 1
@@ -190,7 +193,9 @@ def _provider_performance(jobs: list[ImportJob]) -> dict[str, dict[str, int | fl
         output[provider] = {
             "successful": counts["successful"], "failed": counts["failed"],
             "ignored": counts["ignored"], "attempted": attempted,
-            "success_rate_percent": round(100 * counts["successful"] / attempted, 2) if attempted else 0.0,
+            "success_rate_percent": (
+                round(100 * counts["successful"] / attempted, 2) if attempted else 0.0
+            ),
         }
     return output
 
@@ -261,7 +266,9 @@ def preview_gmail_reprocessing(
         outcomes[outcome] += 1
         samples.append({
             "import_job_id": str(job.id),
-            "sender": safe_sender_label((message or {}).get("from") or (job.result or {}).get("sender") or ""),
+            "sender": safe_sender_label(
+                (message or {}).get("from") or (job.result or {}).get("sender") or ""
+            ),
             "subject": (message or {}).get("subject") or job.filename,
             "outcome": outcome,
             "reason": reason,
@@ -364,15 +371,21 @@ def reprocess_gmail_rejections(
             "subject": message["subject"][:200],
             "provider": "gmail",
             "institution": identify_email_provider(message["from"]),
-            "reference": extract_transaction_reference(" ".join((message["subject"], message["body"])), message["from"]),
+            "reference": extract_transaction_reference(
+                " ".join((message["subject"], message["body"])), message["from"]
+            ),
             "received_at": result.get("received_at"),
             "processed_at": datetime.now(UTC).isoformat(),
             "suggested_account_id": str(suggested.id) if suggested else None,
             "account_match": intelligence["account_match"],
             "intelligence": intelligence,
             "rows": [{
-                "date": row.date.isoformat(), "amount": str(row.amount), "currency": row.currency,
-                "type": row.type, "description": row.description, "external_id": row.external_id,
+                "date": row.date.isoformat(),
+                "amount": str(row.amount),
+                "currency": row.currency,
+                "type": row.type,
+                "description": row.description,
+                "external_id": row.external_id,
                 "reference": extract_transaction_reference(" ".join((message["subject"], message["body"])), message["from"]),
                 "merchant": row.merchant, "category_name": row.category_name,
             }],
