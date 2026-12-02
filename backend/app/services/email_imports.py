@@ -376,7 +376,7 @@ def _extract_alert_date(text: str, email_date: str | None):
     )
     if labelled_date:
         raw = re.sub(
-            r"(\d)(st|nd|rd|th)\b", r"\\1", labelled_date.group(1),
+            r"(\d)(st|nd|rd|th)\b", r"\1", labelled_date.group(1),
             flags=re.IGNORECASE,
         )
         try:
