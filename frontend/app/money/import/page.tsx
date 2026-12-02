@@ -58,6 +58,7 @@ export default function ImportPage() {
   const [reprocessPreview, setReprocessPreview] = useState<GmailReprocessPreview | null>(null);
   const [reprocessBusy, setReprocessBusy] = useState(false);
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
+  const [automationBusy, setAutomationBusy] = useState(false);
 
   async function refreshEmailReview() {
     const [jobs, connection] = await Promise.all([
@@ -251,14 +252,18 @@ export default function ImportPage() {
   }
 
   async function onAutomationChange(value: ImportAutomationMode) {
+    const previousMode = automationMode;
     setAutomationMode(value);
+    setAutomationBusy(true);
     setError(null);
     try {
       const saved = await updateImportPreferences(value);
       setAutomationMode(saved.automation_mode);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update automation preferences.");
-      setAutomationMode("review_everything");
+      setAutomationMode(previousMode);
+    } finally {
+      setAutomationBusy(false);
     }
   }
 
@@ -414,7 +419,7 @@ export default function ImportPage() {
               ] as const).map((option) => {
                 const selected = automationMode === option.value;
                 return (
-                  <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={gmailBusy}
+                  <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={automationBusy}
                     onClick={() => void onAutomationChange(option.value)}
                     className={"w-full rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 " + (selected ? "border-accent bg-surface" : "border-line bg-surface hover:border-muted")}>
                     <span className="flex items-start gap-3">
