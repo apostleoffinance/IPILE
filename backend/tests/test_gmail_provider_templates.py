@@ -275,7 +275,8 @@ def test_multipart_message_falls_back_to_complete_html_when_plain_text_is_boiler
       <tr><td>Transaction Date:</td><td>Nov 28th, 2026 17:11:04</td></tr>
     </table>
     </body></html>"""
-    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    def encode(value: str) -> str:
+        return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
     message = {
         "id": "opay-multipart-html-fallback",
         "internalDate": "1795900260000",
