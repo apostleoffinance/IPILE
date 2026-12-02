@@ -94,7 +94,7 @@ def classify_bank_alert_intent(subject: str, body: str) -> str:
         return "statement"
 
     if re.search(
-        r"\b(cashback|promotional offer|special offer|newsletter|"
+        r"\b(cashback|discount|promotional offer|special offer|newsletter|"
         r"register for|join us live|learning series|don't save all your money|"
         r"your .* plans shouldn't wait|today.?s fx rate|fx rate for .* transactions)\b",
         subject_text,
@@ -361,6 +361,29 @@ def _extract_direction(text: str) -> str:
         return next(iter(directions))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
 def _extract_alert_date(text: str, email_date: str | None):
+    # Prefer explicitly labelled transaction/value dates over dates embedded
+    # in narration (e.g. a monthly interest period such as 01-11 to 30-11).
+    labelled_date = re.search(
+        r"\b(?:value\s+date|date\s+and\s+time|transaction\s+date)\s*[:|=-]\s*"
+        r"(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
+        r"\d{4}(?:[ T]+\\d{1,2}:\\d{2}(?::\\d{2})?)?|"
+        r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+"
+        r"\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?:[ T]+\\d{1,2}:\\d{2}(?::\\d{2})?)?)",
+        text,
+        re.IGNORECASE,
+    )
+    if labelled_date:
+        raw = re.sub(
+            r"(\\d)(st|nd|rd|th)\\b", r"\\1", labelled_date.group(1),
+            flags=re.IGNORECASE,
+        )
+        try:
+            return _parse_date(raw)
+        except (TypeError, ValueError):
+            pass
+
     for pattern in _DATE_PATTERNS:
         match = re.search(pattern, text, re.IGNORECASE)
         if not match:
