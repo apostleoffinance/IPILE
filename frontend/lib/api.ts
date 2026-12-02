@@ -1041,6 +1041,26 @@ export const getGmailConnection = () => request<GmailConnectionStatus>("/api/v1/
 export const connectGmail = () => request<{ authorization_url: string }>("/api/v1/imports/gmail/connect", { method: "POST" });
 export const disconnectGmail = () => request<{ connected: boolean }>("/api/v1/imports/gmail/disconnect", { method: "POST" });
 export const syncGmail = () => request<GmailSyncSummary>("/api/v1/imports/gmail/sync", { method: "POST" });
+export type GmailDiagnostics = {
+  totals: { all: number; pending_review: number; rejected: number; ignored: number; approved: number; recoverable_rejected: number };
+  rejections_by_category: Record<string, number>;
+  messages_by_sender_domain: Record<string, number>;
+};
+export type GmailReprocessItem = {
+  import_job_id: string; sender: string | null; subject: string | null; outcome: string;
+  reason: string | null; amount: string | null; currency: string | null; direction: string | null; date: string | null;
+};
+export type GmailReprocessPreview = {
+  dry_run: boolean; scanned: number; outcomes: Record<string, number>; items: GmailReprocessItem[];
+};
+export const getGmailDiagnostics = () => request<GmailDiagnostics>("/api/v1/imports/gmail/diagnostics");
+export const getGmailProviders = () => request<{ configured_sender_domains: string[]; required_provider_domains: string[]; missing_provider_domains: string[] }>("/api/v1/imports/gmail/providers");
+export const previewGmailReprocessing = (payload: { limit?: number; received_from?: string; received_to?: string }) =>
+  request<GmailReprocessPreview>("/api/v1/imports/gmail/reprocess/preview", { method: "POST", body: JSON.stringify(payload) });
+export const reprocessGmailRejections = (payload: { limit?: number; received_from?: string; received_to?: string }) =>
+  request<{ dry_run: boolean; scanned: number; recovered?: number; still_rejected?: number; duplicates?: number }>("/api/v1/imports/gmail/reprocess", {
+    method: "POST", body: JSON.stringify({ ...payload, confirm: true }),
+  });
 export type ImportAutomationMode = "review_everything" | "auto_trusted" | "full_automation";
 export const getImportPreferences = () => request<{ automation_mode: ImportAutomationMode }>("/api/v1/imports/preferences");
 export const updateImportPreferences = (automation_mode: ImportAutomationMode) =>
