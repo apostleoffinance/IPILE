@@ -353,6 +353,9 @@ def reprocess_gmail_rejections(
         job.status = "pending_review"
         job.error_count = 0
         db.add(job)
+        # Make this recovered identity visible to duplicate checks for later
+        # rejected jobs in the same bounded recovery batch.
+        db.flush()
         counts["recovered"] += 1
     db.commit()
     return {"dry_run": False, "scanned": len(candidates), **dict(counts)}
