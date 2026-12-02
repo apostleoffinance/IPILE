@@ -9,7 +9,14 @@ from app.models.imports import ImportJob
 from tests.conftest import TestingSessionLocal, register
 
 
-def _gmail_raw(message_id: str, sender: str, subject: str, body: str, domain: str, internal_date: str = "1768584403000") -> dict:
+def _gmail_raw(
+    message_id: str,
+    sender: str,
+    subject: str,
+    body: str,
+    domain: str,
+    internal_date: str = "1768584403000",
+) -> dict:
     encoded = base64.urlsafe_b64encode(body.encode()).decode().rstrip("=")
     return {
         "id": message_id,
@@ -20,7 +27,10 @@ def _gmail_raw(message_id: str, sender: str, subject: str, body: str, domain: st
                 {"name": "From", "value": sender},
                 {"name": "Subject", "value": subject},
                 {"name": "Date", "value": "Fri, 16 Jan 2026 16:26:43 +0000"},
-                {"name": "Authentication-Results", "value": f"mx.google.com; dmarc=pass header.from={domain}"},
+                {
+                    "name": "Authentication-Results",
+                    "value": f"mx.google.com; dmarc=pass header.from={domain}",
+                },
             ],
             "body": {"data": encoded},
         },
@@ -29,7 +39,12 @@ def _gmail_raw(message_id: str, sender: str, subject: str, body: str, domain: st
 
 def test_supported_provider_domains_are_searched_and_allowlisted():
     domains = Settings(gmail_allowed_sender_domains="custom.example").gmail_sender_domain_list
-    assert {"opay-nigeria.com", "ubagroup.com", "gtbank.com", "zenithbank.com", "accessbankplc.com", "piggyvest.com", "custom.example"} <= set(domains)
+    required = {
+        "opay-nigeria.com", "ubagroup.com", "gtbank.com",
+        "zenithbank.com", "accessbankplc.com", "piggyvest.com",
+        "custom.example",
+    }
+    assert required <= set(domains)
 
 
 def test_zenith_and_access_alerts_flow_through_gmail_sync_to_review_queue(client, monkeypatch):
@@ -48,21 +63,48 @@ def test_zenith_and_access_alerts_flow_through_gmail_sync_to_review_queue(client
         "zenith-debit-001": _gmail_raw(
             "zenith-debit-001", "EbusinessGroup <ebusinessgroup@zenithbank.com>",
             "ZENITH BANK TRANSACTION ALERT[DEBIT:NGN53.75]",
-            "Account Number | 226****549\nDate of Transaction | 16/01/2026\nAmount | 53.75\nValue Date | 16/01/2026\nCurrency | NGN\nDescription | Card maintenance fee\nTransaction Type | DEBIT\nAvailable Balance | 15.68\nCurrent Balance | 15.68",
+            """
+            Account Number | 226****549
+            Date of Transaction | 16/01/2026
+            Amount | 53.75
+            Value Date | 16/01/2026
+            Currency | NGN
+            Description | Card maintenance fee
+            Transaction Type | DEBIT
+            Available Balance | 15.68
+            Current Balance | 15.68
+            """,
             "zenithbank.com",
         ),
         "access-credit-001": _gmail_raw(
             "access-credit-001", "no_reply@accessbankplc.com",
             "AccessAlert Transaction Alert [Credit: 30,000.00 NGN]",
-            "Your account has been Credited\nNGN 30,000.00\nTransaction Summary\nA/C Number | 171******249\nDescription | Transfer received\nReference Number | 099MNP2412650ty\nTransaction Date | 05-May-2024\nAvailable Balance | 131,730.11",
+            """
+            Your account has been Credited
+            NGN 30,000.00
+            Transaction Summary
+            A/C Number | 171******249
+            Description | Transfer received
+            Reference Number | 099MNP2412650ty
+            Transaction Date | 05-May-2024
+            Available Balance | 131,730.11
+            """,
             "accessbankplc.com", "1714927080000",
         ),
     }
-    settings = Settings(gmail_allowed_sender_domains="opay-nigeria.com,ubagroup.com,gtbank.com,piggyvest.com")
+    settings = Settings(
+        gmail_allowed_sender_domains=(
+            "opay-nigeria.com,ubagroup.com,gtbank.com,piggyvest.com"
+        )
+    )
     monkeypatch.setattr(gmail_api, "get_settings", lambda: settings)
     monkeypatch.setattr(gmail_api, "decrypt_refresh_token", lambda _: "refresh")
     monkeypatch.setattr(gmail_api, "refresh_access_token", lambda _: "access")
-    monkeypatch.setattr(gmail_api, "list_recent_messages", lambda *_: [{"id": key} for key in messages])
+    monkeypatch.setattr(
+        gmail_api,
+        "list_recent_messages",
+        lambda *_: [{"id": key} for key in messages],
+    )
     monkeypatch.setattr(gmail_api, "fetch_message", lambda _token, key: messages[key])
 
     response = client.post("/api/v1/imports/gmail/sync")
@@ -71,7 +113,14 @@ def test_zenith_and_access_alerts_flow_through_gmail_sync_to_review_queue(client
     assert response.json()["rejected"] == 0
 
     with TestingSessionLocal() as db:
-        jobs = db.query(ImportJob).filter(ImportJob.source == "email", ImportJob.status == "pending_review").all()
+        jobs = (
+            db.query(ImportJob)
+            .filter(
+                ImportJob.source == "email",
+                ImportJob.status == "pending_review",
+            )
+            .all()
+        )
         rows = [job.result["rows"][0] for job in jobs]
         by_direction = {row["type"]: row for row in rows}
         assert by_direction["expense"]["amount"] == "53.75"
@@ -86,7 +135,16 @@ def test_rejected_gmail_alert_can_be_previewed_and_recovered_to_manual_review(cl
     raw = _gmail_raw(
         "recoverable-zenith-001", "EbusinessGroup <ebusinessgroup@zenithbank.com>",
         "ZENITH BANK TRANSACTION ALERT[DEBIT:NGN53.75]",
-        "Account Number | 226****549\nDate of Transaction | 16/01/2026\nAmount | 53.75\nValue Date | 16/01/2026\nCurrency | NGN\nDescription | Card maintenance fee\nTransaction Type | DEBIT\nAvailable Balance | 15.68",
+        """
+        Account Number | 226****549
+        Date of Transaction | 16/01/2026
+        Amount | 53.75
+        Value Date | 16/01/2026
+        Currency | NGN
+        Description | Card maintenance fee
+        Transaction Type | DEBIT
+        Available Balance | 15.68
+        """,
         "zenithbank.com",
     )
     with TestingSessionLocal() as db:
@@ -101,7 +159,10 @@ def test_rejected_gmail_alert_can_be_previewed_and_recovered_to_manual_review(cl
             result={
                 "provider": "gmail", "message_id": "recoverable-zenith-001",
                 "sender": "EbusinessGroup <ebusinessgroup@zenithbank.com>",
-                "rejection": {"category": "amount_not_found", "reason": "Previous parser did not recognise this template."},
+                "rejection": {
+                    "category": "amount_not_found",
+                    "reason": "Previous parser did not recognise this template.",
+                },
             },
         ))
         db.commit()
@@ -144,7 +205,10 @@ def test_gmail_diagnostics_explain_rejections_by_category(client):
             result={
                 "provider": "gmail", "message_id": "diagnostic-message",
                 "sender": "alerts@gtbank.com",
-                "rejection": {"category": "unsupported_format", "reason": "No transaction amount found."},
+                "rejection": {
+                    "category": "unsupported_format",
+                    "reason": "No transaction amount found.",
+                },
             },
         ))
         db.commit()
