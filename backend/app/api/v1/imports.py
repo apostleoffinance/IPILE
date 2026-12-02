@@ -36,6 +36,7 @@ from app.services.imports import (
     run_import,
     stage_import,
 )
+from app.services.provider_compatibility import compatibility_dashboard
 from app.services.statement_jobs import (
     StatementQueueFullError,
     enqueue_statement_extraction,
@@ -439,6 +440,15 @@ def get_statement_import_job(
     if job is None:
         raise HTTPException(status_code=404, detail="Import job not found.")
     return job
+
+
+
+@router.get("/providers/compatibility")
+def get_provider_compatibility(
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+):
+    """Return evidence-backed provider parser coverage; no customer email data."""
+    return compatibility_dashboard()
 
 @router.post("/mailbox")
 def create_mailbox(
