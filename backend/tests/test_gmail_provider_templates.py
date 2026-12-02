@@ -288,7 +288,14 @@ def test_multipart_message_falls_back_to_complete_html_when_plain_text_is_boiler
                 {"name": "Date", "value": "Sat, 28 Nov 2026 17:11:00 +0000"},
             ],
             "parts": [
-                {"mimeType": "text/plain", "body": {"data": encode("This message is best viewed in HTML.\nOPay Team")}},
+                {
+                    "mimeType": "text/plain",
+                    "body": {
+                        "data": encode(
+                            "This message is best viewed in HTML.\\nOPay Team"
+                        )
+                    },
+                },
                 {"mimeType": "text/html", "body": {"data": encode(html)}},
             ],
         },
