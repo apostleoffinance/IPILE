@@ -348,3 +348,82 @@ def test_multipart_message_uses_plain_text_when_both_alternatives_are_transactio
     assert row.currency == "NGN"
     assert row.type == "expense"
     assert row.date.isoformat() == "2026-11-25"
+
+
+
+def test_uba_credit_screenshot_template_extracts_labeled_currency_and_transaction_date() -> None:
+    row = parse_bank_alert(
+        sender="UBA.Alert@ubagroup.com",
+        subject="UBA CREDIT Transaction Notification",
+        body="""This is to inform you that a transaction has occurred on your account with UBA.
+Account Name | CUSTOMER
+Transaction Type | CREDIT ALERT
+Transaction Amount | 37,000.00
+Transaction Currency | NGN
+Account Number | REDACTED
+Transaction Narration | Transfer from CUSTOMER
+Transaction Remarks | REDACTED
+Date and Time | 01-Dec-2026 10:13
+Available Balance | 39,696.43
+Cleared Balance | 39,696.43""",
+        email_date="Tue, 1 Dec 2026 10:13:00 +0000",
+    )
+
+    assert row.amount == Decimal("37000.00")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2026-12-01"
+
+
+def test_gtbank_debit_screenshot_template_extracts_amount_without_guessing_currency() -> None:
+    row = parse_bank_alert(
+        sender="GeNS@gtbank.com",
+        subject="GeNS Transaction Alert [Debit: 3,000.00]",
+        body="""Dear CUSTOMER
+Guaranty Trust Bank eNotification Service (GeNS)
+We wish to inform you that a Debit transaction occurred on your account with us.
+Transaction Notification
+Account Number | REDACTED
+Transaction Location | E-CHANNELS
+Description | NIBSS Instant Payment Outward
+Amount | 3,000.00
+Value Date | 17-Apr-2021
+Remarks | REDACTED
+Time of Transaction | 11:24
+Current Balance | 1,348.47
+Available Balance | 1,298.47""",
+        email_date="Sat, 17 Apr 2021 11:38:00 +0000",
+    )
+
+    assert row.amount == Decimal("3000.00")
+    # The source alert has no currency code or symbol. Preserve the amount
+    # for review, but do not silently infer NGN from the sender domain.
+    assert row.currency is None
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2021-04-17"
+
+
+def test_gtbank_credit_screenshot_template_extracts_ngn_and_value_date() -> None:
+    row = parse_bank_alert(
+        sender="GeNS@gtbank.com",
+        subject="GeNS Transaction Alert [Credit: NGN 173.70]",
+        body="""Dear CUSTOMER
+Guaranty Trust Bank eNotification Service (GeNS)
+We wish to inform you that a Credit transaction occurred on your account with us.
+Transaction Notification
+Account Number | REDACTED
+Transaction Location | E-CHANNELS
+Description | NEFT TRANSFER
+Amount | NGN 173.70
+Value Date | 23-Mar-2022
+Remarks | REDACTED
+Time of Transaction | 07:21
+Current Balance | NGN 11,068.88
+Available Balance | NGN 2,965.68""",
+        email_date="Wed, 23 Mar 2022 07:18:00 +0000",
+    )
+
+    assert row.amount == Decimal("173.70")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2022-03-23"
