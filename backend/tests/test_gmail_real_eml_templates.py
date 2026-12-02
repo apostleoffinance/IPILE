@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import base64
-import pytest
 from datetime import date
 from decimal import Decimal
+
+import pytest
 
 from app.services.email_imports import parse_bank_alert
 from app.services.gmail import extract_message
