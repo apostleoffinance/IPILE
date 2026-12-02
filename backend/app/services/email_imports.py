@@ -31,7 +31,9 @@ _AMOUNT_TOKEN = re.compile(
 )
 _REFERENCE = re.compile(
     r"(?:reference|ref(?:erence)?|session\s?id|transaction\s?(?:id|no\.?|number)|"
-    r"payment\s?id|receipt\s?no\.?)\s*[:#-]?\s*([A-Z0-9/-]{5,})",
+    r"payment\s?id|payment\s+reference|bank\s+reference|transaction\s+reference|"
+    r"transaction\s+ref|rrn|retrieval\s+reference(?:\s+number)?|stan|receipt\s?no\.?)"
+    r"\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,})",
     re.IGNORECASE,
 )
 _DATE_PATTERNS = (
@@ -66,6 +68,42 @@ _CREDIT = re.compile(
     r"cash\s+in|salary\s+received|(?:has\s+been|was)\s+added)\b",
     re.IGNORECASE,
 )
+
+
+_PROVIDER_DOMAINS = {
+    "opay-nigeria.com": "opay", "ubagroup.com": "uba",
+    "gtbank.com": "gtbank", "zenithbank.com": "zenith",
+    "accessbankplc.com": "access_bank", "piggyvest.com": "piggyvest",
+}
+
+
+def identify_email_provider(sender: str) -> str:
+    """Resolve a sender to a known institution using exact/subdomain matching."""
+    domain = _sender_domain(sender)
+    for trusted_domain, provider in _PROVIDER_DOMAINS.items():
+        if domain == trusted_domain or domain.endswith("." + trusted_domain):
+            return provider
+    return "other"
+
+
+def safe_sender_label(sender: str) -> str:
+    """Retain provider context without storing the sender's personal mailbox."""
+    domain = _sender_domain(sender)
+    provider = identify_email_provider(sender)
+    return f"{provider} ({domain})" if provider != "other" else f"unverified ({domain or 'unknown'})"
+
+
+def extract_transaction_reference(text: str, sender: str = "") -> str | None:
+    """Extract an explicitly labelled reference; allow PiggyVest's bracketed ID."""
+    match = _REFERENCE.search(text)
+    if match:
+        value = re.sub(r"[^A-Z0-9/-]", "", match.group(1).upper())
+        return value[:100] or None
+    if identify_email_provider(sender) == "piggyvest":
+        match = re.search(r"\[([A-Z0-9]+(?:-[A-Z0-9]+){2,})\]", text, re.I)
+        if match:
+            return match.group(1).upper()[:100]
+    return None
 
 
 def _sender_domain(sender: str) -> str:
@@ -419,16 +457,10 @@ def parse_bank_alert(
     amount, currency, amount_confidence = _extract_amount(text)
     direction = _extract_direction(text)
     transaction_date = _extract_alert_date(text, email_date)
-    reference = _REFERENCE.search(text)
     sender_domain = _sender_domain(sender)
-    # PiggyVest embeds its wallet transaction reference as a bracketed token
-    # in the subject (e.g. [CLDFN-INT-...]) rather than labelling it Ref.
-    # Restrict this fallback to the trusted PiggyVest sender domain so random
-    # bracketed text from other providers cannot become a transaction ID.
-    if reference is None and sender_domain == "piggyvest.com":
-        reference = re.search(r"\[([A-Z0-9]+(?:-[A-Z0-9]+){2,})\]", text, re.I)
+    reference = extract_transaction_reference(text, sender)
     if reference:
-        external_id = f"bankref:{sender_domain}:{reference.group(1).upper()}"
+        external_id = f"bankref:{sender_domain}:{reference}"
     else:
         # Message IDs differ across providers and forwards; omit them so the same
         # underlying alert remains deduplicable across ingestion paths.
