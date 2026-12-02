@@ -258,7 +258,9 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         r"\b(?:transfer|payment|purchase|withdrawal|deposit|card\s+payment)\s+of\b",
         re.I,
     )
-    generic_amount_label = re.compile(rf"\bamount\b(?:\s*[|:=\-]\s*)*(?:{_CURRENCY_PATTERN}\s*)?$", re.I)
+    generic_amount_label = re.compile(
+        rf"\bamount\b(?:\s*[|:=\-]\s*)*(?:{_CURRENCY_PATTERN}\s*)?$", re.I
+    )
     non_transaction_label = re.compile(
         r"\b(?:available|ledger|cleared|closing|opening|current|remaining|running|"
         r"account|wallet|previous|new)\s+(?:account\s+)?balance\s*(?:(?:is|of)\s+|[:=-]\s*)?$|"
