@@ -255,3 +255,96 @@ def test_piggyvest_flex_wallet_credit_subject_templates(
     assert row.type == "income"
     assert row.date.isoformat() == "2026-12-01"
     assert row.external_id == f"bankref:piggyvest.com:{reference}"
+
+
+
+def test_multipart_message_falls_back_to_complete_html_when_plain_text_is_boilerplate() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    html = """<html><body>
+    <p>Dear CUSTOMER,</p>
+    <p>Your transfer of ₦1,500.00 is successful. Your available balance is ₦2,024.29.</p>
+    <table>
+      <tr><td>Name:</td><td>POS TRANSFER - RECIPIENT</td></tr>
+      <tr><td>Bank:</td><td>MONIE POINT</td></tr>
+      <tr><td>Account Number:</td><td>0000000000</td></tr>
+      <tr><td>Amount:</td><td>₦1,500.00</td></tr>
+      <tr><td>Transaction No.:</td><td>REDACTED-REFERENCE</td></tr>
+      <tr><td>Transaction Date:</td><td>Nov 28th, 2026 17:11:04</td></tr>
+    </table>
+    </body></html>"""
+    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    message = {
+        "id": "opay-multipart-html-fallback",
+        "internalDate": "1795900260000",
+        "payload": {
+            "mimeType": "multipart/alternative",
+            "headers": [
+                {"name": "From", "value": "OPay <no-reply@opay-nigeria.com>"},
+                {"name": "Subject", "value": "Transfer Successful"},
+                {"name": "Date", "value": "Sat, 28 Nov 2026 17:11:00 +0000"},
+            ],
+            "parts": [
+                {"mimeType": "text/plain", "body": {"data": encode("This message is best viewed in HTML.\nOPay Team")}},
+                {"mimeType": "text/html", "body": {"data": encode(html)}},
+            ],
+        },
+    }
+
+    extracted = extract_message(message)
+    row = parse_bank_alert(
+        sender=extracted["from"],
+        subject=extracted["subject"],
+        body=extracted["body"],
+        email_date=extracted["date"],
+    )
+
+    assert "Your transfer of ₦1,500.00 is successful" in extracted["body"]
+    assert row.amount == Decimal("1500.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-11-28"
+
+
+def test_multipart_message_uses_plain_text_when_both_alternatives_are_transactional() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    message = {
+        "id": "opay-multipart-plain-preferred",
+        "payload": {
+            "mimeType": "multipart/alternative",
+            "headers": [
+                {"name": "From", "value": "OPay <no-reply@opay-nigeria.com>"},
+                {"name": "Subject", "value": "Transfer Successful"},
+            ],
+            "parts": [
+                {"mimeType": "text/plain", "body": {"data": encode(
+                    "Your transfer of NGN 12,310.00 is successful.\\n"
+                    "Your available balance is NGN 90,411.94.\\n"
+                    "Transaction Date: Nov 25th, 2026 20:48:21"
+                )}},
+                {"mimeType": "text/html", "body": {"data": encode(
+                    "<p>Your transfer of NGN 12,310.00 is successful.</p>"
+                    "<p>Your available balance is NGN 90,411.94.</p>"
+                    "<p>Transaction Date: Nov 25th, 2026 20:48:21</p>"
+                )}},
+            ],
+        },
+    }
+    extracted = extract_message(message)
+    row = parse_bank_alert(
+        sender=extracted["from"],
+        subject=extracted["subject"],
+        body=extracted["body"],
+        email_date="Wed, 2 Dec 2026 14:00:00 +0000",
+    )
+
+    assert row.amount == Decimal("12310.00")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-11-25"
