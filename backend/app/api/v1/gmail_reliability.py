@@ -6,7 +6,7 @@ persisted; successful recovery always lands in manual review, never the ledger.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parseaddr
 from uuid import UUID
 
