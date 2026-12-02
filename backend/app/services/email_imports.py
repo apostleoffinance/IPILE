@@ -349,9 +349,6 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
 def _extract_direction(text: str, sender: str = "") -> str:
     """Resolve direction from transaction-level evidence, excluding narration/footer prose."""
     provider = identify_email_provider(sender)
-
-    # Narration, description, remarks and purpose are untrusted descriptive
-    # fields. Mask them before looking for structured or account-level signals.
     descriptive_labels = re.compile(
         r"(?im)(?:^|[|;]|\n|\.\s+)\s*(?:transaction\s+)?"
         r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
@@ -360,7 +357,7 @@ def _extract_direction(text: str, sender: str = "") -> str:
     next_field_labels = re.compile(
         r"(?im)(?:^|[|;]|\n)\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
         r"date\s+and\s+time|value\s+date|reference|current\s+balance|"
-        r"available\s+balance|ledger\s+balance)\s*(?:[:=|\-])"
+        r"available\s+balance|ledger\s+balance)\s*(?:[:=|\-]|\s+)"
     )
     spans: list[tuple[int, int]] = []
     for label in descriptive_labels.finditer(text):
@@ -374,21 +371,24 @@ def _extract_direction(text: str, sender: str = "") -> str:
                 chars[index] = " "
     operational_text = "".join(chars)
     subject = text.splitlines()[0] if text.splitlines() else ""
-
     signals: list[str] = []
 
     def add(value: str) -> None:
         signals.append("expense" if value.lower() == "debit" else "income")
 
-    # All structured Transaction Type values are collected. Never accept the
-    # first value and silently ignore a later contradictory field.
-    transaction_types = re.finditer(
-        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=|\-]\s*"
-        r"(debit|credit)(?:\s+alert)?\b",
-        operational_text,
+    # Structured type fields may be serialized with punctuation, whitespace,
+    # HTML table separators, or a value on the following line.
+    type_pattern = (
+        r"(?im)(?:^|[|;])\s*transaction\s+type\s*"
+        r"(?:[:=|\-]\s*|\s+)(debit|credit)(?:\s+alert)?\b"
     )
-    for match in transaction_types:
+    for match in re.finditer(type_pattern, operational_text):
         add(match.group(1))
+
+    # Explicit subject classifications are authoritative for bank alerts.
+    subject_match = re.search(r"(?i)\b(debit|credit)\s+alert\b", subject)
+    if subject_match:
+        add(subject_match.group(1))
 
     if provider == "uba":
         subject_match = re.search(
@@ -399,8 +399,6 @@ def _extract_direction(text: str, sender: str = "") -> str:
             add(subject_match.group(1))
 
     if provider == "gtbank":
-        # The account-level sentence and explicit subject marker are
-        # authoritative; opposing wording in the masked Remarks is not.
         for match in re.finditer(
             r"(?i)\b(?:a\s+)?(debit|credit)\s+transaction\s+occurred\b",
             operational_text,
@@ -420,19 +418,25 @@ def _extract_direction(text: str, sender: str = "") -> str:
         ):
             signals.append("income")
 
-    # Generic explicit account-level movements are still checked even when a
-    # provider-specific signal exists, so genuine contradictions fail closed.
+    # Explicit account movements are collected even when a provider rule or
+    # subject already supplied a direction, so contradictory evidence fails closed.
     debit_patterns = (
         r"\b(?:your\s+)?account\s+(?:was\s+|has\s+been\s+)?debited\b",
         r"\bamount\s+debited\b",
         r"\bdebit\s+transaction\s+occurred\b",
         r"\bwithdrawal\s+successful\b",
         r"\bpurchase\s+successful\b",
+        r"\b(?:your\s+)?(?:card\s+)?payment\s+of\b.{0,100}\b(?:successful|completed)\b",
+        r"\boutgoing\s+transfer\b",
+        r"\byour\s+transfer\s+of\b.{0,100}\bis\s+successful\b",
     )
     credit_patterns = (
         r"\b(?:your\s+)?account\s+(?:was\s+|has\s+been\s+)?credited\b",
+        r"\baccount\s+received\b",
         r"\bamount\s+credited\b",
         r"\bcredit\s+transaction\s+occurred\b",
+        r"\byou\s+(?:have\s+)?received\b",
+        r"\bmoney\s+received\b",
     )
     for pattern in debit_patterns:
         if re.search(pattern, operational_text, re.I):
@@ -441,7 +445,6 @@ def _extract_direction(text: str, sender: str = "") -> str:
         if re.search(pattern, operational_text, re.I):
             signals.append("income")
 
-    # PiggyVest's established Flex Wallet credit wording is provider-scoped.
     if provider == "piggyvest" and re.search(
         r"(?i)\bhas\s+been\s+added\s+to\s+your\s+Flex\s+Wallet\b",
         operational_text,
@@ -450,9 +453,7 @@ def _extract_direction(text: str, sender: str = "") -> str:
 
     resolved = set(signals)
     if len(resolved) > 1:
-        raise ValueError(
-            "Alert contains conflicting authoritative transaction direction indicators."
-        )
+        raise ValueError("Alert contains conflicting debit and credit transaction direction indicators.")
     if resolved:
         return next(iter(resolved))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
