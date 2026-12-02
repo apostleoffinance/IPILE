@@ -258,7 +258,7 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         r"\b(?:transfer|payment|purchase|withdrawal|deposit|card\s+payment)\s+of\b",
         re.I,
     )
-    generic_amount_label = re.compile(r"\bamount\s*[:=|\-]?\s*$", re.I)
+    generic_amount_label = re.compile(rf"\bamount\b(?:\s*[|:=\-]\s*)*(?:{_CURRENCY_PATTERN}\s*)?$", re.I)
     non_transaction_label = re.compile(
         r"\b(?:available|ledger|cleared|closing|opening|current|remaining|running|"
         r"account|wallet|previous|new)\s+(?:account\s+)?balance\s*(?:(?:is|of)\s+|[:=-]\s*)?$|"
@@ -388,7 +388,7 @@ def _extract_alert_date(text: str, email_date: str | None):
     # Prefer explicitly labelled transaction/value dates over dates embedded
     # in narration (e.g. a monthly interest period such as 01-11 to 30-11).
     labelled_date = re.search(
-        r"\b(?:value\s+date|date\s+and\s+time|transaction\s+date)\s*[:=|\-]\s*"
+        r"\b(?:value\s+date|date\s+and\s+time|transaction\s+date)(?:\s*[|:=\-]\s*)+"
         r"(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
