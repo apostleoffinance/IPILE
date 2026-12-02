@@ -487,14 +487,15 @@ def extract_pdf_statement(content: bytes) -> ExtractionResult:
     summary = _parse_summary(first_page_text)
     validation = validate_statement(rows, summary)
     combined_issues = [*issues, *validation.issues]
-    if scanned_pages:
+    for scanned_page in scanned_pages:
         combined_issues.append(ExtractionIssue(
             code="mixed_text_and_scanned_pages",
             message=(
-                "This PDF contains scanned pages that were not processed by text extraction. "
-                "Upload a text-searchable PDF or split out the scanned pages for OCR."
+                "This page contains scanned content and requires OCR before the statement "
+                "can be considered complete."
             ),
             severity="error",
+            page=scanned_page,
         ))
     status = validation.status
     if issues or scanned_pages:

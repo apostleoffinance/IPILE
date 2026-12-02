@@ -24,12 +24,10 @@ import {
   updateImportPreferences,
   commitStagedImport,
   confirmStatementReview,
-  createImportMailbox,
   correctEmailImport,
   getAccounts,
   getImportReview,
   getStatementImportJob,
-  previewImport,
   previewStatementUpload,
   type Account,
   type ImportJob,
@@ -40,26 +38,18 @@ import {
   type ImportAutomationMode,
 } from "@/lib/api";
 
-const CSV_HINT = "Use a bank-exported CSV with a transaction date and amount. Debit and credit columns are supported. A description or merchant name is helpful but optional.";
-const STATEMENT_HINT = "For pasted statements, put the date, amount, description and optional reference on each line, separated by |. Negative amounts mean money received; positive amounts mean money spent.";
-
 export default function ImportPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [accountId, setAccountId] = useState("");
-  const [source, setSource] = useState<"csv" | "statement">("csv");
-  const [content, setContent] = useState("");
-  const [filename, setFilename] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [accountSection, setAccountSection] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportJob | null>(null);
   const [reviewReason, setReviewReason] = useState("");
-  const [mailboxAddress, setMailboxAddress] = useState<string | null>(null);
   const [emailJobs, setEmailJobs] = useState<ImportJob[]>([]);
   const [reviewAccounts, setReviewAccounts] = useState<Record<string, string>>({});
   const [emailCorrections, setEmailCorrections] = useState<Record<string, { amount?: string; date?: string; type?: "income" | "expense"; description?: string; currency?: string }>>({});
-  const [mailboxBusy, setMailboxBusy] = useState(false);
   const [gmail, setGmail] = useState<GmailConnectionStatus | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [gmailSyncSummary, setGmailSyncSummary] = useState<GmailSyncSummary | null>(null);
@@ -68,6 +58,7 @@ export default function ImportPage() {
   const [reprocessPreview, setReprocessPreview] = useState<GmailReprocessPreview | null>(null);
   const [reprocessBusy, setReprocessBusy] = useState(false);
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
+  const [automationBusy, setAutomationBusy] = useState(false);
 
   async function refreshEmailReview() {
     const [jobs, connection] = await Promise.all([
@@ -110,7 +101,7 @@ export default function ImportPage() {
             setGmailProviders(providers);
           }
         } catch {
-          // Email forwarding remains available if Gmail integration is not configured.
+          // Gmail diagnostics are optional; statement imports remain available.
         }
       })
       .catch((err: Error) => setError(err.message));
@@ -137,14 +128,12 @@ export default function ImportPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!accountId || (!file && !content.trim())) return;
+    if (!accountId || !file) return;
     setPending(true);
     setError(null);
     setResult(null);
     try {
-      const job = file
-        ? await previewStatementUpload(accountId, file, accountSection || undefined)
-        : await previewImport({ account_id: accountId, source, content, filename: filename || undefined });
+      const job = await previewStatementUpload(accountId, file, accountSection || undefined);
       setResult(job);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not prepare this import.";
@@ -153,6 +142,20 @@ export default function ImportPage() {
           ? "We couldn't finish scanning your statement because the import service is temporarily unavailable. Your transactions and balances have not been changed. Please try again in a moment; if it continues, upload a smaller PDF or your bank's CSV export."
           : message,
       );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onContinueStatementSection() {
+    if (!accountId || !file || !accountSection) return;
+    setPending(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(await previewStatementUpload(accountId, file, accountSection));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not prepare this statement section.");
     } finally {
       setPending(false);
     }
@@ -183,19 +186,6 @@ export default function ImportPage() {
       setError(err instanceof Error ? err.message : "Could not record your statement review.");
     } finally {
       setPending(false);
-    }
-  }
-
-  async function onCreateMailbox() {
-    setMailboxBusy(true);
-    setError(null);
-    try {
-      const mailbox = await createImportMailbox();
-      setMailboxAddress(mailbox.address);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create an inbound email address.");
-    } finally {
-      setMailboxBusy(false);
     }
   }
 
@@ -276,14 +266,18 @@ export default function ImportPage() {
   }
 
   async function onAutomationChange(value: ImportAutomationMode) {
+    const previousMode = automationMode;
     setAutomationMode(value);
+    setAutomationBusy(true);
     setError(null);
     try {
       const saved = await updateImportPreferences(value);
       setAutomationMode(saved.automation_mode);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update automation preferences.");
-      setAutomationMode("review_everything");
+      setAutomationMode(previousMode);
+    } finally {
+      setAutomationBusy(false);
     }
   }
 
@@ -341,14 +335,14 @@ export default function ImportPage() {
         <PageHeader
           eyebrow="Money"
           title="Import transactions"
-          description="Import a bank statement or forward bank alerts by email. Review every item before it enters your household ledger."
+          description="Connect your bank-alert inbox or upload a statement. Review imported activity before it enters your household ledger."
         />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">
             <h2 className="font-semibold">1. Connect your bank-alert inbox</h2>
             <p className="text-sm text-muted">
-              Connect Gmail once for automatic read-only monitoring, or use the private forwarding address as an alternative for other email providers.
+              Connect the Gmail inbox where your bank alerts arrive. IPÌLẸ̀ monitors trusted bank senders using read-only access.
             </p>
             <div className="space-y-2 border border-line bg-surface p-3">
               {gmail?.connected ? (
@@ -421,43 +415,42 @@ export default function ImportPage() {
                 </>
               )}
             </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Other email providers</p>
-              <p className="text-xs text-muted">Create the private IPÌLẸ̀ address below, then add a one-time forwarding/filter rule in your email provider. Only bank-alert emails should be forwarded; you do not need to forward each alert manually.</p>
-            </div>
-            {mailboxAddress ? (
-              <div className="space-y-2 border border-line bg-surface p-3">
-                <p className="break-all font-mono text-sm">{mailboxAddress}</p>
-                <Button type="button" variant="outline" onClick={() => void navigator.clipboard.writeText(mailboxAddress)}>
-                  Copy email address
-                </Button>
-                <p className="text-xs text-muted">
-                  Keep this address private. Generating another address invalidates this one. If you leave this page, generate a new address to retrieve one.
-                </p>
-              </div>
-            ) : null}
-            <Button type="button" variant="outline" disabled={mailboxBusy} onClick={() => void onCreateMailbox()}>
-              {mailboxBusy ? "Generating..." : mailboxAddress ? "Generate a new address" : "Generate bank-alert email"}
-            </Button>
             <p className="text-xs text-muted">
               Only verified bank sender domains are accepted. Alerts with unclear amounts or dates are held for review as rejected items. Email attachments are not imported automatically.
             </p>
           </section>
 
-          <section className="space-y-3 border border-line p-4">
-            <h2 className="font-semibold">2. Automation preferences</h2>
-            <p className="text-sm text-muted">Choose how much control IPÌLẸ̀ should take. You can change this at any time.</p>
-            <label className="block text-sm">
-              <span className="text-muted">Transaction handling</span>
-              <Select className="mt-1" value={automationMode} onChange={(event) => void onAutomationChange(event.target.value as ImportAutomationMode)}>
-                <option value="review_everything">Review every transaction (recommended)</option>
-                <option value="auto_trusted">Automatically record trusted, matched alerts</option>
-                <option value="full_automation">Full automation for confidently matched alerts</option>
-              </Select>
-            </label>
-            <p className="text-xs text-muted">Even with automation enabled, IPÌLẸ̀ will hold uncertain amounts, currencies, senders and account matches for review. It will never guess a destination account.</p>
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
+            <div>
+              <h2 className="font-semibold">2. Automation preferences</h2>
+              <p className="mt-1 text-sm text-muted">Choose how bank alerts are handled after validation. You can change this at any time.</p>
+            </div>
+            <div className="grid gap-3" role="radiogroup" aria-label="Transaction automation">
+              {([
+                { value: "review_everything", title: "Manual review", description: "Every bank alert waits for your approval before it enters your household ledger.", note: "You approve every transaction." },
+                { value: "auto_trusted", title: "Automatic for verified alerts", description: "IPÌLẸ̀ records only alerts with a verified sender, high-confidence transaction details and an exact institution/account match.", note: "Anything uncertain remains in review." },
+              ] as const).map((option) => {
+                const selected = option.value === "review_everything" ? automationMode === "review_everything" : automationMode !== "review_everything";
+                return (
+                  <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={automationBusy}
+                    onClick={() => void onAutomationChange(option.value)}
+                    className={"w-full rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 " + (selected ? "border-accent bg-surface" : "border-line bg-surface hover:border-muted")}>
+                    <span className="flex items-start gap-3">
+                      <span className={"mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border " + (selected ? "border-accent" : "border-muted")}>
+                        {selected ? <span className="h-2 w-2 rounded-full bg-accent" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 font-medium">{option.title}{option.value === "review_everything" ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">Recommended</span> : null}</span>
+                        <span className="mt-1 block text-sm text-muted">{option.description}</span>
+                        <span className="mt-2 block text-xs text-muted">{option.note}</span>
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted">IPÌLẸ̀ never guesses transaction amounts, currencies or destination accounts. Uncertain alerts are held for review regardless of this preference.</p>
           </section>
-
           <section className="space-y-4 border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">3. Review incoming bank alerts</h2>
@@ -571,19 +564,11 @@ export default function ImportPage() {
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
 
-          <section className="space-y-4 border border-line p-4">
-            <h2 className="font-semibold">4. Scan and import a bank statement</h2>
-            <div className="border border-line bg-surface p-3 text-sm">
-              <p className="font-medium">Your statement will be scanned before anything is added.</p>
-              <p className="mt-1 text-muted">Upload a bank statement PDF, CSV or image. IPÌLẸ̀ extracts transaction dates, descriptions and money in/out. Scanned PDFs are read with OCR. You will review the extracted transactions before confirming.</p>
-              <p className="mt-2 text-xs text-muted">Nothing is added to your transaction history and no account balance changes until you select “Confirm and import transactions”.</p>
+          <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
+            <div>
+              <h2 className="font-semibold">4. Import a bank statement</h2>
+              <p className="mt-1 text-sm text-muted">Upload a statement to extract transactions and review them before adding anything to your household ledger.</p>
             </div>
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-              <li>Choose the household account that the statement belongs to.</li>
-              <li>Upload the original statement. IPÌLẸ̀ reads selectable PDF text or scans image-only pages with OCR.</li>
-              <li>Check the extracted rows, dates, amounts and duplicates.</li>
-              <li>Confirm only when the preview matches your bank statement.</li>
-            </ol>
             {accounts.length === 0 ? (
               <EmptyState title="Add an account first" body="Imports are reviewed and posted against a household bank or cash account." />
             ) : (
@@ -595,40 +580,13 @@ export default function ImportPage() {
                       {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
                     </Select>
                   </label>
-                  {!file ? (
-                    <>
-                      <fieldset className="flex gap-4 text-sm">
-                        <label className="flex items-center gap-2"><input type="radio" name="source" checked={source === "csv"} onChange={() => setSource("csv")} /> CSV text</label>
-                        <label className="flex items-center gap-2"><input type="radio" name="source" checked={source === "statement"} onChange={() => setSource("statement")} /> Paste statement text</label>
-                      </fieldset>
-                      <p className="text-sm text-muted">{source === "csv" ? CSV_HINT : STATEMENT_HINT}</p>
-                    </>
-                  ) : (
-                    <div className="border border-line bg-surface p-3 text-sm">
-                      <p className="font-medium">Statement selected: {file.name}</p>
-                      <p className="mt-1 text-xs text-muted">{/\.pdf$/i.test(file.name) ? "PDF selected. IPÌLẸ̀ will first read embedded text and automatically use OCR if the PDF is scanned." : /\.(png|jpe?g|webp)$/i.test(file.name) ? "Image selected. IPÌLẸ̀ will scan it with OCR." : "Structured file selected. IPÌLẸ̀ will extract its transaction rows."}</p>
-                      <button type="button" className="mt-2 text-xs underline" onClick={() => { setFile(null); setResult(null); }}>Choose a different input</button>
-                    </div>
-                  )}
                   <label className="block text-sm">
-                    <span className="text-muted">Choose your bank statement file (CSV, PDF, PNG, JPEG or WebP · max 10 MB)</span>
-                    <input className="mt-1 block w-full text-sm" type="file" accept=".csv,.pdf,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,text/plain,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); if (event.target.files?.[0]) setContent(""); }} />
+                    <span className="text-muted">Choose your bank statement file (PDF recommended · CSV, PNG, JPEG or WebP · max 10 MB)</span>
+                    <input className="mt-2 block w-full rounded-lg border border-line bg-surface p-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm" type="file" accept=".csv,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); }} required />
                   </label>
-                  <p className="text-xs text-muted">PDFs with selectable text are read directly. Image-only or scanned PDFs are automatically scanned with OCR, as are PNG, JPEG and WebP images. Files are processed privately and are not added to your ledger during scanning. Maximum file size: 10 MB; scanned PDFs: up to 12 pages.</p>
-                  <div className="text-center text-xs text-muted">or paste statement text instead of uploading a file</div>
-                  {!file ? (
-                    <label className="block text-sm">
-                      <span className="text-muted">Filename (optional)</span>
-                      <Input className="mt-1" value={filename} onChange={(event) => setFilename(event.target.value)} placeholder="statement-september.csv" />
-                    </label>
-                  ) : null}
-                  {!file ? (
-                    <label className="block text-sm">
-                      <span className="text-muted">Paste statement text</span>
-                      <textarea className="mt-1 min-h-40 w-full border border-line bg-surface px-3 py-2 font-mono text-xs" value={content} onChange={(event) => { setContent(event.target.value); if (event.target.value) setFile(null); }} />
-                    </label>
-                  ) : null}
-                  <Button type="submit" disabled={pending || (!file && !content.trim())}>{pending ? (file && /\.(pdf|png|jpe?g|webp)$/i.test(file.name) ? "Reading statement..." : "Preparing preview...") : "Preview import"}</Button>
+                  {file ? <p className="text-xs text-muted">Selected: {file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p> : null}
+                  <p className="text-xs text-muted">PDFs with selectable text are extracted directly. Scanned PDFs and statement images are processed with OCR. CSV files are detected automatically. Your transactions are staged for review; nothing enters your ledger or changes your balance until you confirm.</p>
+                  <Button type="submit" disabled={pending || !file}>{pending ? "Preparing statement..." : "Scan and preview transactions"}</Button>
                 </form>
                 {result ? (
                   <div className="space-y-3 border border-line px-4 py-3 text-sm">
@@ -649,7 +607,7 @@ export default function ImportPage() {
                           </Select>
                         </label>
                         <p className="text-xs text-muted">{result.result?.row_count ?? 0} transaction rows detected across {result.result?.section_count ?? 0} account sections. No transactions have been staged or posted yet.</p>
-                        <Button type="submit" disabled={pending || !file || !accountSection}>{pending ? "Extracting..." : "Continue to transaction review"}</Button>
+                        <Button type="button" disabled={pending || !file || !accountSection} onClick={() => void onContinueStatementSection()}>{pending ? "Extracting..." : "Continue to transaction review"}</Button>
                       </>
                     ) : result.status === "pending_review" ? (
                       <>

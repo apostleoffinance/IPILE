@@ -149,3 +149,61 @@ def test_ocr_parser_preserves_explicit_statement_currency() -> None:
         "26/11/2026 BANK DEPOSIT 5,000.00 CR 55,000.00 NGN"
     )
     assert rows[0].currency == "NGN"
+
+
+
+def test_mixed_pdf_ocr_processes_only_scanned_pages(monkeypatch) -> None:
+    from datetime import date
+    from decimal import Decimal
+
+    from app.services import pdf_imports
+    from app.services.import_adapters import ImportRow
+    from app.services.statement_intelligence.schema import (
+        ExtractionIssue,
+        ExtractionResult,
+        StatementMetadata,
+    )
+    from app.services.statement_intelligence.validation import validate_statement
+
+    text_row = ImportRow(
+        date=date(2026, 11, 25),
+        amount=Decimal("1200.00"),
+        type="expense",
+        description="TEXT PAGE PURCHASE",
+        external_id="text-page-row",
+        source_page=1,
+        cash_direction="debit",
+    )
+    original = ExtractionResult(
+        rows=[text_row],
+        metadata=StatementMetadata(page_count=2, transaction_pages=(1,)),
+        extraction_method="pdf_text_layout",
+        issues=[
+            ExtractionIssue(
+                code="mixed_text_and_scanned_pages",
+                message="Scanned page requires OCR.",
+                severity="error",
+                page=2,
+            )
+        ],
+        validation=validate_statement([text_row]),
+        confidence=0.8,
+    )
+    monkeypatch.setattr(pdf_imports, "extract_pdf_statement", lambda _content: original)
+
+    def fake_ocr(_content, page_numbers=None):
+        assert page_numbers == {2}
+        return "26/11/2026 ATM WITHDRAWAL 1,000.00 DR 49,000.00"
+
+    monkeypatch.setattr(pdf_imports, "extract_pdf_ocr_text", fake_ocr)
+    result = pdf_imports.extract_statement_document(b"mixed-pdf", "pdf")
+
+    assert result.extraction_method == "pdf_mixed_text_ocr"
+    assert len(result.rows) == 2
+    assert result.rows[0].external_id == "text-page-row"
+    assert result.rows[1].source_page == 2
+    assert result.rows[1].amount == Decimal("1000.00")
+    assert result.rows[1].type == "expense"
+    assert not any(
+        issue.code == "mixed_text_and_scanned_pages" for issue in result.issues
+    )

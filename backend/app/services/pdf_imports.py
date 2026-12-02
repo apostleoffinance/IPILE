@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
 
@@ -172,7 +173,7 @@ def extract_statement_document(content: bytes, suffix: str) -> ExtractionResult:
     """Use one universal PDF extractor; ambiguous documents fail closed."""
     if suffix == "pdf":
         try:
-            return extract_pdf_statement(content)
+            extraction = extract_pdf_statement(content)
         except ValueError as text_error:
             # OCR is a bounded fallback for scanned or otherwise image-based PDFs.
             try:
@@ -186,6 +187,53 @@ def extract_statement_document(content: bytes, suffix: str) -> ExtractionResult:
                 confidence=0.65,
                 diagnostics={"status": "needs_review"},
             )
+
+        # A statement can contain both selectable-text pages and scanned pages.
+        # OCR only the pages that text extraction could not read, preserving the
+        # higher-fidelity embedded-text rows from the other pages.
+        scanned_pages = {
+            issue.page
+            for issue in extraction.issues
+            if issue.code == "mixed_text_and_scanned_pages" and issue.page is not None
+        }
+        if not scanned_pages:
+            return extraction
+
+        ocr_rows: list[ImportRow] = []
+        try:
+            for page_number in sorted(scanned_pages):
+                page_text = extract_pdf_ocr_text(content, page_numbers={page_number})
+                page_rows = parse_ocr_statement(page_text)
+                ocr_rows.extend(
+                    replace(row, source_page=page_number) for row in page_rows
+                )
+        except ValueError as ocr_error:
+            raise ValueError(
+                "Some pages in this statement could not be read. "
+                "Upload a clearer scan or split the statement into smaller files. "
+                + str(ocr_error)
+            ) from ocr_error
+
+        combined_rows = [*extraction.rows, *ocr_rows]
+        validation = validate_statement(combined_rows, extraction.summary)
+        remaining_issues = [
+            issue for issue in extraction.issues
+            if issue.code != "mixed_text_and_scanned_pages"
+        ]
+        remaining_issues.extend(validation.issues)
+        return replace(
+            extraction,
+            rows=combined_rows,
+            extraction_method="pdf_mixed_text_ocr",
+            issues=remaining_issues,
+            validation=validation,
+            confidence=min(extraction.confidence, 0.65),
+            diagnostics={
+                **extraction.diagnostics,
+                "status": validation.status,
+                "ocr_pages": sorted(scanned_pages),
+            },
+        )
     if suffix in {"png", "jpg", "jpeg", "webp"}:
         rows = parse_statement_image(content)
         return ExtractionResult(
