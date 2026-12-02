@@ -244,8 +244,15 @@ def reprocess_gmail_rejections(
             status_code=400,
             detail="Set confirm=true after reviewing the dry-run preview.",
         )
-    if payload.received_from and payload.received_to and payload.received_from > payload.received_to:
-        raise HTTPException(status_code=422, detail="received_from must be on or before received_to.")
+    if (
+        payload.received_from
+        and payload.received_to
+        and payload.received_from > payload.received_to
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="received_from must be on or before received_to.",
+        )
     candidates = _fetch_candidates(db, ctx.household.id, payload)
     counts = Counter()
     for job, message, row, category, reason in candidates:
