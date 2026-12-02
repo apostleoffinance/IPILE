@@ -56,3 +56,70 @@ def test_opay_transfer_templates_extract_transaction_not_balance(
     assert row.currency == "NGN"
     assert row.type == expected_direction
     assert row.date.isoformat() == "2026-12-01"
+
+
+def test_uba_html_debit_table_extracts_amount_currency_direction_and_date() -> None:
+    import base64
+
+    from app.services.gmail import extract_message
+
+    html = """<html><body>
+    <p>This is to inform you that a transaction has occurred on your account with UBA.</p>
+    <table>
+      <tr><td>Account Name</td><td>CUSTOMER</td></tr>
+      <tr><td>Transaction Type</td><td>DEBIT ALERT</td></tr>
+      <tr><td>Transaction Amount</td><td>53.75</td></tr>
+      <tr><td>Transaction Currency</td><td>NGN</td></tr>
+      <tr><td>Account Number</td><td>2XX..86X</td></tr>
+      <tr><td>Transaction Narration</td><td>CARD MAINT. QTR2 2026</td></tr>
+      <tr><td>Transaction Remarks</td><td>130426052855001292425801</td></tr>
+      <tr><td>Date and Time</td><td>02-Dec-2026 03:18</td></tr>
+      <tr><td>Available Balance</td><td>3,311.12</td></tr>
+      <tr><td>Cleared Balance</td><td>3,311.12</td></tr>
+    </table></body></html>"""
+    encoded = base64.urlsafe_b64encode(html.encode()).decode().rstrip("=")
+    message = {
+        "id": "uba-html-debit",
+        "internalDate": "1796181517000",
+        "payload": {
+            "mimeType": "text/html",
+            "headers": [
+                {"name": "From", "value": "UBA.Alert@ubagroup.com"},
+                {"name": "Subject", "value": "UBA DEBIT Transaction Notification"},
+                {"name": "Date", "value": "Wed, 2 Dec 2026 03:18:37 +0000"},
+            ],
+            "body": {"data": encoded},
+        },
+    }
+
+    extracted = extract_message(message)
+    row = parse_bank_alert(
+        sender=extracted["from"],
+        subject=extracted["subject"],
+        body=extracted["body"],
+        email_date=extracted["date"],
+    )
+
+    assert row.amount == Decimal("53.75")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date.isoformat() == "2026-12-02"
+
+
+def test_uba_credit_separate_fields_extracts_transaction_amount_not_balance() -> None:
+    row = parse_bank_alert(
+        sender="UBA.Alert@ubagroup.com",
+        subject="UBA CREDIT Transaction Notification",
+        body="""Transaction Type: CREDIT
+Transaction Amount: NGN 15,000.00
+Transaction Currency: NGN
+Transaction Narration: Transfer received
+Date and Time: 01-Dec-2026 11:20
+Available Balance: NGN 18,414.87""",
+        email_date="Tue, 1 Dec 2026 11:20:00 +0000",
+    )
+
+    assert row.amount == Decimal("15000.00")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2026-12-01"
