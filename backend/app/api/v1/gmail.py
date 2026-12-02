@@ -24,9 +24,9 @@ from app.services.email_imports import (
     classify_bank_alert_intent,
     classify_bank_alert_rejection,
     parse_bank_alert,
+    extract_transaction_reference,
     identify_email_provider,
     safe_sender_label,
-    extract_transaction_reference,
 )
 from app.services.gmail import (
     authorization_url,
@@ -266,7 +266,9 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "type": row.type,
                 "description": row.description,
                 "external_id": row.external_id,
-                "reference": extract_transaction_reference(" ".join((message["subject"], message["body"])), message["from"]),
+                "reference": extract_transaction_reference(
+                    " ".join((message["subject"], message["body"])), message["from"]
+                ),
                 "merchant": row.merchant,
                 "category_name": row.category_name,
             }],
@@ -330,7 +332,12 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
         ImportJob.source == "email",
         ImportJob.status == "rejected",
     ).count()
-    row.last_sync_summary = {**counts, "provider_outcomes": provider_outcomes, "rejection_categories": rejection_categories, "last_checked_at": row.last_sync_at.isoformat()}
+    row.last_sync_summary = {
+        **counts,
+        "provider_outcomes": provider_outcomes,
+        "rejection_categories": rejection_categories,
+        "last_checked_at": row.last_sync_at.isoformat(),
+    }
     db.add(row)
     db.commit()
     return {**counts, "pending_review_total": counts["pending_review_total"],
