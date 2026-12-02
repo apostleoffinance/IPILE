@@ -11,7 +11,6 @@ import pytest
 from app.services.email_imports import parse_bank_alert
 from app.services.gmail import extract_message
 
-
 SAMPLES = [
     {
         "provider": "opay",
