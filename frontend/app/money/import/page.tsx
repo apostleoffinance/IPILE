@@ -147,6 +147,20 @@ export default function ImportPage() {
     }
   }
 
+  async function onContinueStatementSection() {
+    if (!accountId || !file || !accountSection) return;
+    setPending(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(await previewStatementUpload(accountId, file, accountSection));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not prepare this statement section.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function onCommit(jobId: string) {
     if (!accountId) return;
     setPending(true);
@@ -593,7 +607,7 @@ export default function ImportPage() {
                           </Select>
                         </label>
                         <p className="text-xs text-muted">{result.result?.row_count ?? 0} transaction rows detected across {result.result?.section_count ?? 0} account sections. No transactions have been staged or posted yet.</p>
-                        <Button type="submit" disabled={pending || !file || !accountSection}>{pending ? "Extracting..." : "Continue to transaction review"}</Button>
+                        <Button type="button" disabled={pending || !file || !accountSection} onClick={() => void onContinueStatementSection()}>{pending ? "Extracting..." : "Continue to transaction review"}</Button>
                       </>
                     ) : result.status === "pending_review" ? (
                       <>
