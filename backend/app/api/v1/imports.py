@@ -36,6 +36,7 @@ from app.services.imports import (
     run_import,
     stage_import,
 )
+from app.services.provider_compatibility import compatibility_dashboard
 from app.services.statement_jobs import (
     StatementQueueFullError,
     enqueue_statement_extraction,
