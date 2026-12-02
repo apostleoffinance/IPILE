@@ -236,13 +236,35 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
     return None
 
 
-def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
+def _extract_amount(text: str, sender: str = "") -> tuple[Decimal, str | None, float]:
     """Select the transaction amount while excluding other monetary fields.
 
     Explicit transaction fields outrank narrative amounts, which outrank a
     currency-only fallback. Non-transaction fields are excluded using their
     local field context so balances, fees and rewards cannot win by proximity.
     """
+
+    # GTBank GeNS has a stable, explicit "Amount" table row. Treat that row
+    # as the sole source of transaction value; never infer it from the subject
+    # or from nearby current/available balances.
+    if identify_email_provider(sender) == "gtbank":
+        gtbank_amount_pattern = re.compile(
+            rf"(?im)(?:^|[|\\n])\\s*amount\\s*(?:[|:=\\-]\\s*)+"
+            rf"(?:(?P<code>{_CURRENCY_PATTERN})\\s*|"
+            r"(?P<symbol>₦|£|€|₹|₵|د\\.إ|R\\$|₱|¥|\\$)\\s*)?"
+            r"(?P<amount>\\d[\\d,]*(?:\\.\\d{1,2})?)\\b"
+        )
+        gtbank_amounts = list(gtbank_amount_pattern.finditer(text))
+        if len(gtbank_amounts) != 1:
+            raise ValueError(
+                "GTBank alert must contain exactly one labelled transaction Amount field."
+            )
+        match = gtbank_amounts[0]
+        amount = _parse_amount_value(match.group("amount"))
+        if amount <= 0:
+            raise ValueError("GTBank transaction Amount must be greater than zero.")
+        currency = _currency_from_context(text, match.start(), match.end(), match)
+        return amount, currency, 1.0
     excluded: list[tuple[int, int]] = []
     for pattern in _DATE_PATTERNS:
         excluded.extend((m.start(), m.end()) for m in re.finditer(pattern, text, re.I))
@@ -436,7 +458,9 @@ def _extract_direction(text: str, sender: str = "") -> str:
         r"\bamount\s+credited\b",
         r"\b(?:and\s+then\s+|then\s+)credited\b",
         r"\bcredit\s+transaction\s+occurred\b",
-        r"\byou\s+(?:have\s+)?received\b",
+        r"\byou\s+(?:have\s+)?received\s+(?:(?:NGN|USD|GBP|EUR|GHS|KES)\s*|"
+        r"[₦£€₹₵$]\s*)?\d[\d,]*(?:\.\d{1,2})?\b",
+        r"\byou\s+(?:have\s+)?received\s+(?:a\s+)?(?:payment|transfer|deposit)\b",
         r"\bmoney\s+received\b",
     )
     for pattern in debit_patterns:
@@ -537,7 +561,7 @@ def parse_bank_alert(
     if not text.strip():
         raise ValueError("Alert contains no readable transaction content.")
 
-    amount, currency, amount_confidence = _extract_amount(text)
+    amount, currency, amount_confidence = _extract_amount(text, sender)
     direction = _extract_direction(text, sender)
     transaction_date = _extract_alert_date(text, email_date)
     sender_domain = _sender_domain(sender)
