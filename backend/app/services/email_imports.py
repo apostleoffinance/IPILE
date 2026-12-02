@@ -299,7 +299,8 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str) -> str:
-    """Resolve account direction while excluding descriptive transaction fields."""
+    """Resolve direction, trusting only a structured transaction-type field."""
+    # Mask narration-like fields before evaluating narrative signals.
     descriptive_labels = re.compile(
         r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
         r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
@@ -321,9 +322,7 @@ def _extract_direction(text: str) -> str:
                 chars[index] = " "
     operational_text = "".join(chars)
 
-    # A structured transaction-type field is authoritative. Generic prose
-    # remains subject to conflict detection, including explicit debit/credit
-    # phrases when both occur in the same alert.
+    # Do not treat the email subject ("Debit Alert") as a structured field.
     transaction_type = re.search(
         r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=-]\s*(debit|credit)\b",
         operational_text,
