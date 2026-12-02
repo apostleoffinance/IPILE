@@ -456,6 +456,9 @@ def parse_bank_alert(
     # Preserve provider HTML row boundaries; flattening makes labels drift onto
     # neighbouring balances and causes valid UBA/GTBank amounts to be rejected.
     text = "\n".join(part.strip() for part in (subject, body) if part and part.strip())
+    if not text.strip():
+        raise ValueError("Alert contains no readable transaction content.")
+
     amount, currency, amount_confidence = _extract_amount(text)
     direction = _extract_direction(text)
     transaction_date = _extract_alert_date(text, email_date)
