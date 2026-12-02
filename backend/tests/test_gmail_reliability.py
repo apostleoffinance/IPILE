@@ -219,3 +219,103 @@ def test_gmail_diagnostics_explain_rejections_by_category(client):
     assert result["totals"]["recoverable_rejected"] == 1
     assert result["rejections_by_category"]["unsupported_format"] == 1
     assert result["messages_by_sender_domain"]["gtbank.com"] == 1
+
+
+def test_piggyvest_recovery_is_duplicate_safe_and_always_manual_review(
+    client, monkeypatch
+):
+    from app.api.v1 import gmail_reliability as reliability
+    from app.core.config import Settings
+    from app.models.transaction import Transaction
+
+    register(client, "gmail-piggyvest-recovery@example.com")
+    subject = (
+        "Olaoluwa, ₦2.37 has been added to your Flex Wallet "
+        "[CLDFN-INT-PB-12-2026]"
+    )
+    raw = _gmail_raw(
+        "piggyvest-recovery-001",
+        "PiggyVest <contact@piggyvest.com>",
+        subject,
+        "Transaction Date: 01-Dec-2026 14:05",
+        "piggyvest.com",
+        "1796133900000",
+    )
+    with TestingSessionLocal() as db:
+        household = db.query(Household).one()
+        db.add(GmailConnection(
+            household_id=household.id,
+            enabled=True,
+            email_address="recovery@gmail.com",
+            refresh_token_encrypted="encrypted-placeholder",
+        ))
+        for message_id in ("piggyvest-recovery-001", "piggyvest-recovery-duplicate"):
+            db.add(ImportJob(
+                household_id=household.id,
+                source="email",
+                filename=subject,
+                status="rejected",
+                error_count=1,
+                result={
+                    "provider": "gmail",
+                    "message_id": message_id,
+                    "sender": "PiggyVest <contact@piggyvest.com>",
+                    "subject": subject,
+                    "rejection": {
+                        "category": "amount",
+                        "reason": "Previous parser did not recognise this subject amount.",
+                    },
+                },
+            ))
+        db.commit()
+
+    settings = Settings(gmail_allowed_sender_domains="piggyvest.com")
+    monkeypatch.setattr(reliability, "get_settings", lambda: settings)
+    monkeypatch.setattr(reliability, "decrypt_refresh_token", lambda _: "refresh")
+    monkeypatch.setattr(reliability, "refresh_access_token", lambda _: "access")
+    monkeypatch.setattr(
+        reliability,
+        "fetch_message",
+        lambda _token, message_id: {
+            **raw,
+            "id": message_id,
+        },
+    )
+
+    preview = client.post(
+        "/api/v1/imports/gmail/reprocess/preview",
+        json={"limit": 10},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["dry_run"] is True
+    assert preview.json()["outcomes"]["recoverable"] == 2
+    assert all(item["amount"] == "2.37" for item in preview.json()["items"])
+
+    with TestingSessionLocal() as db:
+        assert db.query(ImportJob).filter(
+            ImportJob.source == "email",
+            ImportJob.status == "rejected",
+        ).count() == 2
+        assert db.query(Transaction).count() == 0
+
+    applied = client.post(
+        "/api/v1/imports/gmail/reprocess",
+        json={"limit": 10, "confirm": True},
+    )
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["recovered"] == 1
+    assert applied.json()["duplicates"] == 1
+
+    with TestingSessionLocal() as db:
+        jobs = db.query(ImportJob).filter(ImportJob.source == "email").all()
+        assert sorted(job.status for job in jobs) == ["ignored", "pending_review"]
+        recovered = next(job for job in jobs if job.status == "pending_review")
+        assert recovered.result["rows"][0]["amount"] == "2.37"
+        assert recovered.result["rows"][0]["currency"] == "NGN"
+        assert recovered.result["rows"][0]["type"] == "income"
+        assert recovered.result["rows"][0]["external_id"] == (
+            "bankref:piggyvest.com:CLDFN-INT-PB-12-2026"
+        )
+        assert recovered.result["reprocessing"]["outcome"] == "recovered"
+        assert "body" not in recovered.result
+        assert db.query(Transaction).count() == 0
