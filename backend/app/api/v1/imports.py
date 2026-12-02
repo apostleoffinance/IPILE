@@ -42,6 +42,7 @@ from app.services.statement_jobs import (
     process_next_statement_task,
 )
 from app.services.transaction_intelligence import enrich_bank_alert
+from app.services.provider_compatibility import compatibility_dashboard
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 INBOUND_BASIC_AUTH = HTTPBasic(auto_error=False)
@@ -439,6 +440,15 @@ def get_statement_import_job(
     if job is None:
         raise HTTPException(status_code=404, detail="Import job not found.")
     return job
+
+
+
+@router.get("/providers/compatibility")
+def get_provider_compatibility(
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+):
+    """Return evidence-backed provider parser coverage; no customer email data."""
+    return compatibility_dashboard()
 
 @router.post("/mailbox")
 def create_mailbox(
