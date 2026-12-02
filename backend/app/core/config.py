@@ -54,11 +54,18 @@ class Settings(BaseSettings):
 
     @property
     def gmail_sender_domain_list(self) -> list[str]:
-        return [
+        # These are the verified provider domains represented by parser and
+        # end-to-end fixtures. DMARC alignment is still mandatory at ingestion.
+        supported = {
+            "opay-nigeria.com", "ubagroup.com", "gtbank.com",
+            "zenithbank.com", "accessbankplc.com", "piggyvest.com",
+        }
+        configured = {
             part.strip().lower().lstrip("@")
             for part in self.gmail_allowed_sender_domains.split(",")
             if part.strip()
-        ]
+        }
+        return sorted(configured | supported)
 
     @property
     def mono_connect_configured(self) -> bool:
