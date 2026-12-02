@@ -453,7 +453,6 @@ export default function ImportPage() {
               />
             ) : pendingEmailJobs.map((job) => {
               const row = job.result?.rows?.[0];
-              const rejected = false;
               return (
                 <article key={job.id} className="space-y-3 border border-line p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
