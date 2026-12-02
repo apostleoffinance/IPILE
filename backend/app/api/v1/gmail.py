@@ -23,7 +23,10 @@ from app.services.email_imports import (
     apply_alert_automation,
     classify_bank_alert_intent,
     classify_bank_alert_rejection,
+    extract_transaction_reference,
+    identify_email_provider,
     parse_bank_alert,
+    safe_sender_label,
 )
 from app.services.gmail import (
     authorization_url,
@@ -128,8 +131,9 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             household_id=connection.household_id, source="email",
             filename=message["subject"][:200], status="rejected", error_count=1,
             result={
-                "sender": message["from"][:200], "subject": message["subject"][:200],
+                "sender": safe_sender_label(message["from"]), "subject": message["subject"][:200],
                 "message_id": message["message_id"], "provider": "gmail",
+                "institution": identify_email_provider(message["from"]),
                 **_message_diagnostic_timestamps(message),
                 "rejection": {"category": "sender_authentication", "reason": reason},
                 "errors": [reason],
@@ -148,9 +152,10 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             status="ignored",
             error_count=0,
             result={
-                "sender": message["from"][:200],
+                "sender": safe_sender_label(message["from"]),
                 "message_id": message["message_id"],
                 "provider": "gmail",
+                "institution": identify_email_provider(message["from"]),
                 "subject": message["subject"][:200],
                 "intent": intent,
                 **_message_diagnostic_timestamps(message),
@@ -171,8 +176,9 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             household_id=connection.household_id, source="email",
             filename=message["subject"][:200], status="rejected", error_count=1,
             result={
-                "sender": message["from"][:200], "subject": message["subject"][:200],
+                "sender": safe_sender_label(message["from"]), "subject": message["subject"][:200],
                 "message_id": message["message_id"], "provider": "gmail",
+                "institution": identify_email_provider(message["from"]),
                 **_message_diagnostic_timestamps(message),
                 "rejection": {"category": "unsupported_format", "reason": reason},
                 "errors": [reason],
@@ -196,9 +202,10 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
             status="rejected",
             error_count=1,
             result={
-                "sender": message["from"][:200],
+                "sender": safe_sender_label(message["from"]),
                 "message_id": message["message_id"],
                 "provider": "gmail",
+                "institution": identify_email_provider(message["from"]),
                 "subject": message["subject"][:200],
                 **_message_diagnostic_timestamps(message),
                 "rejection": {
@@ -244,9 +251,10 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
         filename=message["subject"][:200],
         status="pending_review",
         result={
-            "sender": message["from"][:200],
+            "sender": safe_sender_label(message["from"]),
             "message_id": message["message_id"],
             "provider": "gmail",
+                "institution": identify_email_provider(message["from"]),
             **_message_diagnostic_timestamps(message),
             "suggested_account_id": str(suggested.id) if suggested else None,
             "account_match": intelligence["account_match"],
@@ -258,6 +266,9 @@ def _save_alert(db: Session, connection: GmailConnection, message: dict[str, str
                 "type": row.type,
                 "description": row.description,
                 "external_id": row.external_id,
+                "reference": extract_transaction_reference(
+                    " ".join((message["subject"], message["body"])), message["from"]
+                ),
                 "merchant": row.merchant,
                 "category_name": row.category_name,
             }],
@@ -284,6 +295,8 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
         "scanned": 0, "queued": 0, "auto_posted": 0,
         "rejected": 0, "ignored": 0, "duplicate": 0,
     }
+    provider_outcomes: dict[str, dict[str, int]] = {}
+    rejection_categories: dict[str, int] = {}
     latest = row.last_message_internal_date or int(datetime.now(UTC).timestamp() * 1000)
     sender_domains = get_settings().gmail_sender_domain_list
     for item in list_recent_messages(token, row.last_message_internal_date, sender_domains):
@@ -293,6 +306,18 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
         result = _save_alert(db, row, message)
         if result in counts:
             counts[result] += 1
+        provider = identify_email_provider(message.get("from", ""))
+        provider_outcomes.setdefault(provider, {})
+        provider_outcomes[provider][result] = provider_outcomes[provider].get(result, 0) + 1
+        if result == "rejected":
+            rejected_job = db.query(ImportJob).filter(
+                ImportJob.household_id == row.household_id,
+                ImportJob.source == "email",
+                ImportJob.result["message_id"].as_string() == message.get("message_id", ""),
+            ).order_by(ImportJob.created_at.desc()).first()
+            rejection = (rejected_job.result or {}).get("rejection", {}) if rejected_job else {}
+            category = str(rejection.get("category") or "unclassified")
+            rejection_categories[category] = rejection_categories.get(category, 0) + 1
     row.last_message_internal_date = latest or None
     row.last_sync_at = datetime.now(UTC)
     row.last_error = None
@@ -307,7 +332,12 @@ def _sync_connection(db: Session, row: GmailConnection) -> dict[str, int]:
         ImportJob.source == "email",
         ImportJob.status == "rejected",
     ).count()
-    row.last_sync_summary = {**counts, "last_checked_at": row.last_sync_at.isoformat()}
+    row.last_sync_summary = {
+        **counts,
+        "provider_outcomes": provider_outcomes,
+        "rejection_categories": rejection_categories,
+        "last_checked_at": row.last_sync_at.isoformat(),
+    }
     db.add(row)
     db.commit()
     return {**counts, "pending_review_total": counts["pending_review_total"],
