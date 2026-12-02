@@ -247,7 +247,7 @@ def _extract_amount(text: str, sender: str = "") -> tuple[Decimal, str | None, f
     # GTBank GeNS has a stable, explicit "Amount" table row. Treat that row
     # as the sole source of transaction value; never infer it from the subject
     # or from nearby current/available balances.
-    if identify_email_provider(sender) == "gtbank" and re.search(r"\\b(?:value\\s+date|GeNS)\\b", text, re.I):
+    if identify_email_provider(sender) == "gtbank" and re.search(r"\b(?:value\s+date|GeNS)\b", text, re.I):
         gtbank_amount_pattern = re.compile(
             rf"(?im)(?:^|[|\n])\s*amount\s*(?:[|:=\-]\s*)+"
             rf"(?:(?P<code>{_CURRENCY_PATTERN})\s*|"
