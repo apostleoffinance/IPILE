@@ -371,7 +371,11 @@ def _extract_direction(text: str) -> str:
         operational_text,
     )
     if transaction_type:
-        return "expense" if transaction_type.group(1).lower() == "debit" else "income"
+        direction = "expense" if transaction_type.group(1).lower() == "debit" else "income"
+        contradictory_signal = _CREDIT if direction == "expense" else _DEBIT
+        if contradictory_signal.search(operational_text):
+            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
+        return direction
 
     weak: set[str] = set()
     if _DEBIT.search(operational_text):
