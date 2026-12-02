@@ -223,3 +223,35 @@ Available Balance: 131,730.11""",
     assert row.currency == "NGN"
     assert row.type == "income"
     assert row.date.isoformat() == "2024-05-05"
+
+
+@pytest.mark.parametrize(
+    ("subject", "reference", "amount"),
+    [
+        (
+            "Olaoluwa, ₦2.37 has been added to your Flex Wallet [CLDFN-INT-PB-12-2026]",
+            "CLDFN-INT-PB-12-2026",
+            "2.37",
+        ),
+        (
+            "Olaoluwa, ₦22.93 has been added to your Flex Wallet [CLDFN-INT-12-2026]",
+            "CLDFN-INT-12-2026",
+            "22.93",
+        ),
+    ],
+)
+def test_piggyvest_flex_wallet_credit_subject_templates(
+    subject: str, reference: str, amount: str
+) -> None:
+    row = parse_bank_alert(
+        sender="PiggyVest <contact@piggyvest.com>",
+        subject=subject,
+        body="Transaction Date: 01-Dec-2026 14:05",
+        email_date="Tue, 1 Dec 2026 14:05:00 +0000",
+    )
+
+    assert row.amount == Decimal(amount)
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2026-12-01"
+    assert row.external_id == f"bankref:piggyvest.com:{reference}"
