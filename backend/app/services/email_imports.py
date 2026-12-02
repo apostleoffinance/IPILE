@@ -368,15 +368,15 @@ def _extract_alert_date(text: str, email_date: str | None):
         r"(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
-        r"\d{4}(?:[ T]+\\d{1,2}:\\d{2}(?::\\d{2})?)?|"
-        r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+"
-        r"\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}(?:[ T]+\\d{1,2}:\\d{2}(?::\\d{2})?)?)",
+        r"\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?|"
+        r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+"
+        r"\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}(?:[ T]+\d{1,2}:\d{2}(?::\d{2})?)?)",
         text,
         re.IGNORECASE,
     )
     if labelled_date:
         raw = re.sub(
-            r"(\\d)(st|nd|rd|th)\\b", r"\\1", labelled_date.group(1),
+            r"(\d)(st|nd|rd|th)\b", r"\\1", labelled_date.group(1),
             flags=re.IGNORECASE,
         )
         try:
