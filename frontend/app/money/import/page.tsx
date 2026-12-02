@@ -386,6 +386,23 @@ export default function ImportPage() {
                         <div className="space-y-2 rounded border border-line p-3 text-xs">
                           <p className="font-medium">Recovery preview · {reprocessPreview.scanned} rejected messages checked</p>
                           {Object.entries(reprocessPreview.outcomes).map(([outcome, count]) => <p key={outcome} className="text-muted">{outcome.replaceAll("_", " ")} · {count}</p>)}
+                          <div className="max-h-72 space-y-2 overflow-y-auto rounded border border-line p-2">
+                            <p className="font-medium">Message-level results</p>
+                            {reprocessPreview.items.map((item) => (
+                              <div key={item.import_job_id} className="space-y-1 border-b border-line pb-2 last:border-0 last:pb-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="font-medium">{item.subject || "Untitled bank alert"}</p>
+                                  <span className={item.outcome === "recoverable" ? "text-success" : item.outcome === "duplicate" ? "text-muted" : "text-danger"}>
+                                    {item.outcome.replaceAll("_", " ")}
+                                  </span>
+                                </div>
+                                <p className="text-muted">{item.sender || "Unknown sender"}</p>
+                                {item.amount ? <p className="text-muted">Parsed: {item.amount} {item.currency ?? "currency not stated"} · {item.direction ?? "direction unavailable"} · {item.date ?? "date unavailable"}</p> : null}
+                                {item.reason ? <p className="text-danger">{item.reason}</p> : null}
+                              </div>
+                            ))}
+                            {!reprocessPreview.items.length ? <p className="text-muted">The API returned no message-level results.</p> : null}
+                          </div>
                           <p className="text-muted">Recovered alerts will be restored to manual review. No ledger transactions will be created automatically.</p>
                           <div className="flex gap-2">
                             <Button type="button" size="sm" disabled={reprocessBusy || !reprocessPreview.outcomes.recoverable} onClick={() => void onApplyGmailReprocessing()}>Recover eligible alerts</Button>
