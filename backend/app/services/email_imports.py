@@ -33,7 +33,7 @@ _REFERENCE = re.compile(
     r"\b(?:retrieval\s+reference(?:\s+number)?|transaction\s+reference|"
     r"payment\s+reference|bank\s+reference|reference\s+number|"
     r"transaction\s?(?:id|no\.?|number)|payment\s?id|"
-    r"reference|ref(?:erence)?|session\s?id|rrn|stan|receipt\s?no\.?)\b"
+    r"reference|ref(?:erence)?|session\s?id|rrn|stan|receipt\s?no\.?)"
     r"\s*(?:[:#-]\s*|\s+)([A-Z0-9][A-Z0-9/-]{4,})\b",
     re.IGNORECASE,
 )
