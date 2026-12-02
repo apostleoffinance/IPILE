@@ -48,17 +48,22 @@ def _ocr_image(image: Image.Image) -> str:
         grayscale.close()
 
 
-def extract_pdf_ocr_text(content: bytes) -> str:
+def extract_pdf_ocr_text(content: bytes, page_numbers: set[int] | None = None) -> str:
     try:
         document = pdfium.PdfDocument(content)
     except Exception as exc:
         raise ValueError("This PDF could not be opened. Please upload a valid PDF.") from exc
-    if len(document) > MAX_OCR_PAGES:
+    selected_pages = page_numbers or set(range(1, len(document) + 1))
+    if any(number < 1 or number > len(document) for number in selected_pages):
+        document.close()
+        raise ValueError("A scanned PDF page reference is invalid.")
+    if len(selected_pages) > MAX_OCR_PAGES:
         document.close()
         raise ValueError(f"Scanned statements are limited to {MAX_OCR_PAGES} pages per upload.")
     pages: list[str] = []
     try:
-        for index in range(len(document)):
+        for page_number in sorted(selected_pages):
+            index = page_number - 1
             page = document[index]
             bitmap = None
             image = None
