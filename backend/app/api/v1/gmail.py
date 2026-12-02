@@ -23,9 +23,9 @@ from app.services.email_imports import (
     apply_alert_automation,
     classify_bank_alert_intent,
     classify_bank_alert_rejection,
-    parse_bank_alert,
     extract_transaction_reference,
     identify_email_provider,
+    parse_bank_alert,
     safe_sender_label,
 )
 from app.services.gmail import (
