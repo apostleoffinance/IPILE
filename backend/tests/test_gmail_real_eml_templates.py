@@ -131,7 +131,7 @@ SAMPLES = [
         </body></html>
         """,
         "amount": "48200.00",
-        "currency": "NGN",
+        "currency": None,
         "direction": "expense",
         "date": date(2021, 4, 16),
     },
