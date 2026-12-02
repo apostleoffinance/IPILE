@@ -262,7 +262,12 @@ export default function ImportPage() {
     setError(null);
     try {
       await disconnectGmail();
-      setGmail(await getGmailConnection());
+      const connection = await getGmailConnection();
+      setGmail(connection);
+      setGmailDiagnostics(null);
+      setGmailProviders(null);
+      setReprocessPreview(null);
+      await refreshEmailReview();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not disconnect Gmail.");
     } finally {
@@ -323,6 +328,10 @@ export default function ImportPage() {
       setPending(false);
     }
   }
+
+  const pendingEmailJobs = emailJobs.filter((job) => job.status === "pending_review");
+  const rejectedEmailJobs = emailJobs.filter((job) => job.status === "rejected");
+  const historicalGmailRejections = rejectedEmailJobs.filter((job) => job.result?.provider === "gmail");
 
   if (!accounts) return <AppShell><LoadingState /></AppShell>;
 
@@ -437,11 +446,14 @@ export default function ImportPage() {
               <h2 className="font-semibold">3. Review incoming bank alerts</h2>
               <Button type="button" size="sm" variant="outline" onClick={() => void refreshEmailReview()}>Refresh</Button>
             </div>
-            {emailJobs.length === 0 ? (
-              <EmptyState title="No email alerts to review" body="Forward a bank transaction alert to your private IPÌLẸ̀ address. New alerts will appear here." />
-            ) : emailJobs.map((job) => {
+            {pendingEmailJobs.length === 0 ? (
+              <EmptyState
+                title="No email alerts awaiting review"
+                body={rejectedEmailJobs.length ? "There are no actionable alerts right now. Older rejected messages are retained in the collapsed history below; they are not new sync results." : "Forward a bank transaction alert to your private IPÌLẸ̀ address. New alerts will appear here."}
+              />
+            ) : pendingEmailJobs.map((job) => {
               const row = job.result?.rows?.[0];
-              const rejected = job.status === "rejected";
+              const rejected = false;
               return (
                 <article key={job.id} className="space-y-3 border border-line p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -465,9 +477,67 @@ export default function ImportPage() {
                       {row.external_id ? <p className="text-xs text-muted sm:col-span-2">Reference: {row.external_id}</p> : null}
                     </div>
                   ) : null}
-                  {rejected ? (
-                    <div className="space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
-                      <p className="font-medium">Why this alert was rejected</p>
+                  <div className="space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-sm">
+                        <span className="text-muted">Amount</span>
+                        <Input className="mt-1" inputMode="decimal" value={emailCorrections[job.id]?.amount ?? String(row?.amount ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], amount: event.target.value } }))} />
+                      </label>
+                      <label className="block text-sm">
+                        <span className="text-muted">Transaction date</span>
+                        <Input className="mt-1" type="date" value={emailCorrections[job.id]?.date ?? String(row?.date ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], date: event.target.value } }))} />
+                      </label>
+                      <label className="block text-sm">
+                        <span className="text-muted">Direction</span>
+                        <Select className="mt-1" value={emailCorrections[job.id]?.type ?? row?.type ?? "expense"} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], type: event.target.value as "income" | "expense" } }))}>
+                          <option value="income">Money in</option>
+                          <option value="expense">Money out</option>
+                        </Select>
+                      </label>
+                      <label className="block text-sm">
+                        <span className="text-muted">Description</span>
+                        <Input className="mt-1" value={emailCorrections[job.id]?.description ?? String(row?.description ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], description: event.target.value } }))} />
+                      </label>
+                      <label className="block text-sm">
+                        <span className="text-muted">Transaction currency</span>
+                        <Select className="mt-1" value={emailCorrections[job.id]?.currency ?? row?.currency ?? (accounts.find((account) => account.id === reviewAccounts[job.id])?.currency ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], currency: event.target.value } }))}>
+                          {[...new Set(accounts.map((account) => account.currency))].map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                        </Select>
+                      </label>
+                    </div>
+                    <Button type="button" variant="outline" disabled={pending} onClick={() => void onCorrectEmail(job)}>Save corrections</Button>
+                    <label className="block text-sm">
+                      <span className="text-muted">Post to account</span>
+                      <Select className="mt-1" value={reviewAccounts[job.id] ?? (accounts.some((account) => account.id === job.result?.suggested_account_id) ? String(job.result?.suggested_account_id) : accounts[0]?.id) ?? ""} onChange={(event) => setReviewAccounts((current) => ({ ...current, [job.id]: event.target.value }))}>
+                        {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
+                      </Select>
+                    </label>
+                    <Button type="button" disabled={pending || accounts.length === 0} onClick={() => void onApproveEmail(job)}>{pending ? "Processing..." : "Approve and add transaction"}</Button>
+                  </div>
+                </article>
+              );
+            })}
+            {rejectedEmailJobs.length > 0 ? (
+              <details className="rounded-md border border-line p-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Rejected alert history · {rejectedEmailJobs.length}
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs text-muted">
+                    These are previously rejected imports, not fresh sync results. They remain stored for diagnostics and can be reconsidered when the relevant inbox is connected.
+                  </p>
+                  {!gmail?.connected && historicalGmailRejections.length > 0 ? (
+                    <p className="text-xs text-muted">
+                      Gmail is currently disconnected. {historicalGmailRejections.length} historical Gmail alert(s) are retained, but cannot be fetched or recovered until you reconnect the inbox.
+                    </p>
+                  ) : null}
+                  {rejectedEmailJobs.map((job) => (
+                    <article key={job.id} className="space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-medium">{job.filename || "Bank alert"}</p>
+                        <span className="text-xs uppercase text-muted">Rejected</span>
+                      </div>
+                      <p className="text-xs text-muted">From: {String(job.result?.sender ?? "Unknown sender")}</p>
                       <div className="grid gap-1 text-xs text-muted sm:grid-cols-2">
                         <p>Subject: {job.result?.subject ?? job.filename ?? "Bank alert"}</p>
                         <p>Received: {job.result?.received_at ? new Date(job.result.received_at).toLocaleString() : "Timestamp unavailable"}</p>
@@ -475,55 +545,13 @@ export default function ImportPage() {
                         <p>Source: {(job.result?.provider ?? job.source).toUpperCase()}</p>
                         <p>Failure category: {(job.result?.rejection?.category ?? "unsupported_format").replaceAll("_", " ")}</p>
                       </div>
-                      <p className="text-sm">{job.result?.rejection?.reason ?? job.result?.errors?.[0] ?? "This alert could not be parsed safely."}</p>
-                      <p className="text-xs text-muted">The email body and credentials are not displayed. No transaction or balance was changed.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <label className="block text-sm">
-                          <span className="text-muted">Amount</span>
-                          <Input className="mt-1" inputMode="decimal" value={emailCorrections[job.id]?.amount ?? String(row?.amount ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], amount: event.target.value } }))} />
-                        </label>
-                        <label className="block text-sm">
-                          <span className="text-muted">Transaction date</span>
-                          <Input className="mt-1" type="date" value={emailCorrections[job.id]?.date ?? String(row?.date ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], date: event.target.value } }))} />
-                        </label>
-                        <label className="block text-sm">
-                          <span className="text-muted">Direction</span>
-                          <Select className="mt-1" value={emailCorrections[job.id]?.type ?? row?.type ?? "expense"} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], type: event.target.value as "income" | "expense" } }))}>
-                            <option value="income">Money in</option>
-                            <option value="expense">Money out</option>
-                          </Select>
-                        </label>
-                        <label className="block text-sm">
-                          <span className="text-muted">Description</span>
-                          <Input className="mt-1" value={emailCorrections[job.id]?.description ?? String(row?.description ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], description: event.target.value } }))} />
-                        </label>
-                        <label className="block text-sm">
-                          <span className="text-muted">Transaction currency</span>
-                          <Select className="mt-1" value={emailCorrections[job.id]?.currency ?? row?.currency ?? (accounts.find((account) => account.id === reviewAccounts[job.id])?.currency ?? "")} onChange={(event) => setEmailCorrections((current) => ({ ...current, [job.id]: { ...current[job.id], currency: event.target.value } }))}>
-                            {[...new Set(accounts.map((account) => account.currency))].map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-                          </Select>
-                        </label>
-                      </div>
-                      <Button type="button" variant="outline" disabled={pending} onClick={() => void onCorrectEmail(job)}>
-                        Save corrections
-                      </Button>
-                      <label className="block text-sm">
-                        <span className="text-muted">Post to account</span>
-                        <Select className="mt-1" value={reviewAccounts[job.id] ?? (accounts.some((account) => account.id === job.result?.suggested_account_id) ? String(job.result?.suggested_account_id) : accounts[0]?.id) ?? ""} onChange={(event) => setReviewAccounts((current) => ({ ...current, [job.id]: event.target.value }))}>
-                          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
-                        </Select>
-                      </label>
-                      <Button type="button" disabled={pending || accounts.length === 0} onClick={() => void onApproveEmail(job)}>
-                        {pending ? "Processing..." : "Approve and add transaction"}
-                      </Button>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+                      <p>{job.result?.rejection?.reason ?? job.result?.errors?.[0] ?? "This alert could not be parsed safely."}</p>
+                      <p className="text-xs text-muted">No transaction or balance was changed.</p>
+                    </article>
+                  ))}
+                </div>
+              </details>
+            ) : null}
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
 
