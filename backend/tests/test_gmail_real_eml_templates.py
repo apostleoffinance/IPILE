@@ -505,3 +505,98 @@ def test_direction_ignores_descriptive_text_and_preserves_provider_templates(
     from app.services.email_imports import _extract_direction
 
     assert _extract_direction(text, sender) == expected
+
+
+# These compact fixtures are anonymised extracts of the supplied original MIME
+# messages. They retain the real provider field ordering and table separators,
+# while omitting personal/account identifiers and tracking content.
+def test_uba_real_debit_mime_footer_is_not_misread_as_a_credit() -> None:
+    from app.services.email_imports import _extract_direction
+
+    text = "\n".join((
+        "UBA DEBIT Transaction Notification",
+        "Transaction Type |",
+        "DEBIT ALERT |",
+        "Transaction Amount |",
+        "53.75 |",
+        "Transaction Currency |",
+        "NGN |",
+        "Transaction Narration |",
+        "CARD MAINT. QTR2 2026 |",
+        "Date and Time |",
+        "02-Dec-2026 03:18 |",
+        "Available Balance |",
+        "3,311.12 |",
+        "Cleared Balance |",
+        "3,311.12 |",
+        "You have received this email because you are a customer of UBA.",
+    ))
+    assert _extract_direction(text, "UBA.Alert@ubagroup.com") == "expense"
+
+
+def test_uba_received_money_still_classifies_as_credit() -> None:
+    from app.services.email_imports import _extract_direction
+
+    text = "You have received NGN 5,000.00 from a customer."
+    assert _extract_direction(text, "alerts@example.com") == "income"
+
+
+@pytest.mark.parametrize(
+    ("subject", "body", "amount", "currency", "direction", "date_value"),
+    [
+        (
+            "GeNS Transaction Alert [Debit: 48,200.00]",
+            "We wish to inform you that a Debit transaction occurred on your account.\n"
+            "Description | : | NIBSS Instant Payment Outward\n"
+            "Amount | : | 48,200.00\n"
+            "Value Date | : | 16-Apr-2021\n"
+            "Current Balance | : | 48.47\n"
+            "Available Balance | : | 48.47",
+            Decimal("48200.00"), None, "expense", date(2021, 4, 16),
+        ),
+        (
+            "GeNS Transaction Alert [Credit: NGN 2,500.00]",
+            "We wish to inform you that a Credit transaction occurred on your account.\n"
+            "Description | : | TRANSFER BETWEEN CUSTOMERS\n"
+            "Amount | : | NGN 2,500.00\n"
+            "Value Date | : | 07-Mar-2022\n"
+            "Current Balance | : | NGN 9,281.68\n"
+            "Available Balance | : | NGN 8,178.48",
+            Decimal("2500.00"), "NGN", "income", date(2022, 3, 7),
+        ),
+    ],
+    ids=["gtbank-debit-real-mime-extract", "gtbank-credit-real-mime-extract"],
+)
+def test_gtbank_real_mime_amount_field_wins_over_balances(
+    subject: str,
+    body: str,
+    amount: Decimal,
+    currency: str | None,
+    direction: str,
+    date_value: date,
+) -> None:
+    row = parse_bank_alert(
+        sender="GeNS@gtbank.com",
+        subject=subject,
+        body=body,
+        email_date=None,
+    )
+    assert row.amount == amount
+    assert row.currency == currency
+    assert row.type == direction
+    assert row.date == date_value
+
+
+def test_gtbank_rejects_multiple_amount_rows_instead_of_guessing() -> None:
+    with pytest.raises(ValueError, match="exactly one labelled transaction Amount"):
+        parse_bank_alert(
+            sender="GeNS@gtbank.com",
+            subject="Transaction Notification",
+            body=(
+                "Amount | : | 100.00\n"
+                "Amount | : | 200.00\n"
+                "Value Date | : | 16-Apr-2021\n"
+                "Current Balance | : | 48.47"
+            ),
+            email_date=None,
+        )
