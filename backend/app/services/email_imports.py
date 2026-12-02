@@ -198,7 +198,7 @@ def _currency_from_context(text: str, start: int, end: int, token: re.Match[str]
     transaction_currencies = {
         match.group(1).upper()
         for match in re.finditer(
-            rf"transaction\\s+currency\\s*[:=|\\-]?\\s*({_CURRENCY_PATTERN})\b",
+            rf"transaction\s+currency\s*[:=|\-]?\s*({_CURRENCY_PATTERN})\b",
             text,
             re.I,
         )
@@ -365,7 +365,7 @@ def _extract_direction(text: str) -> str:
 
     # Do not treat the email subject ("Debit Alert") as a structured field.
     transaction_type = re.search(
-        r"(?im)(?:^|[|;])\s*transaction\\s+type\\s*[:=|\\-]\\s*(debit|credit)\b",
+        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=|\-]\s*(debit|credit)\b",
         operational_text,
     )
     if transaction_type:
@@ -388,7 +388,7 @@ def _extract_alert_date(text: str, email_date: str | None):
     # Prefer explicitly labelled transaction/value dates over dates embedded
     # in narration (e.g. a monthly interest period such as 01-11 to 30-11).
     labelled_date = re.search(
-        r"\b(?:value\s+date|date\s+and\s+time|transaction\\s+date)\\s*[:=|\\-]\s*"
+        r"\b(?:value\s+date|date\s+and\s+time|transaction\s+date)\s*[:=|\-]\s*"
         r"(\d{4}-\d{1,2}-\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?|"
         r"\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+"
@@ -453,9 +453,9 @@ def parse_bank_alert(
     conservative ambiguity checks. Sender identity is not used to infer the
     amount, currency, direction or date.
     """
-    # Preserve provider HTML row boundaries; flattening makes labels drift onto\n    # neighbouring balances and causes valid UBA/GTBank amounts to be rejected.\n    text = "\\n".join(part.strip() for part in (subject, body) if part and part.strip())\n    if not text.strip():
-        raise ValueError("Alert contains no readable transaction content.")
-
+    # Preserve provider HTML row boundaries; flattening makes labels drift onto
+    # neighbouring balances and causes valid UBA/GTBank amounts to be rejected.
+    text = "\n".join(part.strip() for part in (subject, body) if part and part.strip())
     amount, currency, amount_confidence = _extract_amount(text)
     direction = _extract_direction(text)
     transaction_date = _extract_alert_date(text, email_date)
