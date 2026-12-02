@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from email.utils import formatdate
 from html.parser import HTMLParser
 from typing import Any
@@ -175,10 +176,31 @@ def extract_message(message: dict[str, Any]) -> dict[str, str]:
             if name and name not in headers:
                 headers[name] = str(item.get("value", ""))
     plain_parts, html_parts = _walk_parts(payload)
-    # Multipart/alternative messages commonly contain both versions. Use the
-    # plain-text version when available to avoid counting the same amount twice.
-    body_parts = plain_parts or html_parts
-    body = "\n".join(part for part in body_parts if part).strip()
+    # Gmail multipart/alternative messages can contain an empty or boilerplate
+    # text/plain part alongside the complete HTML bank alert. Prefer plain text
+    # when it contains transaction evidence; otherwise fall back to the HTML
+    # representation. Never concatenate both alternatives because that would
+    # duplicate amounts and make otherwise valid alerts appear ambiguous.
+    plain_text = "\n".join(part.strip() for part in plain_parts if part and part.strip()).strip()
+    html_text = "\n".join(part.strip() for part in html_parts if part and part.strip()).strip()
+
+    def has_transaction_evidence(value: str) -> bool:
+        return bool(re.search(
+            r"\b(transaction\s+amount|amount\s*[:=|]|transfer\s+of|"
+            r"debit\s+alert|credit\s+alert|you\s+received|"
+            r"has\s+been\s+added|transaction\s+notification)\b|"
+            r"[₦£€₹₵]|\b(?:NGN|USD|GBP|EUR)\s*[0-9]",
+            value,
+            re.IGNORECASE,
+        ))
+
+    plain_is_preferred = plain_text and (
+        has_transaction_evidence(plain_text) or not has_transaction_evidence(html_text)
+    )
+    if plain_is_preferred:
+        body = plain_text
+    else:
+        body = html_text
     if not body:
         raw_body = _decode_body((payload.get("body") or {}).get("data"))
         is_html = str(payload.get("mimeType") or "").lower() == "text/html"
