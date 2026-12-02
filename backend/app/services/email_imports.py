@@ -71,20 +71,12 @@ _CREDIT = re.compile(
 )
 
 
-_PROVIDER_DOMAINS = {
-    "opay-nigeria.com": "opay", "ubagroup.com": "uba",
-    "gtbank.com": "gtbank", "zenithbank.com": "zenith",
-    "accessbankplc.com": "access_bank", "piggyvest.com": "piggyvest",
-}
+from app.services.provider_compatibility import identify_provider
 
 
 def identify_email_provider(sender: str) -> str:
-    """Resolve a sender to a known institution using exact/subdomain matching."""
-    domain = _sender_domain(sender)
-    for trusted_domain, provider in _PROVIDER_DOMAINS.items():
-        if domain == trusted_domain or domain.endswith("." + trusted_domain):
-            return provider
-    return "other"
+    """Resolve a sender through the central evidence-backed provider registry."""
+    return identify_provider(sender)
 
 
 def safe_sender_label(sender: str) -> str:
