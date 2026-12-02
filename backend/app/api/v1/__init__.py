@@ -22,6 +22,7 @@ from app.api.v1 import (
     funds,
     giving,
     gmail,
+    gmail_reliability,
     goals,
     health,
     households,
