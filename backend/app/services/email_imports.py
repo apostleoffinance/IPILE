@@ -347,94 +347,112 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     return chosen[2], chosen[3], chosen[4]
 
 def _extract_direction(text: str, sender: str = "") -> str:
-    """Resolve direction from transaction-level evidence, never incidental prose.
-
-    Provider templates contain both debit- and credit-related words in
-    narrations, remarks, support footers and subject lines. Those words are not
-    contradictory transaction signals. Prefer structured transaction fields
-    and provider-specific transaction statements; fail closed when the
-    authoritative signals themselves disagree.
-    """
+    """Resolve direction from transaction-level evidence, excluding narration/footer prose."""
     provider = identify_email_provider(sender)
+
+    # Narration, description, remarks and purpose are untrusted descriptive
+    # fields. Mask them before looking for structured or account-level signals.
+    descriptive_labels = re.compile(
+        r"(?im)(?:^|[|;]|\n|\.\s+)\s*(?:transaction\s+)?"
+        r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
+        r"remarks|purpose)\s*(?:[:=|\-])"
+    )
+    next_field_labels = re.compile(
+        r"(?im)(?:^|[|;]|\n)\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
+        r"date\s+and\s+time|value\s+date|reference|current\s+balance|"
+        r"available\s+balance|ledger\s+balance)\s*(?:[:=|\-])"
+    )
+    spans: list[tuple[int, int]] = []
+    for label in descriptive_labels.finditer(text):
+        next_field = next_field_labels.search(text, label.end())
+        spans.append((label.start(), next_field.start() if next_field else len(text)))
+
+    chars = list(text)
+    for begin, finish in spans:
+        for index in range(begin, finish):
+            if chars[index] not in "\r\n":
+                chars[index] = " "
+    operational_text = "".join(chars)
+    subject = text.splitlines()[0] if text.splitlines() else ""
+
     signals: list[str] = []
 
-    def add_signal(value: str | None) -> None:
-        if value:
-            signals.append("expense" if value.lower() == "debit" else "income")
+    def add(value: str) -> None:
+        signals.append("expense" if value.lower() == "debit" else "income")
 
-    # UBA: the transaction type is a separate table cell and commonly appears
-    # on the next extracted line (e.g. "Transaction Type |\\nDEBIT ALERT |").
+    # All structured Transaction Type values are collected. Never accept the
+    # first value and silently ignore a later contradictory field.
+    transaction_types = re.finditer(
+        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=|\-]\s*"
+        r"(debit|credit)(?:\s+alert)?\b",
+        operational_text,
+    )
+    for match in transaction_types:
+        add(match.group(1))
+
     if provider == "uba":
-        match = re.search(
-            r"(?is)\btransaction\s+type\b\s*(?:\|\s*|[:=]\s*|\s+)"
-            r"(debit|credit)(?:\s+alert)?\b",
-            text,
-        )
-        if match:
-            add_signal(match.group(1))
         subject_match = re.search(
             r"(?i)\bUBA\s+(DEBIT|CREDIT)\s+Transaction\s+Notification\b",
-            text.splitlines()[0] if text.splitlines() else "",
+            subject,
         )
         if subject_match:
-            add_signal(subject_match.group(1))
+            add(subject_match.group(1))
 
-    # GTBank: its transaction sentence is authoritative. Remarks may describe
-    # a transfer in the opposite direction (e.g. "Transfer to ...") and must
-    # not override the account-level debit/credit statement.
     if provider == "gtbank":
-        match = re.search(
+        # The account-level sentence and explicit subject marker are
+        # authoritative; opposing wording in the masked Remarks is not.
+        for match in re.finditer(
             r"(?i)\b(?:a\s+)?(debit|credit)\s+transaction\s+occurred\b",
-            text,
-        )
-        if match:
-            add_signal(match.group(1))
-        subject_match = re.search(
-            r"(?i)\[(debit|credit)\s*:",
-            text.splitlines()[0] if text.splitlines() else "",
-        )
-        if subject_match:
-            add_signal(subject_match.group(1))
-
-    # OPay's "Your transfer of <amount> is successful" is an outgoing
-    # transaction statement. Do not scan the entire email for "deposit",
-    # "received", or "sent": support/footer copy can contain those words.
-    if provider == "opay":
-        if re.search(r"(?i)\byour\s+transfer\s+of\b", text):
-            signals.append("expense")
-
-    # A structured transaction-type field is authoritative for other trusted
-    # providers too. It supports HTML-to-text table separators and line breaks.
-    if not signals:
-        match = re.search(
-            r"(?is)\btransaction\s+type\b\s*(?:\|\s*|[:=]\s*|\s+)"
-            r"(debit|credit)(?:\s+alert)?\b",
-            text,
-        )
-        if match:
-            add_signal(match.group(1))
-
-    # Conservative generic fallback: only explicit account-level statements,
-    # not isolated words such as "sent", "received", "deposit", or "transfer".
-    if not signals:
-        if re.search(
-            r"(?i)\b(?:account\s+(?:was|has\s+been)\s+debited|"
-            r"amount\s+debited|debit\s+transaction\s+occurred|"
-            r"withdrawal\s+successful|purchase\s+successful)\b",
-            text,
+            operational_text,
         ):
+            add(match.group(1))
+        subject_match = re.search(r"(?i)\[(debit|credit)\s*:", subject)
+        if subject_match:
+            add(subject_match.group(1))
+
+    if provider == "opay":
+        if re.search(r"(?i)\byour\s+transfer\s+of\b", operational_text):
             signals.append("expense")
         if re.search(
-            r"(?i)\b(?:account\s+(?:was|has\s+been)\s+credited|"
-            r"amount\s+credited|credit\s+transaction\s+occurred|"
-            r"deposit\s+successful|money\s+received)\b",
-            text,
+            r"(?i)\b(?:you\s+have\s+received|money\s+received|"
+            r"your\s+wallet\s+has\s+been\s+credited)\b",
+            operational_text,
         ):
             signals.append("income")
 
+    # Generic explicit account-level movements are still checked even when a
+    # provider-specific signal exists, so genuine contradictions fail closed.
+    debit_patterns = (
+        r"\b(?:your\s+)?account\s+(?:was\s+|has\s+been\s+)?debited\b",
+        r"\bamount\s+debited\b",
+        r"\bdebit\s+transaction\s+occurred\b",
+        r"\bwithdrawal\s+successful\b",
+        r"\bpurchase\s+successful\b",
+    )
+    credit_patterns = (
+        r"\b(?:your\s+)?account\s+(?:was\s+|has\s+been\s+)?credited\b",
+        r"\bamount\s+credited\b",
+        r"\bcredit\s+transaction\s+occurred\b",
+    )
+    for pattern in debit_patterns:
+        if re.search(pattern, operational_text, re.I):
+            signals.append("expense")
+    for pattern in credit_patterns:
+        if re.search(pattern, operational_text, re.I):
+            signals.append("income")
+
+    # PiggyVest's established Flex Wallet credit wording is provider-scoped.
+    if provider == "piggyvest" and re.search(
+        r"(?i)\bhas\s+been\s+added\s+to\s+your\s+Flex\s+Wallet\b",
+        operational_text,
+    ):
+        signals.append("income")
+
     resolved = set(signals)
     if len(resolved) > 1:
-        raise ValueError("Alert contains conflicting authoritative transaction direction indicators.")
+        raise ValueError(
+            "Alert contains conflicting authoritative transaction direction indicators."
+        )
     if resolved:
         return next(iter(resolved))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
