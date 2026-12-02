@@ -123,3 +123,29 @@ Available Balance: NGN 18,414.87""",
     assert row.currency == "NGN"
     assert row.type == "income"
     assert row.date.isoformat() == "2026-12-01"
+
+
+def test_gtbank_interest_credit_uses_amount_field_not_balance() -> None:
+    row = parse_bank_alert(
+        sender="GeNS@gtbank.com",
+        subject="Transaction Notification",
+        body="""We wish to inform you that a CREDIT transaction occurred on your account with us.
+The details of this transaction are shown below:
+Account Number: ******2720
+Transaction Location: 248
+Description: 0210452720:Int.Pd:01-11-2026 to 30-11-2026
+Amount: NGN 0.14
+Value Date: 2026-11-30
+Remarks: Interest run
+Time of Transaction: 9:44:55 PM
+Document Number:
+The balances on this account as at 9:44:55 PM are as follows:
+Current Balance: NGN 23.81
+Available Balance: NGN 23.81""",
+        email_date="Mon, 30 Nov 2026 21:45:00 +0000",
+    )
+
+    assert row.amount == Decimal("0.14")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date.isoformat() == "2026-11-30"
