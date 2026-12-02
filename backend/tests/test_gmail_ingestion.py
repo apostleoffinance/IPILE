@@ -438,6 +438,24 @@ def test_uba_html_table_alert_with_transaction_and_balance_amounts() -> None:
     assert row.date.isoformat() == "2026-12-01"
 
 
+def test_uba_authoritative_transaction_type_wins_over_incidental_direction_words() -> None:
+    row = parse_bank_alert(
+        sender="UBA.Alert@ubagroup.com",
+        subject="UBA DEBIT Transaction Notification",
+        body=(
+            "Transaction Type: DEBIT ALERT\n"
+            "Transaction Amount: 53.75\n"
+            "Transaction Currency: NGN\n"
+            "Transaction Narration: transfer to merchant; prior credit adjustment\n"
+            "Date and Time: 02-Dec-2026 03:18\n"
+            "Available Balance: 3,311.12\n"
+            "Cleared Balance: 3,311.12"
+        ),
+        email_date="Wed, 2 Dec 2026 03:18:00 +0100",
+    )
+    assert row.type == "expense"
+
+
 def test_opay_transfer_confirmation_with_available_balance() -> None:
     from app.services.email_imports import parse_bank_alert
 
