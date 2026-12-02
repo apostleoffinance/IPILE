@@ -425,7 +425,7 @@ def test_conflicting_postmark_alert_is_rejected_without_retry(
             "From": "alerts@bank.example",
             "Subject": "Debit Alert",
             "TextBody": (
-                "Your account was debited NGN 5,000.00 and then credited. "
+                "Transaction Type: DEBIT\nYour account was debited NGN 5,000.00 and then credited. "
                 "Available balance NGN 45,000.00."
             ),
             "Date": "Sun, 15 Nov 2026 10:00:00 +0100",
