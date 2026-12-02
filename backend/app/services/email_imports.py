@@ -426,7 +426,7 @@ def parse_bank_alert(
     # Restrict this fallback to the trusted PiggyVest sender domain so random
     # bracketed text from other providers cannot become a transaction ID.
     if reference is None and sender_domain == "piggyvest.com":
-        reference = re.search(r"\\[([A-Z0-9]+(?:-[A-Z0-9]+){2,})\\]", text, re.I)
+        reference = re.search(r"\[([A-Z0-9]+(?:-[A-Z0-9]+){2,})\]", text, re.I)
     if reference:
         external_id = f"bankref:{sender_domain}:{reference.group(1).upper()}"
     else:
