@@ -330,3 +330,178 @@ def test_real_mime_line_breaks_extract_transaction_without_using_balances(sample
     assert row.currency == sample["currency"]
     assert row.type == sample["direction"]
     assert row.date == sample["date"]
+
+
+@pytest.mark.parametrize(
+    ("sender", "subject", "body", "expected"),
+    [
+        (
+            "UBA.Alert@ubagroup.com",
+            "UBA DEBIT Transaction Notification",
+            "Transaction Type |\n"
+            "DEBIT ALERT |\n"
+            "Transaction Narration |\n"
+            "Payment sent to merchant |\n"
+            "Date and Time |\n"
+            "02-Dec-2026 03:18",
+            "expense",
+        ),
+        (
+            "UBA.Alert@ubagroup.com",
+            "UBA CREDIT Transaction Notification",
+            "Transaction Type |\n"
+            "CREDIT ALERT |\n"
+            "Transaction Narration |\n"
+            "Transfer from customer |\n"
+            "Date and Time |\n"
+            "01-Dec-2026 10:13",
+            "income",
+        ),
+        (
+            "no-reply@opay-nigeria.com",
+            "Transfer Successful",
+            "Your transfer of\n"
+            "₦11,313.00\n"
+            "is successful.\n"
+            "For enquiries, contact support about deposits and withdrawals.",
+            "expense",
+        ),
+        (
+            "GeNS@gtbank.com",
+            "Transaction Notification",
+            "A Credit transaction occurred on your account.\n"
+            "Remarks |\n"
+            "Transfer to GUARANTY TRUST BANK",
+            "income",
+        ),
+        (
+            "GeNS@gtbank.com",
+            "Transaction Notification",
+            "A Debit transaction occurred on your account.\n"
+            "Remarks |\n"
+            "Payment sent to beneficiary",
+            "expense",
+        ),
+    ],
+    ids=[
+        "uba-debit-narration",
+        "uba-credit-narration",
+        "opay-footer",
+        "gtbank-credit-remarks",
+        "gtbank-debit-remarks",
+    ],
+)
+def test_direction_uses_provider_transaction_evidence_not_incidental_words(
+    sender: str, subject: str, body: str, expected: str
+) -> None:
+    text = "\n".join((subject, body))
+    from app.services.email_imports import _extract_direction
+
+    assert _extract_direction(text, sender) == expected
+
+
+@pytest.mark.parametrize(
+    ("sender", "text"),
+    [
+        (
+            "UBA.Alert@ubagroup.com",
+            "UBA DEBIT Transaction Notification\n"
+            "Transaction Type |\n"
+            "DEBIT ALERT |\n"
+            "Transaction Type |\n"
+            "CREDIT ALERT |",
+        ),
+        (
+            "alerts@example.com",
+            "Transaction Type: DEBIT\n"
+            "Transaction Type: CREDIT",
+        ),
+        (
+            "alerts@example.com",
+            "Transaction Type: DEBIT\n"
+            "Your account has been credited NGN 5,000.00",
+        ),
+        (
+            "alerts@example.com",
+            "Your account was debited USD 20.00 "
+            "and then credited USD 20.00",
+        ),
+        (
+            "GeNS@gtbank.com",
+            "GeNS Transaction Alert [Credit: NGN 2,500.00]\n"
+            "A Debit transaction occurred on your account.",
+        ),
+    ],
+    ids=[
+        "uba-multiple-transaction-types-conflict",
+        "generic-duplicate-type-conflict",
+        "structured-vs-account-movement-conflict",
+        "two-account-movements-conflict",
+        "gtbank-subject-vs-body-conflict",
+    ],
+)
+def test_direction_rejects_multiple_authoritative_conflicts(
+    sender: str, text: str
+) -> None:
+    from app.services.email_imports import _extract_direction
+
+    with pytest.raises(ValueError, match="conflicting authoritative"):
+        _extract_direction(text, sender)
+
+
+@pytest.mark.parametrize(
+    ("sender", "text", "expected"),
+    [
+        (
+            "UBA.Alert@ubagroup.com",
+            "UBA DEBIT Transaction Notification\n"
+            "Transaction Type |\n"
+            "DEBIT ALERT |\n"
+            "Transaction Narration |\n"
+            "Credit received from merchant",
+            "expense",
+        ),
+        (
+            "GeNS@gtbank.com",
+            "GeNS Transaction Alert [Credit: NGN 2,500.00]\n"
+            "A Credit transaction occurred on your account.\n"
+            "Remarks |\n"
+            "Transfer to GUARANTY TRUST BANK",
+            "income",
+        ),
+        (
+            "no-reply@opay-nigeria.com",
+            "Transfer Successful\n"
+            "Your transfer of\n"
+            "₦11,313.00\n"
+            "is successful.\n"
+            "For enquiries, contact support about deposits and withdrawals.",
+            "expense",
+        ),
+        (
+            "alerts@piggyvest.com",
+            "Flex Wallet\n"
+            "₦22.93 has been added to your Flex Wallet",
+            "income",
+        ),
+        (
+            "alerts@example.com",
+            "Your account was credited USD 25.00.\n"
+            "Description: Correction for previous Transaction Type: DEBIT",
+            "income",
+        ),
+    ],
+    ids=[
+        "uba-debit-narration-is-not-direction",
+        "gtbank-credit-remarks-are-not-direction",
+        "opay-footer-is-not-direction",
+        "piggyvest-flex-wallet-credit",
+        "description-cannot-override-account-credit",
+    ],
+)
+def test_direction_ignores_descriptive_text_and_preserves_provider_templates(
+    sender: str, text: str, expected: str
+) -> None:
+    from app.services.email_imports import _extract_direction
+
+    assert _extract_direction(text, sender) == expected
