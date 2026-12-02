@@ -314,7 +314,8 @@ def test_multipart_message_uses_plain_text_when_both_alternatives_are_transactio
 
     from app.services.gmail import extract_message
 
-    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    def encode(value: str) -> str:
+        return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
     message = {
         "id": "opay-multipart-plain-preferred",
         "payload": {
