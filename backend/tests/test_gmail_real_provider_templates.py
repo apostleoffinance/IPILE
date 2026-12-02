@@ -84,3 +84,60 @@ def test_opay_discount_campaign_is_marketing_not_a_transaction():
         "Your next discount could be Waiting!",
         "Discover a discount on your next purchase.",
     ) == "marketing"
+
+def test_zenith_html_table_debit_uses_amount_currency_and_transaction_type():
+    body = """
+    Account Number | 226****549
+    Date of Transaction | 16/01/2026
+    Amount | 53.75
+    Value Date | 16/01/2026
+    Currency | NGN
+    Description | 2025 Qtr 4 MASTER Card Maint.Fee-2269340549
+    Reference Code |
+    Branch | FALOMO
+    Transaction Type | DEBIT
+    Available Balance | 15.68
+    Current Balance | 15.68
+    """
+    assert classify_bank_alert_intent(
+        "ZENITH BANK TRANSACTION ALERT[DEBIT:NGN53.75]", body
+    ) == "transaction_alert"
+    row = parse_bank_alert(
+        sender="EbusinessGroup <ebusinessgroup@zenithbank.com>",
+        subject="ZENITH BANK TRANSACTION ALERT[DEBIT:NGN53.75]",
+        body=body,
+        email_date="Fri, 16 Jan 2026 17:26:43 +0100",
+    )
+    assert row.amount == Decimal("53.75")
+    assert row.currency == "NGN"
+    assert row.type == "expense"
+    assert row.date == date(2026, 1, 16)
+
+
+def test_access_bank_credit_email_uses_credited_amount_not_available_balance():
+    body = """
+    Your account has been Credited
+    NGN 30,000.00
+    Transaction Summary
+    A/C Number | 171******249
+    Account Name | CUSTOMER
+    Description | OLALUWA EMMANUEL TUNMISE
+    Reference Number | 099MNP2412650ty
+    Transaction Date | 05-May-2024
+    Value Date | 05-May-2024
+    Available Balance | 131,730.11
+    """
+    assert classify_bank_alert_intent(
+        "AccessAlert Transaction Alert [Credit: 30,000.00 NGN]", body
+    ) == "transaction_alert"
+    row = parse_bank_alert(
+        sender="no_reply@accessbankplc.com",
+        subject="AccessAlert Transaction Alert [Credit: 30,000.00 NGN]",
+        body=body,
+        email_date="Sun, 05 May 2024 16:38:00 +0100",
+    )
+    assert row.amount == Decimal("30000.00")
+    assert row.currency == "NGN"
+    assert row.type == "income"
+    assert row.date == date(2024, 5, 5)
+
