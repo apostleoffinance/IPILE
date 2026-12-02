@@ -346,54 +346,98 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
     chosen = strongest[0]
     return chosen[2], chosen[3], chosen[4]
 
-def _extract_direction(text: str) -> str:
-    """Resolve direction, trusting only a structured transaction-type field."""
-    # Mask narration-like fields before evaluating narrative signals.
-    descriptive_labels = re.compile(
-        r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
-        r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
-        r"remarks|purpose)\s*[:=-]"
-    )
-    next_field_labels = re.compile(
-        r"(?im)(?:^|[|;])\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
-        r"date\s+and\s+time|reference)\s*[:=-]"
-    )
-    spans: list[tuple[int, int]] = []
-    for label in descriptive_labels.finditer(text):
-        next_field = next_field_labels.search(text, label.end())
-        spans.append((label.start(), next_field.start() if next_field else len(text)))
+def _extract_direction(text: str, sender: str = "") -> str:
+    """Resolve direction from transaction-level evidence, never incidental prose.
 
-    chars = list(text)
-    for begin, finish in spans:
-        for index in range(begin, finish):
-            if chars[index] not in "\r\n":
-                chars[index] = " "
-    operational_text = "".join(chars)
+    Provider templates contain both debit- and credit-related words in
+    narrations, remarks, support footers and subject lines. Those words are not
+    contradictory transaction signals. Prefer structured transaction fields
+    and provider-specific transaction statements; fail closed when the
+    authoritative signals themselves disagree.
+    """
+    provider = identify_email_provider(sender)
+    signals: list[str] = []
 
-    # Do not treat the email subject ("Debit Alert") as a structured field.
-    transaction_type = re.search(
-        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=|\-]\s*(debit|credit)\b",
-        operational_text,
-    )
-    if transaction_type:
-        direction = "expense" if transaction_type.group(1).lower() == "debit" else "income"
-        contradictory_signal = _CREDIT if direction == "expense" else _DEBIT
-        if contradictory_signal.search(operational_text):
-            raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-        return direction
+    def add_signal(value: str | None) -> None:
+        if value:
+            signals.append("expense" if value.lower() == "debit" else "income")
 
-    weak: set[str] = set()
-    if _DEBIT.search(operational_text):
-        weak.add("expense")
-    if _CREDIT.search(operational_text):
-        weak.add("income")
+    # UBA: the transaction type is a separate table cell and commonly appears
+    # on the next extracted line (e.g. "Transaction Type |\\nDEBIT ALERT |").
+    if provider == "uba":
+        match = re.search(
+            r"(?is)\btransaction\s+type\b\s*(?:\|\s*|[:=]\s*|\s+)"
+            r"(debit|credit)(?:\s+alert)?\b",
+            text,
+        )
+        if match:
+            add_signal(match.group(1))
+        subject_match = re.search(
+            r"(?i)\bUBA\s+(DEBIT|CREDIT)\s+Transaction\s+Notification\b",
+            text.splitlines()[0] if text.splitlines() else "",
+        )
+        if subject_match:
+            add_signal(subject_match.group(1))
 
-    if len(weak) > 1:
-        raise ValueError("Alert contains conflicting debit and credit transaction direction.")
-    if weak:
-        return next(iter(weak))
+    # GTBank: its transaction sentence is authoritative. Remarks may describe
+    # a transfer in the opposite direction (e.g. "Transfer to ...") and must
+    # not override the account-level debit/credit statement.
+    if provider == "gtbank":
+        match = re.search(
+            r"(?i)\b(?:a\s+)?(debit|credit)\s+transaction\s+occurred\b",
+            text,
+        )
+        if match:
+            add_signal(match.group(1))
+        subject_match = re.search(
+            r"(?i)\[(debit|credit)\s*:",
+            text.splitlines()[0] if text.splitlines() else "",
+        )
+        if subject_match:
+            add_signal(subject_match.group(1))
+
+    # OPay's "Your transfer of <amount> is successful" is an outgoing
+    # transaction statement. Do not scan the entire email for "deposit",
+    # "received", or "sent": support/footer copy can contain those words.
+    if provider == "opay":
+        if re.search(r"(?i)\byour\s+transfer\s+of\b", text):
+            signals.append("expense")
+
+    # A structured transaction-type field is authoritative for other trusted
+    # providers too. It supports HTML-to-text table separators and line breaks.
+    if not signals:
+        match = re.search(
+            r"(?is)\btransaction\s+type\b\s*(?:\|\s*|[:=]\s*|\s+)"
+            r"(debit|credit)(?:\s+alert)?\b",
+            text,
+        )
+        if match:
+            add_signal(match.group(1))
+
+    # Conservative generic fallback: only explicit account-level statements,
+    # not isolated words such as "sent", "received", "deposit", or "transfer".
+    if not signals:
+        if re.search(
+            r"(?i)\b(?:account\s+(?:was|has\s+been)\s+debited|"
+            r"amount\s+debited|debit\s+transaction\s+occurred|"
+            r"withdrawal\s+successful|purchase\s+successful)\b",
+            text,
+        ):
+            signals.append("expense")
+        if re.search(
+            r"(?i)\b(?:account\s+(?:was|has\s+been)\s+credited|"
+            r"amount\s+credited|credit\s+transaction\s+occurred|"
+            r"deposit\s+successful|money\s+received)\b",
+            text,
+        ):
+            signals.append("income")
+
+    resolved = set(signals)
+    if len(resolved) > 1:
+        raise ValueError("Alert contains conflicting authoritative transaction direction indicators.")
+    if resolved:
+        return next(iter(resolved))
     raise ValueError("Could not determine whether this alert is a debit or credit.")
-
 
 def _extract_alert_date(text: str, email_date: str | None):
     # Prefer explicitly labelled transaction/value dates over dates embedded
@@ -471,7 +515,7 @@ def parse_bank_alert(
         raise ValueError("Alert contains no readable transaction content.")
 
     amount, currency, amount_confidence = _extract_amount(text)
-    direction = _extract_direction(text)
+    direction = _extract_direction(text, sender)
     transaction_date = _extract_alert_date(text, email_date)
     sender_domain = _sender_domain(sender)
     reference = extract_transaction_reference(text, sender)
