@@ -1,12 +1,12 @@
 """P1 hardening tests for references, provider identity, privacy and metrics."""
 
+from app.api.v1.gmail_reliability import _provider_performance
 from app.models.imports import ImportJob
 from app.services.email_imports import (
     extract_transaction_reference,
     identify_email_provider,
     safe_sender_label,
 )
-from app.api.v1.gmail_reliability import _provider_performance
 
 
 def test_provider_identification_uses_exact_trusted_domain_and_subdomains():
@@ -24,7 +24,10 @@ def test_sender_label_does_not_expose_local_part_or_full_address():
 
 
 def test_transaction_reference_variants_are_normalized():
-    assert extract_transaction_reference("Transaction No.: OPY2612010201345259196431") == "OPY2612010201345259196431"
+    assert (
+        extract_transaction_reference("Transaction No.: OPY2612010201345259196431")
+        == "OPY2612010201345259196431"
+    )
     assert extract_transaction_reference("Reference Number: 099MNP2412650ty") == "099MNP2412650TY"
     assert extract_transaction_reference("RRN: 123456789012") == "123456789012"
     assert extract_transaction_reference("No transaction reference is supplied") is None
