@@ -29,7 +29,7 @@ Transaction Date: Dec 1st, 2026 19:38:23""",
         (
             "OPay <no-reply@opay-nigeria.com>",
             "Money received",
-            """Your transfer of NGN 12,500.00 is successful.
+            """You received NGN 12,500.00 from a customer.
 Your available balance is NGN 58,212.99.
 Transaction Date: 01-Dec-2026 13:10
 Reference: OPY2612010202""",
