@@ -280,7 +280,12 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
         # HTML extraction preserves table rows as lines. For plain-text alerts,
         # sentence and semicolon boundaries provide a conservative field scope.
         before = text[max(0, start - 180):start]
-        field_prefix = re.split(r"[\n;]|(?<=[.!?])\s+", before)[-1][-140:]
+        # Provider MIME text parts often place each table cell on its own line.
+        # Keep adjacent lines in scope so labels such as "Transaction Amount",
+        # "Amount :", and "Your transfer of" remain associated with the value.
+        # Sentence and semicolon boundaries still prevent unrelated paragraphs
+        # from leaking into the candidate's field context.
+        field_prefix = re.split(r"[;]|(?<=[.!?])\s+", before)[-1][-240:]
         field_markers = list(re.finditer(
             r"\b(?:transaction\s+(?:currency|narration|description|remarks|reference|date|time|status)|"
             r"date\s+and\s+time|(?:available|cleared|ledger|current|opening|closing)\s+balance)\b",
