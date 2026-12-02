@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-from decimal import Decimal
 
 from app.core.config import Settings
 from app.models.gmail import GmailConnection
