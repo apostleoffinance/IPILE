@@ -300,17 +300,14 @@ def _extract_amount(text: str) -> tuple[Decimal, str | None, float]:
 
 def _extract_direction(text: str) -> str:
     """Resolve account direction while excluding descriptive transaction fields."""
-    # Mask narration-like fields before direction matching. Resume only at a
-    # structurally delimited field label; prose such as "customer reference"
-    # is not a field boundary.
     descriptive_labels = re.compile(
-        r"(?im)(?:^|[|;]|\\.\\s+)\\s*(?:transaction\\s+)?"
-        r"(?:narration|description|merchant\\s+details|beneficiary\\s+details|"
-        r"remarks|purpose)\\s*[:=-]"
+        r"(?im)(?:^|[|;]|\.\s+)\s*(?:transaction\s+)?"
+        r"(?:narration|description|merchant\s+details|beneficiary\s+details|"
+        r"remarks|purpose)\s*[:=-]"
     )
     next_field_labels = re.compile(
-        r"(?im)(?:^|[|;])\\s*(?:transaction\\s+(?:type|amount|currency|date|id|no\\.?)|"
-        r"date\\s+and\\s+time|reference)\\s*[:=-]"
+        r"(?im)(?:^|[|;])\s*(?:transaction\s+(?:type|amount|currency|date|id|no\.?)|"
+        r"date\s+and\s+time|reference)\s*[:=-]"
     )
     spans: list[tuple[int, int]] = []
     for label in descriptive_labels.finditer(text):
@@ -320,15 +317,15 @@ def _extract_direction(text: str) -> str:
     chars = list(text)
     for begin, finish in spans:
         for index in range(begin, finish):
-            if chars[index] not in "\\r\\n":
+            if chars[index] not in "\r\n":
                 chars[index] = " "
     operational_text = "".join(chars)
 
-    # Only a structured Transaction Type field overrides narrative cues.
-    # Generic phrases such as "debit alert" and "account was credited" remain
-    # conflict-checked, because they can describe multiple movements.
+    # A structured transaction-type field is authoritative. Generic prose
+    # remains subject to conflict detection, including explicit debit/credit
+    # phrases when both occur in the same alert.
     transaction_type = re.search(
-        r"(?im)(?:^|[|;])\\s*transaction\\s+type\\s*[:=-]\\s*(debit|credit)\\b",
+        r"(?im)(?:^|[|;])\s*transaction\s+type\s*[:=-]\s*(debit|credit)\b",
         operational_text,
     )
     if transaction_type:
