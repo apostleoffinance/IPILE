@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Validate the deployed Gmail ingestion path for OPay, UBA, GTBank and PiggyVest before production sign-off. The automated fixture tests exercise the parser and the authenticated Gmail sync pipeline with deterministic synthetic messages. This runbook covers the remaining live staging checks.
+Validate the deployed Gmail ingestion path for OPay, UBA, GTBank, Zenith, Access Bank and PiggyVest before production sign-off. The automated fixture tests exercise the parser and the authenticated Gmail sync pipeline with deterministic synthetic messages. This runbook covers the remaining live staging checks.
 
 ## Safety and prerequisites
 

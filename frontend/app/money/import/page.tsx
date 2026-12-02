@@ -15,6 +15,10 @@ import {
   connectGmail,
   disconnectGmail,
   getGmailConnection,
+  getGmailDiagnostics,
+  getGmailProviders,
+  previewGmailReprocessing,
+  reprocessGmailRejections,
   getImportPreferences,
   syncGmail,
   updateImportPreferences,
@@ -31,6 +35,8 @@ import {
   type ImportJob,
   type GmailConnectionStatus,
   type GmailSyncSummary,
+  type GmailDiagnostics,
+  type GmailReprocessPreview,
   type ImportAutomationMode,
 } from "@/lib/api";
 
@@ -57,6 +63,10 @@ export default function ImportPage() {
   const [gmail, setGmail] = useState<GmailConnectionStatus | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
   const [gmailSyncSummary, setGmailSyncSummary] = useState<GmailSyncSummary | null>(null);
+  const [gmailDiagnostics, setGmailDiagnostics] = useState<GmailDiagnostics | null>(null);
+  const [gmailProviders, setGmailProviders] = useState<{ configured_sender_domains: string[]; required_provider_domains: string[]; missing_provider_domains: string[] } | null>(null);
+  const [reprocessPreview, setReprocessPreview] = useState<GmailReprocessPreview | null>(null);
+  const [reprocessBusy, setReprocessBusy] = useState(false);
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
 
   async function refreshEmailReview() {
@@ -94,6 +104,11 @@ export default function ImportPage() {
           ]);
           setGmail(connection);
           setAutomationMode(preferences.automation_mode);
+          if (connection.connected) {
+            const [diagnostics, providers] = await Promise.all([getGmailDiagnostics(), getGmailProviders()]);
+            setGmailDiagnostics(diagnostics);
+            setGmailProviders(providers);
+          }
         } catch {
           // Email forwarding remains available if Gmail integration is not configured.
         }
@@ -203,10 +218,42 @@ export default function ImportPage() {
       setGmailSyncSummary(await syncGmail());
       await refreshEmailReview();
       setGmail(await getGmailConnection());
+      setGmailDiagnostics(await getGmailDiagnostics());
+      setGmailProviders(await getGmailProviders());
+      setReprocessPreview(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sync Gmail.");
     } finally {
       setGmailBusy(false);
+    }
+  }
+
+  async function onPreviewGmailReprocessing() {
+    setReprocessBusy(true);
+    setError(null);
+    try {
+      setReprocessPreview(await previewGmailReprocessing({ limit: 100 }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not preview rejected-alert recovery.");
+    } finally {
+      setReprocessBusy(false);
+    }
+  }
+
+  async function onApplyGmailReprocessing() {
+    if (!reprocessPreview || !window.confirm("Reprocess these rejected Gmail alerts? Recovered items will enter manual review only and will not be posted automatically.")) return;
+    setReprocessBusy(true);
+    setError(null);
+    try {
+      await reprocessGmailRejections({ limit: reprocessPreview.scanned });
+      setReprocessPreview(null);
+      setGmail(await getGmailConnection());
+      setGmailDiagnostics(await getGmailDiagnostics());
+      await refreshEmailReview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reprocess rejected alerts.");
+    } finally {
+      setReprocessBusy(false);
     }
   }
 
@@ -306,6 +353,39 @@ export default function ImportPage() {
                   {(gmail.last_sync_summary?.last_checked_at || gmail.last_sync_at) ? <p className="text-xs text-muted">Last checked: {new Date(gmail.last_sync_summary?.last_checked_at ?? gmail.last_sync_at!).toLocaleString()}</p> : null}
                   {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="space-y-1 text-xs text-muted"><p>Latest sync: {summary.scanned} checked · {summary.queued} newly queued · {summary.auto_posted} recorded automatically · {summary.rejected} rejected · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p><p>Current email queue: {gmail.review_queue.pending_review} awaiting review · {gmail.review_queue.rejected} rejected alerts</p></div>; })() : null}
                   {gmail.last_error ? <p className="text-xs text-danger">{gmail.last_error}</p> : null}
+                  {gmailDiagnostics ? (
+                    <div className="space-y-3 border-t border-line pt-3">
+                      <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                        <div><p className="text-muted">Pending review</p><p className="font-semibold">{gmailDiagnostics.totals.pending_review}</p></div>
+                        <div><p className="text-muted">Rejected</p><p className="font-semibold">{gmailDiagnostics.totals.rejected}</p></div>
+                        <div><p className="text-muted">Retry eligible</p><p className="font-semibold">{gmailDiagnostics.totals.recoverable_rejected}</p></div>
+                        <div><p className="text-muted">Ignored</p><p className="font-semibold">{gmailDiagnostics.totals.ignored}</p></div>
+                      </div>
+                      <div className="space-y-1 text-xs">
+                        <p className="font-medium">Trusted provider coverage</p>
+                        <p className="text-muted">{gmailProviders?.required_provider_domains.join(" · ")}</p>
+                        {gmailProviders?.missing_provider_domains.length ? <p className="text-danger">Missing configured domains: {gmailProviders.missing_provider_domains.join(", ")}</p> : <p className="text-success">All supported provider domains are enabled; aligned DMARC is still required.</p>}
+                      </div>
+                      <div className="space-y-1 text-xs">
+                        <p className="font-medium">Rejection reasons</p>
+                        {Object.entries(gmailDiagnostics.rejections_by_category).length ? Object.entries(gmailDiagnostics.rejections_by_category).map(([category, count]) => <p key={category} className="text-muted">{category.replaceAll("_", " ")} · {count}</p>) : <p className="text-muted">No rejected alerts.</p>}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" variant="outline" disabled={reprocessBusy || gmailDiagnostics.totals.recoverable_rejected === 0} onClick={() => void onPreviewGmailReprocessing()}>{reprocessBusy ? "Checking..." : "Preview recovery"}</Button>
+                      </div>
+                      {reprocessPreview ? (
+                        <div className="space-y-2 rounded border border-line p-3 text-xs">
+                          <p className="font-medium">Recovery preview · {reprocessPreview.scanned} rejected messages checked</p>
+                          {Object.entries(reprocessPreview.outcomes).map(([outcome, count]) => <p key={outcome} className="text-muted">{outcome.replaceAll("_", " ")} · {count}</p>)}
+                          <p className="text-muted">Recovered alerts will be restored to manual review. No ledger transactions will be created automatically.</p>
+                          <div className="flex gap-2">
+                            <Button type="button" size="sm" disabled={reprocessBusy || !reprocessPreview.outcomes.recoverable} onClick={() => void onApplyGmailReprocessing()}>Recover eligible alerts</Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={reprocessBusy} onClick={() => setReprocessPreview(null)}>Cancel</Button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <>
