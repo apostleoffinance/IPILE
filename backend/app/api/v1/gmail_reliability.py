@@ -386,7 +386,9 @@ def reprocess_gmail_rejections(
                 "type": row.type,
                 "description": row.description,
                 "external_id": row.external_id,
-                "reference": extract_transaction_reference(" ".join((message["subject"], message["body"])), message["from"]),
+                "reference": extract_transaction_reference(
+                    " ".join((message["subject"], message["body"])), message["from"]
+                ),
                 "merchant": row.merchant, "category_name": row.category_name,
             }],
             "reprocessing": {"attempted_at": datetime.now(UTC).isoformat(), "outcome": "recovered"},
