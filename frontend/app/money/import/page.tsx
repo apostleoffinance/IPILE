@@ -401,20 +401,38 @@ export default function ImportPage() {
             </p>
           </section>
 
-          <section className="space-y-3 border border-line p-4">
-            <h2 className="font-semibold">2. Automation preferences</h2>
-            <p className="text-sm text-muted">Choose how much control IPÌLẸ̀ should take. You can change this at any time.</p>
-            <label className="block text-sm">
-              <span className="text-muted">Transaction handling</span>
-              <Select className="mt-1" value={automationMode} onChange={(event) => void onAutomationChange(event.target.value as ImportAutomationMode)}>
-                <option value="review_everything">Review every transaction (recommended)</option>
-                <option value="auto_trusted">Automatically record trusted, matched alerts</option>
-                <option value="full_automation">Full automation for confidently matched alerts</option>
-              </Select>
-            </label>
-            <p className="text-xs text-muted">Even with automation enabled, IPÌLẸ̀ will hold uncertain amounts, currencies, senders and account matches for review. It will never guess a destination account.</p>
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
+            <div>
+              <h2 className="font-semibold">2. Automation preferences</h2>
+              <p className="mt-1 text-sm text-muted">Choose how bank alerts are handled after validation. You can change this at any time.</p>
+            </div>
+            <div className="grid gap-3" role="radiogroup" aria-label="Transaction automation">
+              {([
+                { value: "review_everything", title: "Manual review", description: "Every bank alert waits for your approval before it enters your household ledger.", note: "You approve every transaction." },
+                { value: "auto_trusted", title: "Trusted automation", description: "Automatically record alerts from trusted providers when transaction details and account matching pass validation.", note: "Uncertain alerts remain in review." },
+                { value: "full_automation", title: "Full automation", description: "Automatically record alerts that satisfy IPÌLẸ̀'s strict confidence and validation rules.", note: "Validation and safety checks are never bypassed." },
+              ] as const).map((option) => {
+                const selected = automationMode === option.value;
+                return (
+                  <button key={option.value} type="button" role="radio" aria-checked={selected} disabled={gmailBusy}
+                    onClick={() => void onAutomationChange(option.value)}
+                    className={"w-full rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 " + (selected ? "border-accent bg-surface" : "border-line bg-surface hover:border-muted")}>
+                    <span className="flex items-start gap-3">
+                      <span className={"mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border " + (selected ? "border-accent" : "border-muted")}>
+                        {selected ? <span className="h-2 w-2 rounded-full bg-accent" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 font-medium">{option.title}{option.value === "auto_trusted" ? <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">Recommended</span> : null}</span>
+                        <span className="mt-1 block text-sm text-muted">{option.description}</span>
+                        <span className="mt-2 block text-xs text-muted">{option.note}</span>
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted">IPÌLẸ̀ never guesses transaction amounts, currencies or destination accounts. Uncertain alerts are held for review regardless of this preference.</p>
           </section>
-
           <section className="space-y-4 border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">3. Review incoming bank alerts</h2>
@@ -528,19 +546,11 @@ export default function ImportPage() {
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
 
-          <section className="space-y-4 border border-line p-4">
-            <h2 className="font-semibold">4. Scan and import a bank statement</h2>
-            <div className="border border-line bg-surface p-3 text-sm">
-              <p className="font-medium">Your statement will be scanned before anything is added.</p>
-              <p className="mt-1 text-muted">Upload a bank statement PDF, CSV or image. IPÌLẸ̀ extracts transaction dates, descriptions and money in/out. Scanned PDFs are read with OCR. You will review the extracted transactions before confirming.</p>
-              <p className="mt-2 text-xs text-muted">Nothing is added to your transaction history and no account balance changes until you select “Confirm and import transactions”.</p>
+          <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
+            <div>
+              <h2 className="font-semibold">4. Import a bank statement</h2>
+              <p className="mt-1 text-sm text-muted">Upload a statement to extract transactions and review them before adding anything to your household ledger.</p>
             </div>
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-              <li>Choose the household account that the statement belongs to.</li>
-              <li>Upload the original statement. IPÌLẸ̀ reads selectable PDF text or scans image-only pages with OCR.</li>
-              <li>Check the extracted rows, dates, amounts and duplicates.</li>
-              <li>Confirm only when the preview matches your bank statement.</li>
-            </ol>
             {accounts.length === 0 ? (
               <EmptyState title="Add an account first" body="Imports are reviewed and posted against a household bank or cash account." />
             ) : (
@@ -552,40 +562,13 @@ export default function ImportPage() {
                       {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
                     </Select>
                   </label>
-                  {!file ? (
-                    <>
-                      <fieldset className="flex gap-4 text-sm">
-                        <label className="flex items-center gap-2"><input type="radio" name="source" checked={source === "csv"} onChange={() => setSource("csv")} /> CSV text</label>
-                        <label className="flex items-center gap-2"><input type="radio" name="source" checked={source === "statement"} onChange={() => setSource("statement")} /> Paste statement text</label>
-                      </fieldset>
-                      <p className="text-sm text-muted">{source === "csv" ? CSV_HINT : STATEMENT_HINT}</p>
-                    </>
-                  ) : (
-                    <div className="border border-line bg-surface p-3 text-sm">
-                      <p className="font-medium">Statement selected: {file.name}</p>
-                      <p className="mt-1 text-xs text-muted">{/\.pdf$/i.test(file.name) ? "PDF selected. IPÌLẸ̀ will first read embedded text and automatically use OCR if the PDF is scanned." : /\.(png|jpe?g|webp)$/i.test(file.name) ? "Image selected. IPÌLẸ̀ will scan it with OCR." : "Structured file selected. IPÌLẸ̀ will extract its transaction rows."}</p>
-                      <button type="button" className="mt-2 text-xs underline" onClick={() => { setFile(null); setResult(null); }}>Choose a different input</button>
-                    </div>
-                  )}
                   <label className="block text-sm">
-                    <span className="text-muted">Choose your bank statement file (CSV, PDF, PNG, JPEG or WebP · max 10 MB)</span>
-                    <input className="mt-1 block w-full text-sm" type="file" accept=".csv,.pdf,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,text/plain,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); if (event.target.files?.[0]) setContent(""); }} />
+                    <span className="text-muted">Choose your bank statement file (PDF recommended · CSV, PNG, JPEG or WebP · max 10 MB)</span>
+                    <input className="mt-2 block w-full rounded-lg border border-line bg-surface p-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm" type="file" accept=".csv,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); }} required />
                   </label>
-                  <p className="text-xs text-muted">PDFs with selectable text are read directly. Image-only or scanned PDFs are automatically scanned with OCR, as are PNG, JPEG and WebP images. Files are processed privately and are not added to your ledger during scanning. Maximum file size: 10 MB; scanned PDFs: up to 12 pages.</p>
-                  <div className="text-center text-xs text-muted">or paste statement text instead of uploading a file</div>
-                  {!file ? (
-                    <label className="block text-sm">
-                      <span className="text-muted">Filename (optional)</span>
-                      <Input className="mt-1" value={filename} onChange={(event) => setFilename(event.target.value)} placeholder="statement-september.csv" />
-                    </label>
-                  ) : null}
-                  {!file ? (
-                    <label className="block text-sm">
-                      <span className="text-muted">Paste statement text</span>
-                      <textarea className="mt-1 min-h-40 w-full border border-line bg-surface px-3 py-2 font-mono text-xs" value={content} onChange={(event) => { setContent(event.target.value); if (event.target.value) setFile(null); }} />
-                    </label>
-                  ) : null}
-                  <Button type="submit" disabled={pending || (!file && !content.trim())}>{pending ? (file && /\.(pdf|png|jpe?g|webp)$/i.test(file.name) ? "Reading statement..." : "Preparing preview...") : "Preview import"}</Button>
+                  {file ? <p className="text-xs text-muted">Selected: {file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p> : null}
+                  <p className="text-xs text-muted">PDFs with selectable text are extracted directly. Scanned PDFs and statement images are processed with OCR. CSV files are detected automatically. Your transactions are staged for review; nothing enters your ledger or changes your balance until you confirm.</p>
+                  <Button type="submit" disabled={pending || !file}>{pending ? "Preparing statement..." : "Scan and preview transactions"}</Button>
                 </form>
                 {result ? (
                   <div className="space-y-3 border border-line px-4 py-3 text-sm">
