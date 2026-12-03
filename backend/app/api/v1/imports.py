@@ -339,6 +339,30 @@ def list_statement_dispatch_outbox(
         configured, x_statement_worker_secret
     ):
         raise HTTPException(status_code=401, detail="Invalid statement worker credentials.")
+    # Repair legacy/orphaned pending tasks that predate the transactional outbox.
+    # This is safe to repeat: task_id is unique on the outbox table and we only
+    # create dispatch records for tasks that do not already have one.
+    pending_tasks = (
+        db.query(StatementExtractionTask)
+        .filter(StatementExtractionTask.status == "pending")
+        .order_by(StatementExtractionTask.created_at.asc())
+        .limit(50)
+        .all()
+    )
+    pending_task_ids = [task.id for task in pending_tasks]
+    existing_task_ids = set()
+    if pending_task_ids:
+        existing_task_ids = set(
+            db.query(StatementExtractionOutbox.task_id)
+            .filter(StatementExtractionOutbox.task_id.in_(pending_task_ids))
+            .all()
+        )
+        existing_task_ids = {row[0] for row in existing_task_ids}
+    for task in pending_tasks:
+        if task.id not in existing_task_ids:
+            db.add(StatementExtractionOutbox(task_id=task.id, status="pending"))
+    db.flush()
+
     entries = (
         db.query(StatementExtractionOutbox)
         .filter(StatementExtractionOutbox.status == "pending")
@@ -346,12 +370,14 @@ def list_statement_dispatch_outbox(
         .limit(50)
         .all()
     )
-    return {
+    payload = {
         "items": [
             {"outbox_id": str(item.id), "task_id": str(item.task_id)}
             for item in entries
         ]
     }
+    db.commit()
+    return payload
 
 
 @router.post("/internal/statement-queue/outbox/{outbox_id}/dispatched")
