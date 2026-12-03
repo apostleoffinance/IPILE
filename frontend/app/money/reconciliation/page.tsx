@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "@/components/shared/AppShell";
+import { MoneyOperationsNav } from "@/components/money/MoneyOperationsNav";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -32,6 +33,7 @@ export default function ReconciliationPage() {
  if(!accounts)return <AppShell><LoadingState/></AppShell>;
  return <AppShell><ContentContainer className="ipile-workspace ipile-money-workspace">
   <PageHeader eyebrow="Money" title="Reconciliation & bank connections" description="Import bank activity, reconcile it against your ledger, and securely connect a bank."/>
+  <MoneyOperationsNav />
   {error?<ErrorState message={error}/>:null}
   <div className="max-w-4xl space-y-8">
    <section className="space-y-3 border border-line p-4">

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { AppShell } from "@/components/shared/AppShell";
+import { MoneyOperationsNav } from "@/components/money/MoneyOperationsNav";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -397,6 +398,7 @@ export default function ImportPage() {
           title="Import transactions"
           description="Connect your bank-alert inbox or upload a statement. Review imported activity before it enters your household ledger."
         />
+        <MoneyOperationsNav />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">

@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { AppShell } from "@/components/shared/AppShell";
+import { MoneyOperationsNav } from "@/components/money/MoneyOperationsNav";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Button } from "@/components/ui/button";
@@ -105,6 +106,7 @@ export default function ReceiptsPage() {
           title="Receipt intelligence"
           description="Upload a receipt, review OCR results and confirm the expense before it enters your household ledger."
         />
+        <MoneyOperationsNav />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">

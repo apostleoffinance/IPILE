@@ -10,9 +10,7 @@ const areas = [
   { href: "/money/accounts", title: "Accounts", detail: "Understand where household cash and balances are held.", label: "Balances" },
   { href: "/money/income", title: "Income", detail: "Manage income sources and recognize received income.", label: "Inflow" },
   { href: "/money/cash-flow", title: "Cash flow", detail: "Review daily inflows, outflows and closing cash.", label: "Movement" },
-  { href: "/money/import", title: "Statement import", detail: "Preview bank exports and confirm staged transactions.", label: "Import" },
-  { href: "/money/reconciliation", title: "Reconciliation", detail: "Match statement activity to the household ledger.", label: "Control" },
-  { href: "/money/receipts", title: "Receipts", detail: "Review extracted receipt details before posting expenses.", label: "Documents" },
+  { href: "/money/reconciliation", title: "Reconciliation & Banks", detail: "Connect bank accounts, import statements, review bank alerts and receipts, and match activity to your household ledger.", label: "Banking operations" },
 ];
 
 export default function MoneyWorkspacePage() {
