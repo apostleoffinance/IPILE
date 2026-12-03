@@ -53,8 +53,6 @@ const primaryNav: NavGroup[] = [
       { href: "/money/accounts", label: "Accounts" },
       { href: "/money/income", label: "Income" },
       { href: "/money/cash-flow", label: "Cash flow" },
-      { href: "/money/import", label: "Import" },
-      { href: "/money/receipts", label: "Receipts" },
       { href: "/money/reconciliation", label: "Reconciliation & banks" },
     ],
   },
