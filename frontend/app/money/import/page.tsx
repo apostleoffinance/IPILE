@@ -424,7 +424,7 @@ export default function ImportPage() {
                   </div>
                   {gmail.last_error ? <div className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm"><p className="font-medium">We couldn't complete the last sync</p><p className="mt-1 text-xs text-muted">Your inbox is still connected. Try syncing again, or reconnect Gmail if the problem continues.</p></div> : null}
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-lg bg-surface-subtle p-3">
+                    <div className="rounded-lg bg-muted/30 p-3">
                       <p className="text-2xl font-semibold tabular-nums">{gmail.review_queue.pending_review}</p>
                       <p className="text-xs text-muted">Awaiting your review</p>
                     </div>
