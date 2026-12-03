@@ -57,7 +57,9 @@ def _header_cells(words: list[dict]) -> list[tuple[str, float, float]]:
     ]
 
 
-def _find_header(page_words: list[dict]) -> tuple[float, dict[ColumnField, tuple[float, float]]] | None:
+def _find_header(
+    page_words: list[dict],
+) -> tuple[float, dict[ColumnField, tuple[float, float]]] | None:
     for line in _group_words(page_words):
         cells = _header_cells(line)
         mapping = map_statement_columns([cell[0] for cell in cells])
@@ -80,13 +82,21 @@ def _find_header(page_words: list[dict]) -> tuple[float, dict[ColumnField, tuple
     return None
 
 
-def _column_words(words: list[dict], bounds: tuple[float, float], top: float, bottom: float) -> list[dict]:
+def _column_words(
+    words: list[dict], bounds: tuple[float, float], top: float, bottom: float,
+) -> list[dict]:
     left, right = bounds
-    return [word for word in words if left - 1 <= word["x0"] < right - 1 and top <= word["top"] < bottom]
+    return [
+        word for word in words
+        if left - 1 <= word["x0"] < right - 1 and top <= word["top"] < bottom
+    ]
 
 
-def _column_text(words: list[dict], bounds: tuple[float, float], top: float, bottom: float) -> str:
-    return " ".join(_line_text(line) for line in _group_words(_column_words(words, bounds, top, bottom))).strip()
+def _column_text(
+    words: list[dict], bounds: tuple[float, float], top: float, bottom: float,
+) -> str:
+    selected = _column_words(words, bounds, top, bottom)
+    return " ".join(_line_text(line) for line in _group_words(selected)).strip()
 
 
 def _parse_date_time(value: str):
@@ -112,7 +122,8 @@ def _parse_date_time(value: str):
         return parsed_date, None
     for fmt in ("%H:%M:%S", "%H:%M"):
         try:
-            return parsed_date, datetime.combine(parsed_date, datetime.strptime(time_text, fmt).time())
+            parsed_time = datetime.strptime(time_text, fmt).time()
+            return parsed_date, datetime.combine(parsed_date, parsed_time)
         except ValueError:
             pass
     return parsed_date, None
@@ -199,17 +210,28 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
             date_bounds = columns[date_field]
             date_lines = []
             for line in _group_words(words):
-                text = _line_text([word for word in line if date_bounds[0] - 1 <= word["x0"] < date_bounds[1] - 1])
+                date_words = [
+                    word for word in line
+                    if date_bounds[0] - 1 <= word["x0"] < date_bounds[1] - 1
+                ]
+                text = _line_text(date_words)
                 parsed_date, parsed_datetime = _parse_date_time(text)
                 if parsed_date:
                     date_lines.append((line[0]["top"], parsed_date, parsed_datetime, text))
             date_lines.sort(key=lambda item: item[0])
             row_bounds = []
             for index, (anchor_y, parsed_date, parsed_datetime, raw_date) in enumerate(date_lines):
-                upper = max(header_y + 2, (date_lines[index - 1][0] + anchor_y) / 2) if index else max(header_y + 2, 0)
-                lower = (anchor_y + date_lines[index + 1][0]) / 2 if index + 1 < len(date_lines) else float(page.height)
+                upper = (
+                    max(header_y + 2, (date_lines[index - 1][0] + anchor_y) / 2)
+                    if index else max(header_y + 2, 0)
+                )
+                lower = (
+                    (anchor_y + date_lines[index + 1][0]) / 2
+                    if index + 1 < len(date_lines) else float(page.height)
+                )
                 row_bounds.append((upper, lower, parsed_date, parsed_datetime, raw_date))
-            for row_index, (upper, lower, parsed_date, parsed_datetime, raw_date) in enumerate(row_bounds):
+            for row_index, row in enumerate(row_bounds):
+                upper, lower, parsed_date, parsed_datetime, raw_date = row
                 def value(field: ColumnField) -> str:
                     bounds = columns.get(field)
                     return _column_text(words, bounds, upper, lower) if bounds else ""
