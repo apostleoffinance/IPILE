@@ -17,12 +17,12 @@ MAX_IMAGE_PIXELS = 16_000_000
 OCR_DPI_SCALE = 2.2
 OCR_PAGE_TIMEOUT_SECONDS = 12
 DATE_PATTERN = re.compile(
-    r"^\\s*(\\d{1,2}[/-][A-Za-z]{3,9}[/-]\\d{2,4}|"
-    r"\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}|"
-    r"\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4})\\b", re.I,
+    r"^\s*(\d{1,2}[/-][A-Za-z]{3,9}[/-]\d{2,4}|"
+    r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|"
+    r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b", re.I,
 )
 NUMBER_PATTERN = re.compile(
-    r"(?<![A-Za-z])(?:₦|NGN\\s*|USD\\s*|US\\$|\\$|£|€)?\\(?-?\\d[\\d,]*(?:\\.\\d{1,4})?\\)?(?:\\s*(?:CR|DR))?",
+    r"(?<![A-Za-z])(?:₦|NGN\s*|USD\s*|US\$|\$|£|€)?\(?-?\d[\d,]*(?:\.\d{1,4})?\)?(?:\s*(?:CR|DR))?",
     re.I,
 )
 
@@ -95,7 +95,7 @@ def extract_pdf_ocr_text(content: bytes, page_numbers: set[int] | None = None) -
                 gc.collect()
     finally:
         document.close()
-    return "\\n".join(pages).strip()
+    return "\n".join(pages).strip()
 
 
 def extract_image_ocr_text(content: bytes) -> str:
@@ -175,10 +175,10 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
                     raise ValueError("No unambiguous debit or credit amount.")
             else:
                 token = tokens[0]
-                amount = _parse_amount(re.sub(r"(?i)\\s*(?:CR|DR)$", "", token))
-                if "DR" in token.upper() or re.search(r"(?i)\\bDR\\b", marker) or amount < 0:
+                amount = _parse_amount(re.sub(r"(?i)\s*(?:CR|DR)$", "", token))
+                if "DR" in token.upper() or re.search(r"(?i)\bDR\b", marker) or amount < 0:
                     amount, tx_type = -abs(amount), "expense"
-                elif "CR" in token.upper() or re.search(r"(?i)\\bCR\\b", marker):
+                elif "CR" in token.upper() or re.search(r"(?i)\bCR\b", marker):
                     amount, tx_type = abs(amount), "income"
                 else:
                     raise ValueError("Transaction direction is not explicit.")
