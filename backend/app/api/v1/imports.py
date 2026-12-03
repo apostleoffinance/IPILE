@@ -762,3 +762,39 @@ def approve_email_import(
     db.commit()
     db.refresh(job)
     return job
+
+@router.post("/{job_id}/reject", response_model=ImportJobOut)
+def reject_email_import(
+    job_id: UUID,
+    payload: dict | None = None,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    """Remove an untrusted bank alert from active review without creating a ledger entry."""
+    job = (
+        db.query(ImportJob)
+        .filter(
+            ImportJob.id == job_id,
+            ImportJob.household_id == ctx.household.id,
+            ImportJob.status == "pending_review",
+            ImportJob.source == "email",
+        )
+        .with_for_update()
+        .first()
+    )
+    if job is None:
+        raise HTTPException(status_code=404, detail="Pending email import not found.")
+    reason = str((payload or {}).get("reason") or "Rejected by household reviewer.").strip()[:240]
+    job.status = "rejected"
+    job.result = {
+        **(job.result or {}),
+        "rejection": {
+            "category": "household_rejected",
+            "reason": reason,
+            "rejected_at": datetime.now(UTC).isoformat(),
+        },
+    }
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    return job
