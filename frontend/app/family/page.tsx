@@ -27,7 +27,6 @@ export default function FamilyPage() {
                 <span className="ipile-workspace-card-meta">{area.meta}</span>
                 <h2>{area.title}</h2>
                 <p>{area.description}</p>
-                <span className="ipile-workspace-card-link">Open workspace <span aria-hidden="true">↗</span></span>
               </Link>
             ))}
           </div>
