@@ -589,7 +589,6 @@ button, a, input, select, textarea { transition-duration: 220ms; }
 .ipile-workspace-card-meta { margin-top:23px; color:var(--color-text-secondary); font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
 .ipile-workspace-card h2 { margin-top:9px; font-size:21px; letter-spacing:-.05em; font-weight:500; }
 .ipile-workspace-card p { margin-top:8px; color:var(--color-text-secondary); font-size:12px; line-height:1.8; }
-.ipile-workspace-card-link { display:flex; justify-content:space-between; gap:12px; width:100%; margin-top:auto; padding-top:24px; color:var(--color-accent-primary); font-size:12px; font-weight:600; }
 .ipile-family-page section,.ipile-business-page section { scroll-margin-top:100px; }
 .ipile-family-page form,.ipile-business-page form {
   padding:22px !important; border-radius:15px !important;
