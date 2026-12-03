@@ -582,7 +582,9 @@ button, a, input, select, textarea { transition-duration: 220ms; }
   text-decoration:none; box-shadow:var(--ipile-shadow-card);
   transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;
 }
-.ipile-workspace-card:hover { transform:translateY(-3px); border-color:var(--color-accent-gold); box-shadow:var(--ipile-shadow-hover); }
+.ipile-workspace-card:hover { transform:translateY(-3px); border-color:var(--color-accent-gold); box-shadow:var(--ipile-shadow-hover); cursor:pointer; }
+.ipile-workspace-card:focus-visible { outline:3px solid var(--color-accent-primary); outline-offset:4px; border-color:var(--color-accent-primary); }
+@media (prefers-reduced-motion:reduce) { .ipile-workspace-card { transition:none; } }
 .ipile-workspace-card-number { color:var(--color-accent-gold); font-size:11px; font-variant-numeric:tabular-nums; }
 .ipile-workspace-card-meta { margin-top:23px; color:var(--color-text-secondary); font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
 .ipile-workspace-card h2 { margin-top:9px; font-size:21px; letter-spacing:-.05em; font-weight:500; }
