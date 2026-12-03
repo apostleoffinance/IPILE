@@ -4,13 +4,13 @@ import { FormEvent, useEffect, useState } from "react";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { AppShell } from "@/components/shared/AppShell";
-import { MoneyOperationsNav } from "@/components/money/MoneyOperationsNav";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { ReceiptUploadPanel } from "@/components/money/ReceiptUploadPanel";
 import {
   approveEmailImport,
   rejectEmailImport,
@@ -395,10 +395,9 @@ export default function ImportPage() {
       <ContentContainer className="ipile-workspace ipile-money-workspace">
         <PageHeader
           eyebrow="Money"
-          title="Bank activity"
-          description="Choose how to bring bank activity into IPÌLẸ̀. Review every transaction before it enters your household ledger."
+          title="Reconciliation & bank connections"
+          description="Connect your bank alerts or upload a statement. Review imported activity and match it against your household records."
         />
-        <MoneyOperationsNav />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">
@@ -665,10 +664,23 @@ export default function ImportPage() {
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
 
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-4" aria-labelledby="mono-connection-title">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Direct bank connection</p>
+                <h2 id="mono-connection-title" className="text-xl font-semibold">Connect with Mono</h2>
+                <p className="max-w-2xl text-sm text-muted">Connect a bank account directly when this service becomes available. Mono is not yet enabled for IPÌLẸ̀.</p>
+              </div>
+              <span className="rounded-full border border-line px-3 py-1 text-xs font-medium text-muted">Coming soon</span>
+            </div>
+            <p className="text-xs text-muted">We will introduce direct bank connectivity after the required regulatory and operational arrangements are in place. Your Gmail and document-upload options remain available in the meantime.</p>
+          </section>
+
           <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">
             <div>
-              <h2 className="text-xl font-semibold">Prefer not to connect Gmail?</h2>
-              <p className="mt-1 text-sm text-muted">Upload a bank statement instead. We detect the file format and prepare transactions for your review.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Alternative import</p>
+              <h2 className="text-xl font-semibold">Document upload</h2>
+              <p className="mt-1 text-sm text-muted">Upload a bank statement to extract transactions for review. PDF, CSV and supported image formats are detected automatically.</p>
             </div>
             {accounts.length === 0 ? (
               <EmptyState title="Add an account first" body="Imports are reviewed and posted against a household bank or cash account." />
@@ -765,6 +777,7 @@ export default function ImportPage() {
                 ) : null}
               </>
             )}
+            <ReceiptUploadPanel accounts={accounts.filter((account) => account.access_scope === "shared")} />
           </section>
         </div>
       </ContentContainer>
