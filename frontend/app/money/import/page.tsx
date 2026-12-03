@@ -404,68 +404,98 @@ export default function ImportPage() {
             <p className="text-sm text-muted">
               Connect the Gmail inbox where your bank alerts arrive. IPÌLẸ̀ monitors trusted bank senders using read-only access.
             </p>
-            <div className="space-y-2 border border-line bg-surface p-3">
+            <div className="space-y-3 rounded-xl border border-line bg-background p-4">
               {gmail?.connected ? (
                 <>
-                  <p className="text-sm font-medium">Gmail connected · {gmail.email_address}</p>
-                  <p className="text-xs text-muted">Google grants IPÌLẸ̀ read-only Gmail access. IPÌLẸ̀ only searches configured trusted bank-sender domains, stores extracted transaction fields rather than email bodies, and cannot send, modify or delete emails.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">Gmail · {gmail.email_address}</p><span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success">Connected</span></div>
+                  <p className="text-xs text-muted">Your inbox is securely connected. IPÌLẸ̀ can read supported bank alerts but cannot send, change or delete your emails.</p>
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" variant="outline" disabled={gmailBusy} onClick={() => void onSyncGmail()}>{gmailBusy ? "Syncing..." : "Sync now"}</Button>
-                    <Button type="button" size="sm" variant="ghost" disabled={gmailBusy} onClick={() => void onDisconnectGmail()}>Disconnect Gmail</Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={gmailBusy} onClick={() => void onDisconnectGmail()}>Disconnect</Button>
                   </div>
-                  {(gmail.last_sync_summary?.last_checked_at || gmail.last_sync_at) ? <p className="text-xs text-muted">Last checked: {new Date(gmail.last_sync_summary?.last_checked_at ?? gmail.last_sync_at!).toLocaleString()}</p> : null}
-                  {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="space-y-1 text-xs text-muted"><p>Latest sync: {summary.scanned} checked · {summary.queued} newly queued · {summary.auto_posted} recorded automatically · {summary.rejected} rejected · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p><p>Current email queue: {gmail.review_queue.pending_review} awaiting review · {gmail.review_queue.rejected} rejected alerts</p></div>; })() : null}
-                  {gmail.last_error ? <p className="text-xs text-danger">{gmail.last_error}</p> : null}
-                  {gmailDiagnostics ? (
-                    <div className="space-y-3 border-t border-line pt-3">
-                      <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                        <div><p className="text-muted">Pending review</p><p className="font-semibold">{gmailDiagnostics.totals.pending_review}</p></div>
-                        <div><p className="text-muted">Rejected</p><p className="font-semibold">{gmailDiagnostics.totals.rejected}</p></div>
-                        <div><p className="text-muted">Retry eligible</p><p className="font-semibold">{gmailDiagnostics.totals.recoverable_rejected}</p></div>
-                        <div><p className="text-muted">Ignored</p><p className="font-semibold">{gmailDiagnostics.totals.ignored}</p></div>
-                      </div>
-                      <div className="space-y-1 text-xs">
-                        <p className="font-medium">Trusted provider coverage</p>
-                        <p className="text-muted">{gmailProviders?.required_provider_domains.join(" · ")}</p>
-                        {gmailProviders?.missing_provider_domains.length ? <p className="text-danger">Missing configured domains: {gmailProviders.missing_provider_domains.join(", ")}</p> : <p className="text-success">All supported provider domains are enabled; aligned DMARC is still required.</p>}
-                      </div>
-                      <div className="space-y-1 text-xs">
-                        <p className="font-medium">Rejection reasons</p>
-                        {Object.entries(gmailDiagnostics.rejections_by_category).length ? Object.entries(gmailDiagnostics.rejections_by_category).map(([category, count]) => <p key={category} className="text-muted">{category.replaceAll("_", " ")} · {count}</p>) : <p className="text-muted">No rejected alerts.</p>}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button type="button" size="sm" variant="outline" disabled={reprocessBusy || gmailDiagnostics.totals.recoverable_rejected === 0} onClick={() => void onPreviewGmailReprocessing()}>{reprocessBusy ? "Checking..." : "Preview recovery"}</Button>
-                      </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                    <div className="text-xs">
+                      <p className="text-muted">Last synced</p>
+                      <p className="font-medium">{gmail.last_sync_at ? new Date(gmail.last_sync_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "No successful sync yet"}</p>
+                    </div>
+                    <span className={gmail.last_error ? "text-xs font-medium text-danger" : "text-xs font-medium text-success"}>
+                      {gmail.last_error ? "Connection needs attention" : "Inbox connected"}
+                    </span>
+                  </div>
+                  {gmail.last_error ? <div className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm"><p className="font-medium">We couldn't complete the last sync</p><p className="mt-1 text-xs text-muted">Your inbox is still connected. Try syncing again, or reconnect Gmail if the problem continues.</p></div> : null}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-muted/30 p-3">
+                      <p className="text-2xl font-semibold tabular-nums">{gmail.review_queue.pending_review}</p>
+                      <p className="text-xs text-muted">Awaiting your review</p>
+                    </div>
+                    <div className="rounded-lg bg-surface-subtle p-3">
+                      <p className="text-2xl font-semibold tabular-nums">{gmailDiagnostics?.totals.approved ?? 0}</p>
+                      <p className="text-xs text-muted">Added to your ledger</p>
+                    </div>
+                  </div>
+                  {gmail.review_queue.pending_review > 0 ? (
+                    <div className="rounded-lg border border-line p-3">
+                      <p className="text-sm font-medium">You have transactions to review</p>
+                      <p className="mt-1 text-xs text-muted">Review your bank alerts before they are added to your household ledger.</p>
+                      <Button type="button" size="sm" className="mt-3" onClick={() => document.getElementById("incoming-bank-alert-review")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Review transactions</Button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">New supported bank alerts will appear here after syncing.</p>
+                  )}
+                  <details className="group border-t border-line pt-3">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">
+                      <span>Advanced connection details</span>
+                      <span className="text-muted transition-transform group-open:rotate-180">⌄</span>
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {(gmail.last_sync_summary || gmailSyncSummary) ? (() => { const summary = gmail.last_sync_summary ?? gmailSyncSummary!; return <div className="rounded-lg bg-surface-subtle p-3 text-xs text-muted"><p className="font-medium text-foreground">Most recent sync</p><p className="mt-1">{summary.scanned} emails checked · {summary.queued} sent for review · {summary.auto_posted} added automatically · {summary.rejected} could not be processed · {summary.ignored} ignored · {summary.duplicate} duplicates skipped</p></div>; })() : null}
+                      {gmailDiagnostics ? (
+                        <div className="space-y-3 text-xs">
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <div><p className="text-muted">Awaiting review</p><p className="font-semibold">{gmailDiagnostics.totals.pending_review}</p></div>
+                            <div><p className="text-muted">Rejected</p><p className="font-semibold">{gmailDiagnostics.totals.rejected}</p></div>
+                            <div><p className="text-muted">Can be retried</p><p className="font-semibold">{gmailDiagnostics.totals.recoverable_rejected}</p></div>
+                            <div><p className="text-muted">Ignored</p><p className="font-semibold">{gmailDiagnostics.totals.ignored}</p></div>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="font-medium">Supported bank senders</p>
+                            <p className="text-muted">{gmailProviders?.required_provider_domains.join(" · ") || "Provider information unavailable"}</p>
+                            {gmailProviders?.missing_provider_domains.length ? <p className="text-danger">Some supported senders are not configured: {gmailProviders.missing_provider_domains.join(", ")}</p> : <p className="text-muted">Supported bank sender domains are configured.</p>}
+                          </div>
+                          <div className="space-y-1">
+                            <p className="font-medium">Why some alerts were not imported</p>
+                            {Object.entries(gmailDiagnostics.rejections_by_category).length ? Object.entries(gmailDiagnostics.rejections_by_category).map(([category, count]) => <p key={category} className="text-muted">{category.replaceAll("_", " ")} · {count}</p>) : <p className="text-muted">No rejected alerts.</p>}
+                          </div>
+                          <Button type="button" size="sm" variant="outline" disabled={reprocessBusy || gmailDiagnostics.totals.recoverable_rejected === 0} onClick={() => void onPreviewGmailReprocessing()}>{reprocessBusy ? "Checking..." : "Check whether rejected alerts can be recovered"}</Button>
+                        </div>
+                      ) : null}
                       {reprocessPreview ? (
                         <div className="space-y-2 rounded border border-line p-3 text-xs">
-                          <p className="font-medium">Recovery preview · {reprocessPreview.scanned} rejected messages checked</p>
+                          <p className="font-medium">Recovery check · {reprocessPreview.scanned} alerts checked</p>
                           {Object.entries(reprocessPreview.outcomes).map(([outcome, count]) => <p key={outcome} className="text-muted">{outcome.replaceAll("_", " ")} · {count}</p>)}
                           <div className="max-h-72 space-y-2 overflow-y-auto rounded border border-line p-2">
-                            <p className="font-medium">Message-level results</p>
                             {reprocessPreview.items.map((item) => (
                               <div key={item.import_job_id} className="space-y-1 border-b border-line pb-2 last:border-0 last:pb-0">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="font-medium">{item.subject || "Untitled bank alert"}</p>
-                                  <span className={item.outcome === "recoverable" ? "text-success" : item.outcome === "duplicate" ? "text-muted" : "text-danger"}>
-                                    {item.outcome.replaceAll("_", " ")}
-                                  </span>
+                                  <span className={item.outcome === "recoverable" ? "text-success" : item.outcome === "duplicate" ? "text-muted" : "text-danger"}>{item.outcome.replaceAll("_", " ")}</span>
                                 </div>
                                 <p className="text-muted">{item.sender || "Unknown sender"}</p>
                                 {item.amount ? <p className="text-muted">Parsed: {item.amount} {item.currency ?? "currency not stated"} · {item.direction ?? "direction unavailable"} · {item.date ?? "date unavailable"}</p> : null}
                                 {item.reason ? <p className="text-danger">{item.reason}</p> : null}
                               </div>
                             ))}
-                            {!reprocessPreview.items.length ? <p className="text-muted">The API returned no message-level results.</p> : null}
+                            {!reprocessPreview.items.length ? <p className="text-muted">No individual alert details were returned.</p> : null}
                           </div>
-                          <p className="text-muted">Recovered alerts will be restored to manual review. No ledger transactions will be created automatically.</p>
+                          <p className="text-muted">Recovered alerts return to manual review. They are not added to your ledger automatically.</p>
                           <div className="flex gap-2">
                             <Button type="button" size="sm" disabled={reprocessBusy || !reprocessPreview.outcomes.recoverable} onClick={() => void onApplyGmailReprocessing()}>Recover eligible alerts</Button>
-                            <Button type="button" size="sm" variant="ghost" disabled={reprocessBusy} onClick={() => setReprocessPreview(null)}>Cancel</Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={reprocessBusy} onClick={() => setReprocessPreview(null)}>Close</Button>
                           </div>
                         </div>
                       ) : null}
                     </div>
-                  ) : null}
+                  </details>
                 </>
               ) : (
                 <>
@@ -633,7 +663,7 @@ export default function ImportPage() {
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
 
-          <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
+          <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">
             <div>
               <h2 className="font-semibold">4. Import a bank statement</h2>
               <p className="mt-1 text-sm text-muted">Upload a statement to extract transactions and review them before adding anything to your household ledger.</p>
