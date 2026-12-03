@@ -207,3 +207,20 @@ def test_mixed_pdf_ocr_processes_only_scanned_pages(monkeypatch) -> None:
     assert not any(
         issue.code == "mixed_text_and_scanned_pages" for issue in result.issues
     )
+
+
+def test_ocr_parser_reconstructs_wrapped_transaction_description() -> None:
+    rows = parse_ocr_statement(
+        "DATE DESCRIPTION DEBIT CREDIT BALANCE\n"
+        "26/11/2026 TRANSFER TO\n"
+        "JOHN DOE 2,500.00 0.00 15,000.00"
+    )
+    assert len(rows) == 1
+    assert rows[0].date == date(2026, 11, 26)
+    assert "TRANSFER TO JOHN DOE" in rows[0].description
+
+
+def test_ocr_parser_supports_month_name_date() -> None:
+    rows = parse_ocr_statement("30-Nov-2026 ATM WITHDRAWAL 1,000.00 DR")
+    assert rows[0].date == date(2026, 11, 30)
+    assert rows[0].type == "expense"
