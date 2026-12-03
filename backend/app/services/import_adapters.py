@@ -53,7 +53,8 @@ def _parse_date(raw: str) -> date:
     # use month-first dates, while statement imports may include full seconds.
     for fmt in (
         "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d",
-        "%d-%m-%Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y",
+        "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y", "%d %b %Y", "%d %B %Y",
+        "%d-%b-%Y", "%d-%B-%Y",
         "%d %b %Y %H:%M", "%d %B %Y %H:%M",
         "%d-%b-%Y %H:%M", "%d-%m-%Y %H:%M",
         "%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M",
