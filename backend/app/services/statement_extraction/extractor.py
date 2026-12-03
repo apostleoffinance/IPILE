@@ -76,7 +76,9 @@ def _result(
     report = validate_extraction(transactions)
     issues = (*report.issues, *extra_issues)
     status = report.status
-    if any(issue.severity == "error" for issue in extra_issues):
+    if not transactions and any(issue.code == "no_transaction_activity" for issue in extra_issues):
+        status = ExtractionStatus.NEEDS_REVIEW
+    elif any(issue.severity == "error" for issue in extra_issues):
         status = ExtractionStatus.INCOMPLETE
     elif extra_issues and status == ExtractionStatus.VERIFIED:
         status = ExtractionStatus.NEEDS_REVIEW
@@ -88,6 +90,29 @@ def _result(
         status=status,
         issues=tuple(issues),
     )
+
+
+def _has_explicitly_empty_activity(content: bytes) -> bool:
+    """Recognize affirmative no-activity statements without inventing rows."""
+    import re
+    from io import BytesIO
+
+    import pdfplumber
+
+    with pdfplumber.open(BytesIO(content)) as document:
+        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    normalized = " ".join(text.lower().split())
+    explicit_empty = re.search(
+        r"\b(no transactions?|no account activity|no transaction activity|"
+        r"no debit or credit transactions|nil transactions?)\b",
+        normalized,
+    )
+    opening_only = (
+        re.search(r"\bopening balance\b", normalized)
+        and not re.search(r"\b(?:debit|credit|withdrawal|deposit)\b", normalized)
+        and not re.search(r"\b\d{1,2}[/-][A-Za-z0-9]{2,8}[/-]\d{2,4}\b", normalized)
+    )
+    return bool(explicit_empty or opening_only)
 
 
 def extract_statement_document(
@@ -136,10 +161,20 @@ def extract_statement_document(
                 else ExtractionMethod.PDF_TEXT
             )
         if not transactions:
+            if _has_explicitly_empty_activity(content):
+                return _result(
+                    ExtractionMethod.PDF_TEXT, (), metadata,
+                    extra_issues=(ValidationIssue(
+                        code="no_transaction_activity",
+                        message=(
+                            "The statement appears valid but contains no transaction "
+                            "activity for the selected period. No transactions were created."
+                        ),
+                        severity="info",
+                    ),),
+                )
             return _result(
-                ExtractionMethod.PDF_TEXT,
-                (),
-                metadata,
+                ExtractionMethod.PDF_TEXT, (), metadata,
                 extra_issues=(ValidationIssue(
                     code="no_recognized_transaction_table",
                     message=(
