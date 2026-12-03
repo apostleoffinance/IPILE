@@ -10,6 +10,7 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { ReceiptUploadPanel } from "@/components/money/ReceiptUploadPanel";
 import {
   approveEmailImport,
   rejectEmailImport,
@@ -776,6 +777,7 @@ export default function ImportPage() {
                 ) : null}
               </>
             )}
+            <ReceiptUploadPanel accounts={accounts.filter((account) => account.access_scope === "shared")} />
           </section>
         </div>
       </ContentContainer>
