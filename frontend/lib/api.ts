@@ -991,6 +991,13 @@ export function approveEmailImport(jobId: string, accountId: string) {
   });
 }
 
+export function rejectEmailImport(jobId: string, reason = "Rejected by household reviewer.") {
+  return request<ImportJob>(`/api/v1/imports/${jobId}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function correctEmailImport(
   jobId: string,
   correction: { amount?: string; date?: string; type?: "income" | "expense"; description?: string; currency?: string },
