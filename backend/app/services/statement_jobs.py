@@ -146,9 +146,13 @@ def process_next_statement_task(task_id: UUID | None = None) -> bool:
     with SessionLocal() as db:
         now = datetime.now(UTC)
         stale_before = now - timedelta(minutes=15)
+        stale_claim = or_(
+            StatementExtractionTask.claimed_at.is_(None),
+            StatementExtractionTask.claimed_at < stale_before,
+        )
         exhausted_query = select(StatementExtractionTask).where(
             StatementExtractionTask.status == "processing",
-            StatementExtractionTask.claimed_at < stale_before,
+            stale_claim,
             StatementExtractionTask.attempts >= 3,
         )
         if task_id is not None:
@@ -177,7 +181,7 @@ def process_next_statement_task(task_id: UUID | None = None) -> bool:
                 StatementExtractionTask.status == "pending",
                 (
                     (StatementExtractionTask.status == "processing")
-                    & (StatementExtractionTask.claimed_at < stale_before)
+                    & stale_claim
                     & (StatementExtractionTask.attempts < 3)
                 ),
             )
