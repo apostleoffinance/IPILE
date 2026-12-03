@@ -21,13 +21,13 @@ from app.services.statement_extraction.models import (
 
 # Supports numeric dates and bank-native forms such as 30-Nov-2026.
 DATE_TIME_RE = re.compile(
-    r"^\\s*(\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4}|"
-    r"\\d{1,2}[-/][A-Za-z]{3,9}[-/]\\d{2,4}|"
-    r"\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|"
-    r"\\d{4}[/-]\\d{1,2}[/-]\\d{1,2})"
-    r"(?:\\s+(\\d{1,2}:\\d{2}(?::\\d{2})?))?\\s*$"
+    r"^\s*(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|"
+    r"\d{1,2}[-/][A-Za-z]{3,9}[-/]\d{2,4}|"
+    r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|"
+    r"\d{4}[/-]\d{1,2}[/-]\d{1,2})"
+    r"(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?\s*$"
 )
-AMOUNT_RE = re.compile(r"\\(?-?\\d[\\d,]*(?:\\.\\d{1,4})?\\)?")
+AMOUNT_RE = re.compile(r"\(?-?\d[\d,]*(?:\.\d{1,4})?\)?")
 
 
 def _group_words(words: list[dict], *, y_tolerance: float = 2.5) -> list[list[dict]]:
@@ -133,7 +133,7 @@ def _parse_cell_amount(value: str) -> Decimal | None:
     text = value.strip()
     if not text or text in {"-", "--", "—", "–"}:
         return None
-    cleaned = re.sub(r"(?i)\\b(?:NGN|USD|GBP|EUR)\\b", "", text)
+    cleaned = re.sub(r"(?i)\b(?:NGN|USD|GBP|EUR)\b", "", text)
     cleaned = cleaned.replace("₦", "").replace("$", "").replace("£", "").replace("€", "")
     match = AMOUNT_RE.search(cleaned)
     if not match:
@@ -169,7 +169,7 @@ def _detect_account_section(text: str) -> str | None:
             continue
         period_index = normalized.find(" period ")
         if period_index >= 0:
-            original_period = re.search(r"\\bperiod\\s*:", candidate, re.IGNORECASE)
+            original_period = re.search(r"\bperiod\s*:", candidate, re.IGNORECASE)
             if original_period:
                 label = candidate[:original_period.start()].strip(" :-")
                 if label and normalize_header(label) not in {"account name", "account number"}:
