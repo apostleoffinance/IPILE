@@ -47,8 +47,15 @@ def _ocr_image(image: Image.Image) -> str:
                 except RuntimeError:
                     continue
             if not candidates:
-                raise ValueError("Scanning took too long on one page. Try a clearer or smaller PDF.")
-            return max(candidates, key=lambda value: (len(value.strip()), sum(ch.isdigit() for ch in value)))
+                raise ValueError(
+                    "Scanning took too long on one page. Try a clearer or smaller PDF."
+                )
+            return max(
+                candidates,
+                key=lambda value: (
+                    len(value.strip()), sum(ch.isdigit() for ch in value)
+                ),
+            )
         finally:
             prepared.close()
     finally:
@@ -101,7 +108,9 @@ def extract_image_ocr_text(content: bytes) -> str:
     except ValueError:
         raise
     except Exception as exc:
-        raise ValueError("This image could not be opened. Please upload a clear PNG, JPEG or WebP.") from exc
+        raise ValueError(
+            "This image could not be opened. Please upload a clear PNG, JPEG or WebP."
+        ) from exc
     finally:
         if prepared is not None:
             prepared.close()
@@ -126,8 +135,12 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
     for line_number, line in enumerate(lines, start=1):
         match = DATE_PATTERN.match(line)
         if match:
-            grouped.append((line_number, match.group(1), [line[match.end():].strip()]))
-        elif grouped and not re.search(r"(?i)^(?:opening|closing|total|balance brought|balance carried)", line):
+            grouped.append(
+                (line_number, match.group(1), [line[match.end():].strip()])
+            )
+        elif grouped and not re.search(
+            r"(?i)^(?:opening|closing|total|balance brought|balance carried)", line
+        ):
             grouped[-1][2].append(line)
 
     currency = (
@@ -149,9 +162,6 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
         marker = remainder.upper()
         description = remainder[:values[0].start()].strip(" |:-")
         try:
-            debit_credit = re.search(
-                r"(?is)(?:^|\\s)([\\d,]+\\.\\d{2})\\s+([\\d,]+\\.\\d{2})(?:\\s|$)", remainder
-            )
             if len(tokens) >= 3:
                 debit = _parse_amount(tokens[-3].replace("CR", "").replace("DR", ""))
                 credit = _parse_amount(tokens[-2].replace("CR", "").replace("DR", ""))
