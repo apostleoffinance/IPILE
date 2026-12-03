@@ -259,7 +259,7 @@ def test_worker_recovers_processing_task_without_claim_timestamp(
 
     with TestingSessionLocal() as db:
         task = db.query(StatementExtractionTask).filter(
-            StatementExtractionTask.import_job_id == queued.json()["id"]
+            StatementExtractionTask.import_job_id == UUID(queued.json()["id"])
         ).one()
         task.status = "processing"
         task.claimed_at = None
