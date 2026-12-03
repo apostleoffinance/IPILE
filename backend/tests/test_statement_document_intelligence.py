@@ -123,3 +123,13 @@ def test_account_section_detection_is_institution_agnostic() -> None:
     assert _detect_account_section("Current Account Period: 01 Jan 2026") == "Current Account"
     assert _detect_account_section("Savings Account") == "Savings Account"
     assert _detect_account_section("Account Name Account Number") is None
+
+
+def test_pdf_date_parser_supports_bank_month_hyphen_format() -> None:
+    parsed_date, _ = _parse_date_time("30-Nov-2026")
+    assert parsed_date.isoformat() == "2026-11-30"
+
+
+def test_pdf_amount_parser_supports_currency_codes_and_symbols() -> None:
+    assert _parse_cell_amount("NGN 1,250.50") == Decimal("1250.50")
+    assert _parse_cell_amount("$2,500.00") == Decimal("2500.00")
