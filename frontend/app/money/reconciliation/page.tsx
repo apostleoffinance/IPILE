@@ -205,7 +205,7 @@ export default function ReconciliationPage() {
                       {item.suggested_transaction ? (
                         <Button size="sm" disabled={busy} onClick={() => void act(() => matchReconciliationItem(item.id, item.suggested_transaction!.id))}>Confirm suggested match</Button>
                       ) : null}
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { setCandidateRows((current) => ({ ...current, [item.id]: await getReconciliationCandidates(item.id) })); })}>Find ledger matches</Button>
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { const candidates = await getReconciliationCandidates(item.id); setCandidateRows((current) => ({ ...current, [item.id]: candidates })); })}>Find ledger matches</Button>
                       {(candidateRows[item.id] || []).map((transaction) => (
                         <Button key={transaction.id} size="sm" variant="outline" disabled={busy} onClick={() => void act(() => matchReconciliationItem(item.id, transaction.id))}>
                           Match {transaction.date} · {transaction.merchant || transaction.description || transaction.amount}
