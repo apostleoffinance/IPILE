@@ -62,6 +62,7 @@ def test_universal_pdf_extractor_fails_closed_when_table_is_unrecognized(monkeyp
         ),
     )
     monkeypatch.setattr(extractor, "extract_pdf_layout_transactions", lambda _content: ())
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: False)
 
     def reject_legacy_fallback(*_args):
         raise ValueError("The legacy parser could not identify transaction rows.")
