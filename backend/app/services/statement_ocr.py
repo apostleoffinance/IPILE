@@ -1,4 +1,4 @@
-"""Private, bounded OCR for scanned bank statement PDFs and images."""
+"""Private, bounded OCR and conservative transaction parsing for statements."""
 
 from __future__ import annotations
 
@@ -14,14 +14,15 @@ from app.services.import_adapters import ImportRow, _make_row, _parse_amount
 
 MAX_OCR_PAGES = 12
 MAX_IMAGE_PIXELS = 16_000_000
-OCR_DPI_SCALE = 1.8
+OCR_DPI_SCALE = 2.2
 OCR_PAGE_TIMEOUT_SECONDS = 12
 DATE_PATTERN = re.compile(
-    r"^\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|"
-    r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b"
+    r"^\\s*(\\d{1,2}[/-][A-Za-z]{3,9}[/-]\\d{2,4}|"
+    r"\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}|"
+    r"\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4})\\b", re.I,
 )
 NUMBER_PATTERN = re.compile(
-    r"(?<![A-Za-z])(?:₦|NGN\s*)?\(?-?\d[\d,]*\.\d{2}\)?(?:\s*(?:CR|DR))?",
+    r"(?<![A-Za-z])(?:₦|NGN\\s*|USD\\s*|US\\$|\\$|£|€)?\\(?-?\\d[\\d,]*(?:\\.\\d{1,4})?\\)?(?:\\s*(?:CR|DR))?",
     re.I,
 )
 
@@ -33,15 +34,21 @@ def _ocr_image(image: Image.Image) -> str:
     try:
         prepared = ImageOps.autocontrast(grayscale)
         try:
-            return pytesseract.image_to_string(
-                prepared,
-                config="--psm 6",
-                timeout=OCR_PAGE_TIMEOUT_SECONDS,
-            )
-        except RuntimeError as exc:
-            raise ValueError(
-                "Scanning took too long on one page. Try a clearer or smaller PDF."
-            ) from exc
+            # Bank statements are tables: compare segmentation strategies and retain
+            # the OCR pass with the richest readable text rather than assuming PSM 6.
+            candidates = []
+            for psm in (6, 4, 11):
+                try:
+                    value = pytesseract.image_to_string(
+                        prepared, config=f"--oem 3 --psm {psm}",
+                        timeout=OCR_PAGE_TIMEOUT_SECONDS,
+                    )
+                    candidates.append(value)
+                except RuntimeError:
+                    continue
+            if not candidates:
+                raise ValueError("Scanning took too long on one page. Try a clearer or smaller PDF.")
+            return max(candidates, key=lambda value: (len(value.strip()), sum(ch.isdigit() for ch in value)))
         finally:
             prepared.close()
     finally:
@@ -60,13 +67,11 @@ def extract_pdf_ocr_text(content: bytes, page_numbers: set[int] | None = None) -
     if len(selected_pages) > MAX_OCR_PAGES:
         document.close()
         raise ValueError(f"Scanned statements are limited to {MAX_OCR_PAGES} pages per upload.")
-    pages: list[str] = []
+    pages = []
     try:
         for page_number in sorted(selected_pages):
-            index = page_number - 1
-            page = document[index]
-            bitmap = None
-            image = None
+            page = document[page_number - 1]
+            bitmap = image = None
             try:
                 width, height = page.get_size()
                 if width * height * OCR_DPI_SCALE * OCR_DPI_SCALE > MAX_IMAGE_PIXELS:
@@ -80,11 +85,10 @@ def extract_pdf_ocr_text(content: bytes, page_numbers: set[int] | None = None) -
                 if bitmap is not None:
                     bitmap.close()
                 page.close()
-                # Release native PDF and image allocations between pages on small instances.
                 gc.collect()
     finally:
         document.close()
-    return "\n".join(pages).strip()
+    return "\\n".join(pages).strip()
 
 
 def extract_image_ocr_text(content: bytes) -> str:
@@ -97,32 +101,46 @@ def extract_image_ocr_text(content: bytes) -> str:
     except ValueError:
         raise
     except Exception as exc:
-        raise ValueError(
-            "This image could not be opened. Please upload a clear PNG, JPEG or WebP."
-        ) from exc
+        raise ValueError("This image could not be opened. Please upload a clear PNG, JPEG or WebP.") from exc
     finally:
         if prepared is not None:
             prepared.close()
 
 
+def _parse_date(raw_date: str):
+    from datetime import datetime
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y",
+                "%d-%b-%Y", "%d-%B-%Y", "%d %b %Y", "%d %B %Y",
+                "%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(raw_date.strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
 def parse_ocr_statement(text: str) -> list[ImportRow]:
-    """Conservative line parser: rows without a clear date and amount are never guessed."""
-    rows: list[ImportRow] = []
-    rejected = 0
-    upper_text = text.upper()
+    """Reconstruct OCR continuation lines; direction is only accepted when explicit."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    grouped: list[tuple[int, str, list[str]]] = []
+    for line_number, line in enumerate(lines, start=1):
+        match = DATE_PATTERN.match(line)
+        if match:
+            grouped.append((line_number, match.group(1), [line[match.end():].strip()]))
+        elif grouped and not re.search(r"(?i)^(?:opening|closing|total|balance brought|balance carried)", line):
+            grouped[-1][2].append(line)
+
     currency = (
-        "NGN" if "₦" in text or "NGN" in upper_text
-        else "USD" if "USD" in upper_text or "US$" in upper_text
-        else "EUR" if "€" in text or "EUR" in upper_text
-        else "GBP" if "£" in text or "GBP" in upper_text
+        "NGN" if "₦" in text or "NGN" in text.upper()
+        else "USD" if "USD" in text.upper() or "US$" in text.upper() or "$" in text
+        else "EUR" if "€" in text or "EUR" in text.upper()
+        else "GBP" if "£" in text or "GBP" in text.upper()
         else None
     )
-    for index, line in enumerate(text.splitlines(), start=1):
-        match = DATE_PATTERN.match(line)
-        if not match:
-            continue
-        raw_date = match.group(1)
-        remainder = line[match.end():]
+    rows: list[ImportRow] = []
+    rejected = 0
+    for line_number, raw_date, fragments in grouped:
+        remainder = " ".join(part for part in fragments if part).strip()
         values = list(NUMBER_PATTERN.finditer(remainder))
         if not values:
             rejected += 1
@@ -131,6 +149,9 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
         marker = remainder.upper()
         description = remainder[:values[0].start()].strip(" |:-")
         try:
+            debit_credit = re.search(
+                r"(?is)(?:^|\\s)([\\d,]+\\.\\d{2})\\s+([\\d,]+\\.\\d{2})(?:\\s|$)", remainder
+            )
             if len(tokens) >= 3:
                 debit = _parse_amount(tokens[-3].replace("CR", "").replace("DR", ""))
                 credit = _parse_amount(tokens[-2].replace("CR", "").replace("DR", ""))
@@ -141,33 +162,23 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
                 elif credit:
                     amount, tx_type = abs(credit), "income"
                 else:
-                    amount = _parse_amount(tokens[-3])
-                    tx_type = "income" if " CR" in marker else "expense"
+                    raise ValueError("No unambiguous debit or credit amount.")
             else:
                 token = tokens[0]
-                amount = _parse_amount(token.replace("CR", "").replace("DR", ""))
-                if "DR" in token.upper() or " DR" in marker or amount < 0:
+                amount = _parse_amount(re.sub(r"(?i)\\s*(?:CR|DR)$", "", token))
+                if "DR" in token.upper() or re.search(r"(?i)\\bDR\\b", marker) or amount < 0:
                     amount, tx_type = -abs(amount), "expense"
-                elif "CR" in token.upper() or " CR" in marker:
+                elif "CR" in token.upper() or re.search(r"(?i)\\bCR\\b", marker):
                     amount, tx_type = abs(amount), "income"
                 else:
-                    # Without debit/credit context, do not infer direction from an OCR guess.
-                    rejected += 1
-                    continue
+                    raise ValueError("Transaction direction is not explicit.")
             if not description:
                 description = "Statement transaction"
-            rows.append(
-                _make_row(
-                    raw_date=raw_date,
-                    amount=amount,
-                    tx_type=tx_type,
-                    description=description,
-                    external_id=None,
-                    merchant=description,
-                    row_index=index,
-                    currency=currency,
-                )
-            )
+            rows.append(_make_row(
+                raw_date=raw_date, amount=amount, tx_type=tx_type,
+                description=description, external_id=None, merchant=description,
+                row_index=line_number, currency=currency,
+            ))
         except ValueError:
             rejected += 1
     if not rows:
@@ -175,5 +186,4 @@ def parse_ocr_statement(text: str) -> list[ImportRow]:
             "We could not confidently identify transaction rows in this scanned statement. "
             "Try a clearer scan or upload the bank's CSV export."
         )
-    # OCR can produce partial lines; expose only valid rows and require the user to review them.
     return rows
