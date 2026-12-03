@@ -1,5 +1,6 @@
 # ruff: noqa: I001
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
@@ -172,3 +173,101 @@ def test_statement_queue_applies_household_backpressure(
     )
     assert rejected.status_code == 429
     assert "processing is busy" in rejected.json()["detail"].lower()
+
+
+
+def test_statement_outbox_repairs_pending_tasks_missing_outbox(
+    client: TestClient, monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    import app.api.v1.imports as imports_api
+    from app.models.imports import StatementExtractionOutbox, StatementExtractionTask
+    from tests.conftest import TestingSessionLocal
+
+    register(client, "outbox-recovery@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "1000.00"},
+    ).json()
+    queued = client.post(
+        "/api/v1/imports/preview-upload",
+        data={"account_id": account["id"]},
+        files={"file": ("statement.csv", b"date,description,debit,credit\\n", "text/csv")},
+    )
+    assert queued.status_code == 202, queued.text
+
+    with TestingSessionLocal() as db:
+        task = db.query(StatementExtractionTask).filter(
+            StatementExtractionTask.import_job_id == UUID(queued.json()["id"])
+        ).one()
+        db.query(StatementExtractionOutbox).filter(
+            StatementExtractionOutbox.task_id == task.id
+        ).delete()
+        task_id = task.id
+        db.commit()
+
+    monkeypatch.setattr(
+        imports_api,
+        "get_settings",
+        lambda: SimpleNamespace(internal_statement_worker_secret="worker-test-secret"),
+    )
+    response = client.get(
+        "/api/v1/imports/internal/statement-queue/outbox",
+        headers={"X-Statement-Worker-Secret": "worker-test-secret"},
+    )
+    assert response.status_code == 200, response.text
+    assert any(item["task_id"] == str(task_id) for item in response.json()["items"])
+
+    with TestingSessionLocal() as db:
+        repaired = db.query(StatementExtractionOutbox).filter(
+            StatementExtractionOutbox.task_id == task_id
+        ).one()
+        assert repaired.status == "pending"
+
+
+def test_worker_recovers_processing_task_without_claim_timestamp(
+    client: TestClient, monkeypatch,
+) -> None:
+    from app.models.imports import StatementExtractionTask
+    from tests.conftest import TestingSessionLocal
+    from app.services.import_adapters import _make_row
+
+    register(client, "null-claim-recovery@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "1000.00"},
+    ).json()
+    rows = [
+        _make_row(
+            raw_date="2026-09-10",
+            amount=Decimal("100.00"),
+            tx_type="expense",
+            description="Recovery test",
+            external_id="recovery-null-claim",
+            row_index=1,
+        )
+    ]
+    worker = _queue_worker(monkeypatch)
+    monkeypatch.setattr(worker, "extract_statement", lambda *_args: _fake_extraction(rows))
+    queued = client.post(
+        "/api/v1/imports/preview-upload",
+        data={"account_id": account["id"]},
+        files={"file": ("statement.pdf", PDF_STATEMENT, "application/pdf")},
+    )
+    assert queued.status_code == 202, queued.text
+
+    with TestingSessionLocal() as db:
+        task = db.query(StatementExtractionTask).filter(
+            StatementExtractionTask.import_job_id == UUID(queued.json()["id"])
+        ).one()
+        task.status = "processing"
+        task.claimed_at = None
+        task.attempts = 1
+        db.commit()
+        task_id = task.id
+
+    assert worker.process_next_statement_task(task_id=task_id) is True
+    result = client.get(f"/api/v1/imports/jobs/{queued.json()['id']}")
+    assert result.status_code == 200, result.text
+    assert result.json()["status"] == "pending_review"
