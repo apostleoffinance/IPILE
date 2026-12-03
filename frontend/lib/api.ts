@@ -937,9 +937,6 @@ export function previewImport(body: { account_id: string; source: "csv" | "state
   });
 }
 
-const sleep = (milliseconds: number) =>
-  new Promise((resolve) => setTimeout(resolve, milliseconds));
-
 export async function previewStatementUpload(
   accountId: string,
   file: File,
@@ -950,28 +947,12 @@ export async function previewStatementUpload(
   body.append("file", file);
   if (accountSection) body.append("account_section", accountSection);
 
-  // Upload only queues the work. Extraction runs in a dedicated worker process,
-  // so the browser polls the durable job rather than holding a request open.
-  let job = await request<ImportJob>("/api/v1/imports/preview-upload", {
+  // Return as soon as the backend durably queues the upload. The page owns
+  // progress polling so the user sees the queued state immediately.
+  return request<ImportJob>("/api/v1/imports/preview-upload", {
     method: "POST",
     body,
   });
-  const terminalStatuses = new Set([
-    "pending_review",
-    "needs_review",
-    "needs_section_selection",
-    "failed",
-    "completed",
-    "completed_with_errors",
-  ]);
-
-  for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (terminalStatuses.has(job.status)) return job;
-    await sleep(2_000);
-    job = await request<ImportJob>(`/api/v1/imports/jobs/${job.id}`);
-  }
-
-  return job;
 }
 
 export function getStatementImportJob(jobId: string) {

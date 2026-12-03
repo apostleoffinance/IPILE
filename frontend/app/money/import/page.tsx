@@ -46,6 +46,7 @@ export default function ImportPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportJob | null>(null);
+  const [statementPollWarning, setStatementPollWarning] = useState(false);
   const [reviewReason, setReviewReason] = useState("");
   const [emailJobs, setEmailJobs] = useState<ImportJob[]>([]);
   const [reviewAccounts, setReviewAccounts] = useState<Record<string, string>>({});
@@ -110,6 +111,7 @@ export default function ImportPage() {
   useEffect(() => {
     if (!result || result.status !== "processing") return;
     let active = true;
+    let attempts = 0;
     const poll = async () => {
       try {
         const latest = await getStatementImportJob(result.id);
@@ -118,7 +120,15 @@ export default function ImportPage() {
         // Keep the last known state visible; the next poll can recover transient API errors.
       }
     };
-    const timer = window.setInterval(() => void poll(), 2_000);
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (attempts >= 45) {
+        window.clearInterval(timer);
+        if (active) setStatementPollWarning(true);
+        return;
+      }
+      void poll();
+    }, 2_000);
     void poll();
     return () => {
       active = false;
@@ -132,6 +142,7 @@ export default function ImportPage() {
     setPending(true);
     setError(null);
     setResult(null);
+    setStatementPollWarning(false);
     try {
       const job = await previewStatementUpload(accountId, file, accountSection || undefined);
       setResult(job);
@@ -147,11 +158,22 @@ export default function ImportPage() {
     }
   }
 
+  async function onRefreshStatementStatus() {
+    if (!result) return;
+    setStatementPollWarning(false);
+    try {
+      setResult(await getStatementImportJob(result.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not refresh statement status.");
+    }
+  }
+
   async function onContinueStatementSection() {
     if (!accountId || !file || !accountSection) return;
     setPending(true);
     setError(null);
     setResult(null);
+    setStatementPollWarning(false);
     try {
       setResult(await previewStatementUpload(accountId, file, accountSection));
     } catch (err) {
@@ -582,7 +604,7 @@ export default function ImportPage() {
                   </label>
                   <label className="block text-sm">
                     <span className="text-muted">Choose your bank statement file (PDF recommended · CSV, PNG, JPEG or WebP · max 10 MB)</span>
-                    <input className="mt-2 block w-full rounded-lg border border-line bg-surface p-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm" type="file" accept=".csv,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); }} required />
+                    <input className="mt-2 block w-full rounded-lg border border-line bg-surface p-3 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm" type="file" accept=".csv,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,text/csv,image/png,image/jpeg,image/webp" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setAccountSection(""); setResult(null); setStatementPollWarning(false); }} required />
                   </label>
                   {file ? <p className="text-xs text-muted">Selected: {file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p> : null}
                   <p className="text-xs text-muted">PDFs with selectable text are extracted directly. Scanned PDFs and statement images are processed with OCR. CSV files are detected automatically. Your transactions are staged for review; nothing enters your ledger or changes your balance until you confirm.</p>
@@ -593,7 +615,7 @@ export default function ImportPage() {
                     <p className="font-medium">{result.source} · {result.status.replaceAll("_", " ")}</p>
                     {result.result?.extraction_method ? <p className="text-xs text-muted">{result.result.extraction_method === "pdf_ocr" || result.result.extraction_method === "image_ocr" ? "Scanned document · OCR extraction" : result.result.extraction_method === "pdf_table" || result.result.extraction_method === "pdf_text" ? "PDF text and table extraction" : result.result.extraction_method === "csv" ? "CSV transaction extraction" : "Statement text extraction"}</p> : null}
                     {result.status === "processing" ? (
-                      <p className="text-sm text-muted">{result.result?.processing_stage === "retrying" ? "The processor encountered a temporary issue and is retrying this statement safely." : result.result?.processing_stage === "processing" ? "The statement is being extracted and validated in the background. This page will update automatically." : "Your statement is safely queued for background processing. This page will update automatically as the Cloudflare processor picks it up."} No transactions have been posted to your ledger.</p>
+                      <div className="space-y-2"><p className="text-sm text-muted">{statementPollWarning ? "This statement is still queued, but processing has taken longer than expected. The processing service may be unavailable. Your transactions and balances have not been changed." : result.result?.processing_stage === "retrying" ? "The processor encountered a temporary issue and is retrying this statement safely." : result.result?.processing_stage === "processing" ? "The statement is being extracted and validated in the background. This page will update automatically." : "Your statement has been safely received and queued. Extraction will begin when the processing service picks it up."} No transactions have been posted to your ledger.</p>{statementPollWarning ? <Button type="button" size="sm" variant="outline" onClick={() => void onRefreshStatementStatus()}>Check processing status</Button> : null}</div>
                     ) : result.status === "failed" ? (
                       <p role="alert" className="text-sm text-red-700">{result.result?.error || "Statement extraction failed. No transactions were staged or posted."}</p>
                     ) : result.status === "needs_section_selection" ? (
