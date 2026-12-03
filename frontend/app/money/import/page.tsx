@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
   approveEmailImport,
+  rejectEmailImport,
   connectGmail,
   disconnectGmail,
   getGmailConnection,
@@ -345,6 +346,43 @@ export default function ImportPage() {
     }
   }
 
+  async function onApproveAllEmail() {
+    if (!pendingEmailJobs.length || pending) return;
+    const ready = pendingEmailJobs.filter((job) => Boolean(reviewAccounts[job.id]));
+    if (!ready.length) return;
+    if (!window.confirm(`Approve and add all ${ready.length} bank alerts to their selected accounts? This will update your household ledger and balances.`)) return;
+    setPending(true);
+    setError(null);
+    const failures: string[] = [];
+    try {
+      for (const job of ready) {
+        try {
+          await approveEmailImport(job.id, reviewAccounts[job.id]);
+        } catch (err) {
+          failures.push(`${job.filename || job.id}: ${err instanceof Error ? err.message : "Approval failed"}`);
+        }
+      }
+      await refreshEmailReview();
+      if (failures.length) setError(`${ready.length - failures.length} alert(s) added. ${failures.length} could not be added: ${failures.slice(0, 3).join("; ")}`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onRejectEmail(job: ImportJob) {
+    if (pending || !window.confirm("Reject and remove this bank alert from the pending review list? It will not be added to your ledger.")) return;
+    setPending(true);
+    setError(null);
+    try {
+      await rejectEmailImport(job.id);
+      await refreshEmailReview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reject this bank alert.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   const pendingEmailJobs = emailJobs.filter((job) => job.status === "pending_review");
   const rejectedEmailJobs = emailJobs.filter((job) => job.status === "rejected");
   const historicalGmailRejections = rejectedEmailJobs.filter((job) => job.result?.provider === "gmail");
@@ -475,8 +513,14 @@ export default function ImportPage() {
           </section>
           <section className="space-y-4 border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">3. Review incoming bank alerts</h2>
-              <Button type="button" size="sm" variant="outline" onClick={() => void refreshEmailReview()}>Refresh</Button>
+              <div>
+                <h2 className="font-semibold">3. Review incoming bank alerts</h2>
+                <p className="mt-1 text-xs text-muted">{pendingEmailJobs.length} alert{pendingEmailJobs.length === 1 ? "" : "s"} awaiting your approval</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {pendingEmailJobs.length > 1 ? <Button type="button" size="sm" disabled={pending || pendingEmailJobs.every((job) => !reviewAccounts[job.id])} onClick={() => void onApproveAllEmail()}>{pending ? "Processing..." : `Approve all (${pendingEmailJobs.length})`}</Button> : null}
+                <Button type="button" size="sm" variant="outline" onClick={() => void refreshEmailReview()}>Refresh</Button>
+              </div>
             </div>
             {pendingEmailJobs.length === 0 ? (
               <EmptyState
@@ -543,7 +587,10 @@ export default function ImportPage() {
                         {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}
                       </Select>
                     </label>
-                    <Button type="button" disabled={pending || accounts.length === 0} onClick={() => void onApproveEmail(job)}>{pending ? "Processing..." : "Approve and add transaction"}</Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" disabled={pending || accounts.length === 0} onClick={() => void onApproveEmail(job)}>{pending ? "Processing..." : "Approve and add transaction"}</Button>
+                      <Button type="button" variant="outline" disabled={pending} onClick={() => void onRejectEmail(job)}>Reject alert</Button>
+                    </div>
                   </div>
                 </article>
               );
