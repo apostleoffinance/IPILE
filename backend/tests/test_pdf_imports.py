@@ -1,5 +1,6 @@
 # ruff: noqa: I001
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
@@ -198,7 +199,7 @@ def test_statement_outbox_repairs_pending_tasks_missing_outbox(
 
     with TestingSessionLocal() as db:
         task = db.query(StatementExtractionTask).filter(
-            StatementExtractionTask.import_job_id == queued.json()["id"]
+            StatementExtractionTask.import_job_id == UUID(queued.json()["id"])
         ).one()
         db.query(StatementExtractionOutbox).filter(
             StatementExtractionOutbox.task_id == task.id
