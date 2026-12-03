@@ -395,16 +395,16 @@ export default function ImportPage() {
       <ContentContainer className="ipile-workspace ipile-money-workspace">
         <PageHeader
           eyebrow="Money"
-          title="Import transactions"
-          description="Connect your bank-alert inbox or upload a statement. Review imported activity before it enters your household ledger."
+          title="Bank activity"
+          description="Choose how to bring bank activity into IPÌLẸ̀. Review every transaction before it enters your household ledger."
         />
         <MoneyOperationsNav />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
           <section className="space-y-4 border border-line p-4">
-            <h2 className="font-semibold">1. Connect your bank-alert inbox</h2>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Recommended</p><h2 className="mt-1 text-xl font-semibold">Connect Gmail</h2></div>
             <p className="text-sm text-muted">
-              Connect the Gmail inbox where your bank alerts arrive. IPÌLẸ̀ monitors trusted bank senders using read-only access.
+              Connect the inbox where your bank alerts arrive. IPÌLẸ̀ reads supported bank notifications using read-only access. You stay in control of what gets added to your ledger.
             </p>
             <div className="space-y-3 rounded-xl border border-line bg-background p-4">
               {gmail?.connected ? (
@@ -667,8 +667,8 @@ export default function ImportPage() {
 
           <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">
             <div>
-              <h2 className="font-semibold">4. Import a bank statement</h2>
-              <p className="mt-1 text-sm text-muted">Upload a statement to extract transactions and review them before adding anything to your household ledger.</p>
+              <h2 className="text-xl font-semibold">Prefer not to connect Gmail?</h2>
+              <p className="mt-1 text-sm text-muted">Upload a bank statement instead. We detect the file format and prepare transactions for your review.</p>
             </div>
             {accounts.length === 0 ? (
               <EmptyState title="Add an account first" body="Imports are reviewed and posted against a household bank or cash account." />

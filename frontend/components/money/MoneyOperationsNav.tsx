@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const views = [
-  { href: "/money/import", label: "Bank alerts & statements", matches: ["/money/import"] },
-  { href: "/money/reconciliation", label: "Bank connections & matching", matches: ["/money/reconciliation"] },
+  { href: "/money/import", label: "Bank activity", matches: ["/money/import"] },
+  { href: "/money/reconciliation", label: "Connections & matching", matches: ["/money/reconciliation"] },
   { href: "/money/receipts", label: "Receipts", matches: ["/money/receipts"] },
 ];
 
