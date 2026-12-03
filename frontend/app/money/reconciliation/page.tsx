@@ -133,10 +133,10 @@ export default function ReconciliationPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {bank.status === "active" ? (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { await syncBankConnection(bank.id); })}>Sync</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => { const result = await syncBankConnection(bank.id); setActive(await getReconciliationSession(result.session_id)); })}>Sync</Button>
                   ) : null}
                   {bank.status === "reauth_required" ? (
-                    <Button size="sm" disabled={busy} onClick={() => void act(() => reauthorizeBankConnection(bank.id).then(() => undefined))}>Re-authorise</Button>
+                    <Button size="sm" disabled={busy} onClick={() => void act(async () => { const result = await reauthorizeBankConnection(bank.id); window.location.assign(result.mono_url); })}>Re-authorise</Button>
                   ) : null}
                   {bank.status !== "unlinked" ? (
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => disconnectBankConnection(bank.id))}>Disconnect</Button>
