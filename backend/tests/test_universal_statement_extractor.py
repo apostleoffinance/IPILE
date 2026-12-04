@@ -168,3 +168,11 @@ def test_zero_activity_summary_is_checked_before_scanned_pdf_ocr(monkeypatch) ->
     assert result.status == ExtractionStatus.NEEDS_REVIEW
     assert result.transactions == ()
     assert "no_transaction_activity" in {issue.code for issue in result.issues}
+
+def test_empty_activity_detection_fails_open_for_unreadable_pdf_bytes() -> None:
+    from app.services.statement_extraction.extractor import _has_explicitly_empty_activity
+
+    # Synthetic bytes are not a valid PDF. This optional pre-check must not
+    # raise; the primary PDF inspection/extraction path owns file validation.
+    assert not _has_explicitly_empty_activity(b"not-a-real-pdf")
+
