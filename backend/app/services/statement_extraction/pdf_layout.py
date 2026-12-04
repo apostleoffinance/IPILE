@@ -25,7 +25,7 @@ DATE_TIME_RE = re.compile(
     r"\d{1,2}[-/][A-Za-z]{3,9}[-/]\d{2,4}|"
     r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|"
     r"\d{4}[/-]\d{1,2}[/-]\d{1,2})"
-    r"(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?\s*$"
+    r"(?:\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?))?\s*$"
 )
 AMOUNT_RE = re.compile(r"\(?-?(?:\d[\d,]*(?:\.\d{1,4})?|\.\d{1,4})\)?")
 
@@ -152,9 +152,10 @@ def _parse_date_time(value: str):
         return None, None
     if not time_text:
         return parsed_date, None
-    for fmt in ("%H:%M:%S", "%H:%M"):
+    normalized_time = " ".join(time_text.upper().split())
+    for fmt in ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"):
         try:
-            parsed_time = datetime.strptime(time_text, fmt).time()
+            parsed_time = datetime.strptime(normalized_time, fmt).time()
             return parsed_date, datetime.combine(parsed_date, parsed_time)
         except ValueError:
             pass
