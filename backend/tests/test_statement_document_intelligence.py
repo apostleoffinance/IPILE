@@ -460,6 +460,7 @@ def test_text_pdf_does_not_fall_back_to_ocr_when_table_layout_is_unrecognized(
     assert result.status.value == "incomplete"
     assert any(issue.code == "no_recognized_transaction_table" for issue in result.issues)
 
+
 def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeypatch) -> None:
     from app.services.statement_extraction import pdf_layout
     from app.services.statement_extraction.models import TransactionDirection
@@ -479,19 +480,57 @@ def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeyp
         word("Transaction", 450, 510, 10), word("ID", 512, 525, 10),
     ]
     statement_rows = [
-        ("11/19/2026", "08:01:24 AM", "Top up Airtime", None, "-300.00", "133e5nky9c0511136406"),
-        ("11/17/2026", "01:13:33 PM", "Electronic Money Transfer Levy", None, "-50.00", "20261117109213335163"),
-        ("11/17/2026", "01:13:26 PM", "Send to OLAOLUWA EMMANUEL TUNMISE", None, "-608000.00", "033e2cp05d00"),
-        ("11/17/2026", "01:12:44 PM", "Received from OLUWAFEYIKEMI OLUWATOBILOBA", "+58000.00", None, "603e2cnt2b08"),
-        ("11/17/2026", "01:00:28 PM", "Received from OLUWATUNMISE OLUWAFEYIKEMI OLUWATOBILOBA", "+250000.00", None, "603e2c3d680a"),
-        ("11/17/2026", "12:56:13 PM", "Disbursement Installment loan", "+300000.00", None, "CAL3e2bw95a06"),
-        ("11/17/2026", "11:50:34 AM", "Repayment Installment loan", None, "-22400.00", "j73e28uw1102"),
-        ("11/17/2026", "11:50:15 AM", "Received from OLUWAFEYIKEMI OLUWATOBILOBA", "+23000.00", None, "603e28uc4c09"),
-        ("11/14/2026", "07:25:09 PM", "Stamp Duty", None, "-50.00", "20261114108825094238"),
-        ("11/14/2026", "07:25:00 PM", "Send to OLUWAFEYIKEMI OLUWATOBILOBA", None, "-20000.00", "033dx9wa4a08"),
-        ("11/14/2026", "07:24:17 PM", "Disbursement Installment loan", "+20000.00", None, "CAL3dx9v1aa00"),
+        (
+            "11/19/2026", "08:01:24 AM", "Top up Airtime",
+            None, "-300.00", "133e5nky9c0511136406",
+        ),
+        (
+            "11/17/2026", "01:13:33 PM", "Electronic Money Transfer Levy",
+            None, "-50.00", "20261117109213335163",
+        ),
+        (
+            "11/17/2026", "01:13:26 PM", "Send to OLAOLUWA EMMANUEL TUNMISE",
+            None, "-608000.00", "033e2cp05d00",
+        ),
+        (
+            "11/17/2026", "01:12:44 PM", "Received from OLUWAFEYIKEMI OLUWATOBILOBA",
+            "+58000.00", None, "603e2cnt2b08",
+        ),
+        (
+            "11/17/2026", "01:00:28 PM",
+            "Received from OLUWATUNMISE OLUWAFEYIKEMI OLUWATOBILOBA",
+            "+250000.00", None, "603e2c3d680a",
+        ),
+        (
+            "11/17/2026", "12:56:13 PM", "Disbursement Installment loan",
+            "+300000.00", None, "CAL3e2bw95a06",
+        ),
+        (
+            "11/17/2026", "11:50:34 AM", "Repayment Installment loan",
+            None, "-22400.00", "j73e28uw1102",
+        ),
+        (
+            "11/17/2026", "11:50:15 AM",
+            "Received from OLUWAFEYIKEMI OLUWATOBILOBA",
+            "+23000.00", None, "603e28uc4c09",
+        ),
+        (
+            "11/14/2026", "07:25:09 PM", "Stamp Duty",
+            None, "-50.00", "20261114108825094238",
+        ),
+        (
+            "11/14/2026", "07:25:00 PM",
+            "Send to OLUWAFEYIKEMI OLUWATOBILOBA",
+            None, "-20000.00", "033dx9wa4a08",
+        ),
+        (
+            "11/14/2026", "07:24:17 PM", "Disbursement Installment loan",
+            "+20000.00", None, "CAL3dx9v1aa00",
+        ),
     ]
-    for index, (date_text, time_text, description, money_in, money_out, reference) in enumerate(statement_rows):
+    for index, (
+        date_text, time_text, description, money_in, money_out, reference
+    ) in enumerate(statement_rows):
         top = 20 + index * 20
         date_part, meridiem = time_text.rsplit(" ", 1)
         words.extend([
@@ -545,4 +584,7 @@ def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeyp
     ) == Decimal("650800.00")
     assert all(row.currency == "NGN" for row in extracted)
     assert all("08133088050" not in (row.description or "") for row in extracted)
-    assert all(row.direction in {TransactionDirection.CREDIT, TransactionDirection.DEBIT} for row in extracted)
+    assert all(
+        row.direction in {TransactionDirection.CREDIT, TransactionDirection.DEBIT}
+        for row in extracted
+    )
