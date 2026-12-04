@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "${IPILE_WORKER_NAME}",
+  "name": "ipile-web",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-19",
   "compatibility_flags": ["nodejs_compat_populate_process_env"],
@@ -12,5 +12,10 @@
   },
   "observability": {
     "enabled": true
+  },
+  "env": {
+    "staging": {
+      "name": "ipile-web-staging"
+    }
   }
 }
