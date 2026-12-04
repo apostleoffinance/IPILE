@@ -27,7 +27,7 @@ DATE_TIME_RE = re.compile(
     r"\d{4}[/-]\d{1,2}[/-]\d{1,2})"
     r"(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?\s*$"
 )
-AMOUNT_RE = re.compile(r"\(?-?\d[\d,]*(?:\.\d{1,4})?\)?")
+AMOUNT_RE = re.compile(r"\(?-?(?:\d[\d,]*(?:\.\d{1,4})?|\.\d{1,4})\)?")
 
 
 def _group_words(words: list[dict], *, y_tolerance: float = 2.5) -> list[list[dict]]:
@@ -71,13 +71,19 @@ def _find_header(
         ))
         if not (has_date and has_money):
             continue
+        # Header text is often inset within its table column while row values
+        # are left-aligned closer to the cell edge. Use whitespace midpoints
+        # between header cells as column boundaries, and allow the first data
+        # column to begin at the page edge. This handles statements such as
+        # GTBank where transaction dates begin left of the "Trans. Date" label.
+        boundaries = [0.0]
+        for current, following in zip(cells, cells[1:]):
+            boundaries.append((current[2] + following[1]) / 2)
+        boundaries.append(float("inf"))
         positions: dict[ColumnField, tuple[float, float]] = {}
         for field, mapped in mapping.items():
             index = mapped.column_index
-            positions[field] = (
-                cells[index][1],
-                cells[index + 1][1] if index + 1 < len(cells) else float("inf"),
-            )
+            positions[field] = (boundaries[index], boundaries[index + 1])
         return line[0]["top"], positions
     return None
 
@@ -157,6 +163,20 @@ def _cell_currency(headers: list[str]) -> str | None:
     return None
 
 
+def _document_currency(text: str) -> str | None:
+    """Resolve a statement currency from explicit account metadata."""
+    normalized = " ".join(text.upper().split())
+    for marker, currency in (
+        ("NIGERIAN NAIRA", "NGN"), ("NGN", "NGN"), ("₦", "NGN"),
+        ("US DOLLAR", "USD"), ("UNITED STATES DOLLAR", "USD"), ("USD", "USD"), ("$", "USD"),
+        ("BRITISH POUND", "GBP"), ("GBP", "GBP"), ("£", "GBP"),
+        ("EURO", "EUR"), ("EUR", "EUR"), ("€", "EUR"),
+    ):
+        if marker in normalized:
+            return currency
+    return None
+
+
 def _detect_account_section(text: str) -> str | None:
     for line in text.splitlines():
         candidate = " ".join(line.split()).strip(" :-")
@@ -197,7 +217,7 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
                 carried_layout = header
                 header_y, columns = header
                 header_words = [word for word in words if abs(word["top"] - header_y) <= 2.5]
-                carried_currency = _cell_currency([word["text"] for word in header_words])
+                carried_currency = _cell_currency([word["text"] for word in header_words]) or _document_currency(page_text)
             elif carried_layout is not None:
                 header_y, columns = 0.0, carried_layout[1]
             else:
