@@ -151,7 +151,7 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
             continue
         remainder = line[match.end():]
         remainder = re.sub(
-            r"^\\s*\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:AM|PM)?\\s*",
+            r"^\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?\s*",
             "",
             remainder,
             count=1,
