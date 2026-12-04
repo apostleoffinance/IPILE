@@ -11,7 +11,7 @@ services:
     dockerContext: .
     dockerfilePath: ./Dockerfile
     dockerCommand: python -m app.workers.statement_extraction
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     envVars:
       - key: DATABASE_URL
         fromService:

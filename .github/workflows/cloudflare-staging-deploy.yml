@@ -1,12 +1,6 @@
 name: Deploy IPÌLẸ̀ Cloudflare staging
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "frontend/**"
-      - ".github/workflows/cloudflare-staging-deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -98,7 +92,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Wrangler emits an account-scoped hostname, e.g. https://ipile-web-staging.ipile-71a.workers.dev
           STAGING_FRONTEND_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' /tmp/ipile-staging-wrangler-deploy.log | tail -n 1 || true)"
           if [[ -z "$STAGING_FRONTEND_URL" ]]; then
             echo "Could not discover the staging workers.dev URL from Wrangler deploy output."
@@ -106,15 +99,10 @@ jobs:
             exit 1
           fi
 
-          # Use a unique query string and bypass intermediary caches so this checks the newly deployed Worker.
           curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 5 --max-time 20 \
             -H "Cache-Control: no-cache" \
             "$STAGING_FRONTEND_URL/?deploy_sha=$GITHUB_SHA" -o /tmp/ipile-staging-home.html
           grep -qi "<html" /tmp/ipile-staging-home.html
-
-          # The homepage is a client-rendered experience: the initial HTML only contains
-          # the loading shell. Validate the actual landing component and compiled assets
-          # during the build instead of searching the loading-shell HTML for client copy.
           grep -Fq "Your money. In harmony." frontend/components/landing/LandingMockup.tsx
           if grep -Fq "IPÌLẸ̀ brings your money, accounts, spending" frontend/components/landing/LandingMockup.tsx; then
             echo "Landing component still contains the removed long hero paragraph."
