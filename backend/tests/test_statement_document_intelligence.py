@@ -355,3 +355,67 @@ def test_pdf_date_parser_supports_twelve_hour_am_pm_timestamps() -> None:
     assert morning_datetime.isoformat() == "2026-11-19T08:01:24"
     assert afternoon_date.isoformat() == "2026-11-17"
     assert afternoon_datetime.isoformat() == "2026-11-17T13:13:33"
+
+def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(monkeypatch) -> None:
+    from app.services.statement_extraction import pdf_layout
+    from app.services.statement_extraction.models import TransactionDirection
+
+    def word(text, x0, x1, top):
+        return {"text": text, "x0": x0, "x1": x1, "top": top}
+
+    words = [
+        # Header/account metadata must remain outside the transaction row bands.
+        word("Phone", 10, 40, 2), word("08133088050", 45, 100, 2),
+        word("Transaction", 10, 70, 10), word("Date", 72, 95, 10),
+        word("Transaction", 120, 180, 10), word("Detail", 182, 220, 10),
+        word("Money", 250, 280, 10), word("In", 282, 295, 10),
+        word("(NGN)", 297, 325, 10),
+        word("Money", 350, 380, 10), word("Out", 382, 400, 10),
+        word("(NGN)", 402, 430, 10),
+        word("Transaction", 450, 510, 10), word("ID", 512, 525, 10),
+        word("11/19/2026 08:01:24 AM", 10, 105, 20),
+        word("Top up Airtime", 120, 220, 20),
+        word("-300.00", 350, 410, 20), word("7104", 450, 480, 20),
+        word("11/17/2026 01:12:44 PM", 10, 105, 40),
+        word("Received from customer", 120, 240, 40),
+        word("+58000.00", 250, 320, 40), word("603e2cnt2b08", 450, 525, 40),
+    ]
+
+    class FakePage:
+        height = 100
+        edges = []
+
+        def extract_words(self, **_kwargs):
+            return words
+
+        def extract_text(self):
+            return (
+                "Phone Number 08133088050\\n"
+                "Transaction Date Transaction Detail Money In (NGN) "
+                "Money Out (NGN) Transaction ID"
+            )
+
+    class FakeDocument:
+        pages = [FakePage()]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(pdf_layout.pdfplumber, "open", lambda _content: FakeDocument())
+    extracted = pdf_layout.extract_pdf_layout_transactions(b"synthetic-palmpay-layout")
+
+    assert len(extracted) == 2
+    assert extracted[0].transaction_date.isoformat() == "2026-11-19"
+    assert extracted[0].transaction_datetime.isoformat() == "2026-11-19T08:01:24"
+    assert extracted[0].direction == TransactionDirection.DEBIT
+    assert extracted[0].amount == Decimal("300.00")
+    assert extracted[0].description == "Top up Airtime"
+    assert extracted[0].reference == "7104"
+    assert extracted[1].transaction_date.isoformat() == "2026-11-17"
+    assert extracted[1].direction == TransactionDirection.CREDIT
+    assert extracted[1].amount == Decimal("58000.00")
+    assert extracted[1].description == "Received from customer"
+    assert extracted[1].reference == "603e2cnt2b08"
