@@ -289,3 +289,58 @@ def test_palmpay_transaction_detail_header_is_mapped_to_description() -> None:
     assert mapping[ColumnField.CREDIT].column_index == 2
     assert mapping[ColumnField.DEBIT].column_index == 3
     assert mapping[ColumnField.REFERENCE].column_index == 4
+
+
+def test_statement_engine_routes_pdf_through_current_layout_extractor(monkeypatch) -> None:
+    from datetime import date
+    from decimal import Decimal
+
+    from app.services.statement_extraction import extractor
+    from app.services.statement_extraction.models import (
+        ExtractedTransaction,
+        ExtractionMethod,
+        ExtractionResult,
+        ExtractionStatus,
+        StatementMetadata,
+        StatementSummary,
+        TransactionDirection,
+    )
+    from app.services.statement_intelligence.engine import extract_statement
+
+    current_result = ExtractionResult(
+        method=ExtractionMethod.PDF_TABLE,
+        transactions=(
+            ExtractedTransaction(
+                transaction_date=date(2026, 11, 30),
+                amount=Decimal("0.01"),
+                direction=TransactionDirection.DEBIT,
+                description="WITHHOLDING TAX",
+                currency="NGN",
+                running_balance=Decimal("23.67"),
+            ),
+            ExtractedTransaction(
+                transaction_date=date(2026, 11, 30),
+                amount=Decimal("0.14"),
+                direction=TransactionDirection.CREDIT,
+                description="INTEREST CAPITALISED",
+                currency="NGN",
+                running_balance=Decimal("23.81"),
+            ),
+        ),
+        metadata=StatementMetadata(currency="NGN", source_page_count=1),
+        summary=StatementSummary(currency="NGN"),
+        status=ExtractionStatus.VERIFIED,
+    )
+    monkeypatch.setattr(
+        extractor, "extract_statement_document", lambda _content, _suffix: current_result
+    )
+
+    result = extract_statement(b"pdf-bytes", "pdf")
+
+    assert result.extraction_method == "pdf_table"
+    assert len(result.rows) == 2
+    assert [(row.type, row.amount, row.running_balance) for row in result.rows] == [
+        ("expense", Decimal("0.01"), Decimal("23.67")),
+        ("income", Decimal("0.14"), Decimal("23.81")),
+    ]
+    assert all(row.currency == "NGN" for row in result.rows)
