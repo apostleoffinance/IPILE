@@ -420,7 +420,11 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
     assert extracted[1].description == "Received from customer"
     assert extracted[1].reference == "603e2cnt2b08"
 
-def test_text_pdf_does_not_fall_back_to_ocr_when_table_layout_is_unrecognized(monkeypatch) -> None:
+def test_text_pdf_does_not_fall_back_to_ocr_when_table_layout_is_unrecognized(
+    monkeypatch,
+) -> None:
+    import pytest
+
     from app.services.statement_extraction import extractor
     from app.services.statement_extraction.document_intelligence import (
         PDFContentKind,
