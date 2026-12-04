@@ -254,11 +254,21 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
             if date_field is None:
                 continue
             date_bounds = columns[date_field]
+            # Date/time cells may be split into separate PDF words. Include the
+            # complete cell up to the next semantic column (usually Description),
+            # not merely words whose x0 falls inside the narrow date heading bounds.
+            # This retains trailing AM/PM tokens that otherwise get clipped.
+            description_bounds = columns.get(ColumnField.DESCRIPTION)
+            date_cell_right = (
+                description_bounds[0]
+                if description_bounds and description_bounds[0] > date_bounds[0]
+                else date_bounds[1]
+            )
             date_lines = []
             for line in _group_words(words):
                 date_words = [
                     word for word in line
-                    if date_bounds[0] - 1 <= word["x0"] < date_bounds[1] - 1
+                    if date_bounds[0] - 1 <= word["x0"] < date_cell_right - 1
                 ]
                 text = _line_text(date_words)
                 parsed_date, parsed_datetime = _parse_date_time(text)
