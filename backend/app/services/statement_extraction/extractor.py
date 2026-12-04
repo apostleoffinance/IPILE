@@ -209,8 +209,23 @@ def extract_statement_document(
         transactions = extract_pdf_layout_transactions(content)
         method = ExtractionMethod.PDF_TABLE
         if not transactions:
-            # Use the existing generic text/table adapter as a secondary strategy.
-            # It shares the canonical output contract and is not bank-specific.
+            # Do not OCR a PDF that already has selectable text. The generic OCR
+            # fallback cannot preserve table geometry and can mistake phone or
+            # account identifiers for money values. Fail closed instead.
+            if profile.content_kind == PDFContentKind.TEXT:
+                return _result(
+                    ExtractionMethod.PDF_TEXT, (), metadata,
+                    extra_issues=(ValidationIssue(
+                        code="no_recognized_transaction_table",
+                        message=(
+                            "Readable PDF text was found, but its transaction table "
+                            "could not be identified reliably. No OCR fallback was used "
+                            "because it could turn account identifiers into transactions."
+                        ),
+                        severity="error",
+                    ),),
+                )
+            # Mixed/scanned documents may still use the legacy secondary strategy.
             try:
                 legacy_rows, legacy_method = parse_statement_document(content, "pdf")
             except ValueError:
