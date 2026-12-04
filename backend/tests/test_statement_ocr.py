@@ -261,6 +261,7 @@ def test_ocr_parser_uses_signed_money_columns_and_ignores_palmpay_identifiers() 
         "expense", "expense", "expense", "income", "income", "income", "expense"
     ]
     assert all(row.currency == "NGN" for row in rows)
+    assert rows[0].description == "Top up Airtime"
     assert all("081 3308 8050" not in (row.description or "") for row in rows)
     assert all("813 308 8050" not in (row.description or "") for row in rows)
 
