@@ -109,3 +109,55 @@ def test_csv_uses_same_canonical_extraction_contract() -> None:
     assert result.transactions[0].direction == TransactionDirection.DEBIT
     assert result.transactions[1].direction == TransactionDirection.CREDIT
     assert result.metadata.source_filename == "bank.csv"
+
+
+
+def test_access_zero_activity_account_summary_is_recognized() -> None:
+    from app.services.statement_extraction.extractor import (
+        _has_explicitly_empty_activity_text,
+    )
+
+    text = """
+    YOUR BANK STATEMENT
+    ACCOUNTS SUMMARY
+    Account No Product Name Currency Opening Balance Debits Credits Closing Balance
+    171****249 MPOWER BIZ NGN 133.68 0.00 0.00 133.68
+    """
+    assert _has_explicitly_empty_activity_text(text) is True
+
+
+def test_account_summary_with_nonzero_activity_is_not_marked_empty() -> None:
+    from app.services.statement_extraction.extractor import (
+        _has_explicitly_empty_activity_text,
+    )
+
+    text = """
+    ACCOUNTS SUMMARY
+    Account No Product Name Currency Opening Balance Debits Credits Closing Balance
+    171****249 MPOWER BIZ NGN 133.68 10.00 0.00 123.68
+    """
+    assert _has_explicitly_empty_activity_text(text) is False
+
+
+def test_zero_activity_detection_runs_before_scanned_pdf_ocr(monkeypatch) -> None:
+    from app.services.statement_extraction import extractor
+
+    monkeypatch.setattr(
+        extractor,
+        "inspect_pdf_document",
+        lambda _content: PDFDocumentProfile(
+            page_count=2, pages=(), content_kind=PDFContentKind.SCANNED,
+            has_selectable_text=False, has_tables=False, scanned_page_numbers=(1, 2),
+        ),
+    )
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: True)
+    monkeypatch.setattr(
+        extractor,
+        "extract_pdf_ocr_text",
+        lambda _content: (_ for _ in ()).throw(AssertionError("OCR should not run")),
+    )
+
+    result = extract_statement_document(b"synthetic-pdf", "pdf")
+    assert result.status == ExtractionStatus.NEEDS_REVIEW
+    assert result.transactions == ()
+    assert "no_transaction_activity" in {issue.code for issue in result.issues}
