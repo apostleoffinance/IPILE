@@ -1,7 +1,8 @@
 name: IPÌLẸ̀ runtime health
 
+# Runtime health remains on its 15-minute schedule and can be run manually.
+# Pull-request runs are disabled to avoid provisioning a runner for every PR.
 on:
-  pull_request:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
