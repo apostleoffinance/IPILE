@@ -109,3 +109,62 @@ def test_csv_uses_same_canonical_extraction_contract() -> None:
     assert result.transactions[0].direction == TransactionDirection.DEBIT
     assert result.transactions[1].direction == TransactionDirection.CREDIT
     assert result.metadata.source_filename == "bank.csv"
+
+
+def test_access_style_zero_activity_summary_is_valid_empty_statement() -> None:
+    from app.services.statement_extraction.extractor import _text_confirms_empty_activity
+
+    text = """
+    ACCOUNTS SUMMARY
+    Account No Product Name Currency Opening Balance Debits Credits Closing Balance
+    171****249 MPOWER BIZ NGN 133.68 0.00 0.00 133.68
+    Period: OCTOBER 1ST, 2026 TO OCTOBER 31ST, 2026
+    """
+    assert _text_confirms_empty_activity(text)
+
+
+def test_zero_activity_detection_does_not_treat_nonzero_totals_as_empty() -> None:
+    from app.services.statement_extraction.extractor import _text_confirms_empty_activity
+
+    text = """
+    Account No Product Name Currency Opening Balance Debits Credits Closing Balance
+    171****249 MPOWER BIZ NGN 133.68 25.00 0.00 108.68
+    """
+    assert not _text_confirms_empty_activity(text)
+
+
+def test_zero_activity_detection_does_not_treat_transaction_table_as_empty() -> None:
+    from app.services.statement_extraction.extractor import _text_confirms_empty_activity
+
+    text = """
+    Opening Balance 133.68
+    Closing Balance 133.68
+    Transaction Date Transaction Details Debit Credit
+    2026-10-02 Transfer 25.00
+    """
+    assert not _text_confirms_empty_activity(text)
+
+
+
+def test_zero_activity_summary_is_checked_before_scanned_pdf_ocr(monkeypatch) -> None:
+    from app.services.statement_extraction import extractor
+
+    monkeypatch.setattr(
+        extractor,
+        "inspect_pdf_document",
+        lambda _content: PDFDocumentProfile(
+            page_count=2, pages=(), content_kind=PDFContentKind.SCANNED,
+            has_selectable_text=False, has_tables=False, scanned_page_numbers=(1, 2),
+        ),
+    )
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: True)
+    monkeypatch.setattr(
+        extractor,
+        "extract_pdf_ocr_text",
+        lambda _content: (_ for _ in ()).throw(AssertionError("OCR should not run")),
+    )
+
+    result = extract_statement_document(b"synthetic-pdf", "pdf")
+    assert result.status == ExtractionStatus.NEEDS_REVIEW
+    assert result.transactions == ()
+    assert "no_transaction_activity" in {issue.code for issue in result.issues}

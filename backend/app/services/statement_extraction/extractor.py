@@ -92,27 +92,69 @@ def _result(
     )
 
 
+def _text_confirms_empty_activity(text: str) -> bool:
+    """Recognize explicit no-activity summaries without confusing headers with rows."""
+    import re
+    from decimal import Decimal, InvalidOperation
+
+    normalized = " ".join(text.lower().split())
+    if re.search(
+        r"\b(no transactions?|no account activity|no transaction activity|"
+        r"no debit or credit transactions|nil transactions?)\b",
+        normalized,
+    ):
+        return True
+
+    # Some banks report an account summary even when the transaction table is
+    # intentionally absent. Require the full four-column summary header and an
+    # account-summary row whose debit and credit totals are both zero and whose
+    # opening and closing balances agree. Period dates and column headings do
+    # not count as transaction rows.
+    has_summary_header = bool(re.search(
+        r"opening balance\s+debits\s+credits\s+closing balance",
+        normalized,
+    ))
+    if has_summary_header:
+        amount_pattern = re.compile(r"(?<![A-Za-z])(?:-?\d[\d,]*\.\d{2})(?!\d)")
+        for line in text.splitlines():
+            if not re.search(r"\b(?:NGN|USD|GBP|EUR)\b", line, re.IGNORECASE):
+                continue
+            amounts = amount_pattern.findall(line)
+            if len(amounts) < 4:
+                continue
+            try:
+                opening, debits, credits, closing = (
+                    Decimal(value.replace(",", "")) for value in amounts[-4:]
+                )
+            except InvalidOperation:
+                continue
+            if debits == 0 and credits == 0 and opening == closing:
+                return True
+
+    # A conservative fallback for statements that explicitly list opening and
+    # closing balances but omit a transaction table and any activity summary.
+    opening = re.search(r"opening balance\s*[: ]\s*([0-9,]+\.\d{2})", normalized)
+    closing = re.search(r"closing balance\s*[: ]\s*([0-9,]+\.\d{2})", normalized)
+    if opening and closing:
+        try:
+            if Decimal(opening.group(1).replace(",", "")) == Decimal(
+                closing.group(1).replace(",", "")
+            ) and not re.search(r"\b(?:transaction date|transaction details)\b", normalized):
+                return True
+        except InvalidOperation:
+            pass
+    return False
+
+
 def _has_explicitly_empty_activity(content: bytes) -> bool:
     """Recognize affirmative no-activity statements without inventing rows."""
-    import re
     from io import BytesIO
 
     import pdfplumber
 
     with pdfplumber.open(BytesIO(content)) as document:
         text = "\n".join(page.extract_text() or "" for page in document.pages)
-    normalized = " ".join(text.lower().split())
-    explicit_empty = re.search(
-        r"\b(no transactions?|no account activity|no transaction activity|"
-        r"no debit or credit transactions|nil transactions?)\b",
-        normalized,
-    )
-    opening_only = (
-        re.search(r"\bopening balance\b", normalized)
-        and not re.search(r"\b(?:debit|credit|withdrawal|deposit)\b", normalized)
-        and not re.search(r"\b\d{1,2}[/-][A-Za-z0-9]{2,8}[/-]\d{2,4}\b", normalized)
-    )
-    return bool(explicit_empty or opening_only)
+    return _text_confirms_empty_activity(text)
 
 
 def extract_statement_document(
@@ -136,6 +178,21 @@ def extract_statement_document(
         )
         if profile.content_kind == PDFContentKind.EMPTY:
             raise ValueError("This PDF does not contain readable statement content.")
+        # Detect machine-readable zero-activity summaries before choosing the
+        # OCR path. Some bank PDFs have scanned transaction pages but a
+        # selectable account-summary page.
+        if _has_explicitly_empty_activity(content):
+            return _result(
+                ExtractionMethod.PDF_TEXT, (), metadata,
+                extra_issues=(ValidationIssue(
+                    code="no_transaction_activity",
+                    message=(
+                        "The statement appears valid but contains no transaction "
+                        "activity for the selected period. No transactions were created."
+                    ),
+                    severity="info",
+                ),),
+            )
         if profile.content_kind == PDFContentKind.SCANNED:
             ocr_rows = parse_ocr_statement(extract_pdf_ocr_text(content))
             transactions = tuple(
