@@ -35,7 +35,7 @@ ALIASES: dict[ColumnField, tuple[str, ...]] = {
     ),
     ColumnField.VALUE_DATE: ("value date", "effective date", "settlement date"),
     ColumnField.DESCRIPTION: (
-        "description", "narration", "particulars", "details", "transaction details",
+        "description", "narration", "particulars", "details", "transaction detail", "transaction details",
         "remarks", "memo", "payment details", "transaction description",
     ),
     ColumnField.DEBIT: (
