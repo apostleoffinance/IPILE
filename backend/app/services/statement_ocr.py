@@ -150,6 +150,13 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
         if not match:
             continue
         remainder = line[match.end():]
+        remainder = re.sub(
+            r"^\\s*\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:AM|PM)?\\s*",
+            "",
+            remainder,
+            count=1,
+            flags=re.I,
+        )
         # PalmPay prints signed values in the Money In / Money Out columns.
         # Transaction IDs (including long numeric IDs) are unsigned and excluded.
         amounts = list(
