@@ -244,7 +244,10 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
                 carried_layout = header
                 header_y, columns = header
                 header_words = [word for word in words if abs(word["top"] - header_y) <= 2.5]
-                carried_currency = _cell_currency([word["text"] for word in header_words]) or _document_currency(page_text)
+                carried_currency = (
+                    _cell_currency([word["text"] for word in header_words])
+                    or _document_currency(page_text)
+                )
             elif carried_layout is not None:
                 header_y, columns = 0.0, carried_layout[1]
             else:
