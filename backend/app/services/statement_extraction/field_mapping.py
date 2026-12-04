@@ -39,11 +39,11 @@ ALIASES: dict[ColumnField, tuple[str, ...]] = {
         "remarks", "memo", "payment details", "transaction description",
     ),
     ColumnField.DEBIT: (
-        "debit", "debit amount", "amount debited", "withdrawal", "withdrawals",
+        "debit", "debits", "debit amount", "amount debited", "withdrawal", "withdrawals",
         "money out", "paid out", "outflow",
     ),
     ColumnField.CREDIT: (
-        "credit", "credit amount", "amount credited", "deposit", "deposits",
+        "credit", "credits", "credit amount", "amount credited", "deposit", "deposits",
         "money in", "paid in", "inflow",
     ),
     ColumnField.AMOUNT: ("amount", "transaction amount", "value"),
