@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from decimal import Decimal
-
 from app.services.import_adapters import ImportRow, _make_row, get_adapter
 from app.services.statement_intelligence.schema import (
     ExtractionIssue as LegacyIssue,
