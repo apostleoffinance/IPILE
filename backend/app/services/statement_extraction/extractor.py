@@ -92,27 +92,68 @@ def _result(
     )
 
 
-def _has_explicitly_empty_activity(content: bytes) -> bool:
-    """Recognize affirmative no-activity statements without inventing rows."""
+def _has_explicitly_empty_activity_text(text: str) -> bool:
+    """Recognize explicit no-activity summaries without inferring transactions."""
     import re
-    from io import BytesIO
+    from decimal import Decimal, InvalidOperation
 
-    import pdfplumber
-
-    with pdfplumber.open(BytesIO(content)) as document:
-        text = "\n".join(page.extract_text() or "" for page in document.pages)
     normalized = " ".join(text.lower().split())
     explicit_empty = re.search(
         r"\b(no transactions?|no account activity|no transaction activity|"
         r"no debit or credit transactions|nil transactions?)\b",
         normalized,
     )
+    if explicit_empty:
+        return True
+
+    # Some banks show a zero-activity account as a summary row rather than
+    # printing a sentence such as "no transactions". Require the account
+    # summary headings and a row whose debit/credit totals are both zero and
+    # whose opening and closing balances are identical.
+    has_summary_headings = (
+        "accounts summary" in normalized
+        and re.search(r"\bdebits?\b", normalized)
+        and re.search(r"\bcredits?\b", normalized)
+        and re.search(r"\bopening balance\b", normalized)
+        and re.search(r"\bclosing balance\b", normalized)
+    )
+    if has_summary_headings:
+        summary_row = re.search(
+            r"\b(?:ngn|usd|gbp|eur)\s+"
+            r"([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+"
+            r"([\d,]+\.\d{2})\s+([\d,]+\.\d{2})",
+            text,
+            re.IGNORECASE,
+        )
+        if summary_row:
+            try:
+                opening, debits, credits, closing = (
+                    Decimal(value.replace(",", "")) for value in summary_row.groups()
+                )
+            except InvalidOperation:
+                pass
+            else:
+                if debits == 0 and credits == 0 and opening == closing:
+                    return True
+
+    # A minimal statement with only an opening balance and no activity columns.
     opening_only = (
         re.search(r"\bopening balance\b", normalized)
         and not re.search(r"\b(?:debit|credit|withdrawal|deposit)\b", normalized)
         and not re.search(r"\b\d{1,2}[/-][A-Za-z0-9]{2,8}[/-]\d{2,4}\b", normalized)
     )
-    return bool(explicit_empty or opening_only)
+    return bool(opening_only)
+
+
+def _has_explicitly_empty_activity(content: bytes) -> bool:
+    """Read selectable PDF text and detect a conservative zero-activity summary."""
+    from io import BytesIO
+
+    import pdfplumber
+
+    with pdfplumber.open(BytesIO(content)) as document:
+        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    return _has_explicitly_empty_activity_text(text)
 
 
 def extract_statement_document(
@@ -136,6 +177,20 @@ def extract_statement_document(
         )
         if profile.content_kind == PDFContentKind.EMPTY:
             raise ValueError("This PDF does not contain readable statement content.")
+        # Check selectable statement summaries before OCR routing. A scanned
+        # page may still contain a machine-readable zero-activity summary.
+        if _has_explicitly_empty_activity(content):
+            return _result(
+                ExtractionMethod.PDF_TEXT, (), metadata,
+                extra_issues=(ValidationIssue(
+                    code="no_transaction_activity",
+                    message=(
+                        "The statement appears valid but contains no transaction "
+                        "activity for the selected period. No transactions were created."
+                    ),
+                    severity="info",
+                ),),
+            )
         if profile.content_kind == PDFContentKind.SCANNED:
             ocr_rows = parse_ocr_statement(extract_pdf_ocr_text(content))
             transactions = tuple(
