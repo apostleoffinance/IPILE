@@ -145,7 +145,6 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
     lines = text.splitlines()
     currency = "NGN" if re.search(r"(?i)NGN|₦", text) else None
     rows: list[ImportRow] = []
-    rejected = 0
     for line_number, line in enumerate(lines, start=1):
         match = DATE_PATTERN.match(line)
         if not match:
@@ -153,12 +152,13 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
         remainder = line[match.end():]
         # PalmPay prints signed values in the Money In / Money Out columns.
         # Transaction IDs (including long numeric IDs) are unsigned and excluded.
-        amounts = list(re.finditer(
-            r"(?<![A-Za-z0-9])(?:[+\-]\s*)(?:₦\s*)?\d[\d,]*\.\d{2}(?!\d)",
-            remainder,
-        ))
+        amounts = list(
+            re.finditer(
+                r"(?<![A-Za-z0-9])(?:[+\-]\s*)(?:₦\s*)?\d[\d,]*\.\d{2}(?!\d)",
+                remainder,
+            )
+        )
         if len(amounts) != 1:
-            rejected += 1
             continue
         amount_match = amounts[0]
         raw_amount = re.sub(r"\s+", "", amount_match.group(0)).replace("₦", "")
@@ -168,7 +168,9 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
                 rejected += 1
                 continue
             description = remainder[:amount_match.start()].strip(" |:-")
-            if not description or re.search(r"(?i)^(?:total|opening|closing|balance)", description):
+            if not description or re.search(
+                r"(?i)^(?:total|opening|closing|balance)", description
+            ):
                 rejected += 1
                 continue
             tx_type = "income" if amount > 0 else "expense"
@@ -183,7 +185,7 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
                 currency=currency,
             ))
         except ValueError:
-            rejected += 1
+            continue
 
     if not rows:
         raise ValueError(
