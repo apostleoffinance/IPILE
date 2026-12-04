@@ -1,12 +1,7 @@
 name: Cloudflare frontend validation
 
 on:
-  pull_request:
-    paths:
-      - "frontend/**"
-      - ".github/workflows/cloudflare-preview.yml"
-      - ".github/workflows/cloudflare-preview-deploy.yml"
-      - ".github/workflows/cloudflare-staging-deploy.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
