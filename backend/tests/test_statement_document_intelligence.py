@@ -344,3 +344,14 @@ def test_statement_engine_routes_pdf_through_current_layout_extractor(monkeypatc
         ("income", Decimal("0.14"), Decimal("23.81")),
     ]
     assert all(row.currency == "NGN" for row in result.rows)
+
+def test_pdf_date_parser_supports_twelve_hour_am_pm_timestamps() -> None:
+    from app.services.statement_extraction.pdf_layout import _parse_date_time
+
+    morning_date, morning_datetime = _parse_date_time("11/19/2026 08:01:24 AM")
+    afternoon_date, afternoon_datetime = _parse_date_time("11/17/2026 01:13:33 PM")
+
+    assert morning_date.isoformat() == "2026-11-19"
+    assert morning_datetime.isoformat() == "2026-11-19T08:01:24"
+    assert afternoon_date.isoformat() == "2026-11-17"
+    assert afternoon_datetime.isoformat() == "2026-11-17T13:13:33"
