@@ -170,7 +170,6 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
             if not description or re.search(
                 r"(?i)^(?:total|opening|closing|balance)", description
             ):
-                rejected += 1
                 continue
             tx_type = "income" if amount > 0 else "expense"
             rows.append(_make_row(
