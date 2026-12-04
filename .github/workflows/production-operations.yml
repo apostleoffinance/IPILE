@@ -1,7 +1,7 @@
 name: IPÌLẸ̀ runtime health
 
+# Runtime checks stay scheduled and manually dispatchable.
 on:
-  pull_request:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
