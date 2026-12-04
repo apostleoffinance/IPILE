@@ -136,7 +136,7 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
     are eligible; unsigned identifiers and continuation lines are never amounts.
     """
     header = re.search(
-        r"(?i)money\\s*in\\s*\\(\\s*(?:NGN|N|₦)\\s*\\).*?money\\s*out\\s*\\(\\s*(?:NGN|N|₦)\\s*\\)",
+        r"(?i)money\s*in\s*\(\s*(?:NGN|N|₦)\s*\).*?money\s*out\s*\(\s*(?:NGN|N|₦)\s*\)",
         text,
     )
     if not header:
@@ -154,14 +154,14 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
         # PalmPay prints signed values in the Money In / Money Out columns.
         # Transaction IDs (including long numeric IDs) are unsigned and excluded.
         amounts = list(re.finditer(
-            r"(?<![A-Za-z0-9])(?:[+\\-]\\s*)(?:₦\\s*)?\\d[\\d,]*\\.\\d{2}(?!\\d)",
+            r"(?<![A-Za-z0-9])(?:[+\-]\s*)(?:₦\s*)?\d[\d,]*\.\d{2}(?!\d)",
             remainder,
         ))
         if len(amounts) != 1:
             rejected += 1
             continue
         amount_match = amounts[0]
-        raw_amount = re.sub(r"\\s+", "", amount_match.group(0)).replace("₦", "")
+        raw_amount = re.sub(r"\s+", "", amount_match.group(0)).replace("₦", "")
         try:
             amount = _parse_amount(raw_amount)
             if amount == 0:
