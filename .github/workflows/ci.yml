@@ -2,13 +2,9 @@ name: CI
 
 # Cloudflare Workers is the only production frontend deployment target.
 
-# Run validation automatically for pull requests and protected-branch pushes.
-# Keep manual dispatch available for explicit release checks.
+# Run the full validation suite manually when needed. Automatic push/PR
+# runs are disabled while GitHub-hosted runner provisioning is unavailable.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
