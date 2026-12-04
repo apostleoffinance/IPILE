@@ -387,7 +387,10 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
 
     class FakePage:
         height = 100
-        edges = []
+        edges = [
+            {"orientation": "v", "x0": x, "top": 7.5, "bottom": 12.5}
+            for x in (0, 10, 112, 240, 340, 440, 540, 560)
+        ]
 
         def extract_words(self, **_kwargs):
             return words
@@ -547,7 +550,10 @@ def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeyp
 
     class FakePage:
         height = 250
-        edges = []
+        edges = [
+            {"orientation": "v", "x0": x, "top": 7.5, "bottom": 12.5}
+            for x in (0, 10, 112, 240, 340, 440, 540, 560)
+        ]
 
         def extract_words(self, **_kwargs):
             return words
