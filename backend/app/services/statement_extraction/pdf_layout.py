@@ -81,19 +81,35 @@ def _find_header(
             and edge.get("top", float("inf")) <= line[0]["top"] + 2.5
             and edge.get("bottom", float("-inf")) >= line[0]["top"] - 2.5
         })
-        if len(grid_boundaries) == len(cells) + 1:
-            boundaries = grid_boundaries
+        if len(grid_boundaries) >= 2:
+            # Header words can be split or merged independently of the PDF's
+            # physical table cells. Match each semantic header to the grid
+            # columns containing its text instead of assuming one cell per
+            # pair of vertical edges.
+            positions = {}
+            for field, mapped in mapping.items():
+                _, cell_left, cell_right = cells[mapped.column_index]
+                left_edges = [edge for edge in grid_boundaries if edge <= cell_left + 1]
+                right_edges = [edge for edge in grid_boundaries if edge >= cell_right - 1]
+                left = max(left_edges) if left_edges else grid_boundaries[0]
+                right = min(right_edges) if right_edges else grid_boundaries[-1]
+                if right <= left:
+                    positions = {}
+                    break
+                positions[field] = (left, right)
+            if not positions:
+                continue
         else:
             # Fallback for text-only PDFs without visible table borders.
-            # Header text is often inset while row values are left-aligned.
+            # Place each boundary midway between adjacent semantic headers.
             boundaries = [0.0]
             for current, following in zip(cells, cells[1:]):
                 boundaries.append((current[2] + following[1]) / 2)
             boundaries.append(float("inf"))
-        positions: dict[ColumnField, tuple[float, float]] = {}
-        for field, mapped in mapping.items():
-            index = mapped.column_index
-            positions[field] = (boundaries[index], boundaries[index + 1])
+            positions = {
+                field: (boundaries[mapped.column_index], boundaries[mapped.column_index + 1])
+                for field, mapped in mapping.items()
+            }
         return line[0]["top"], positions
     return None
 
