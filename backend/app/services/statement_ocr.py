@@ -165,7 +165,6 @@ def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
         try:
             amount = _parse_amount(raw_amount)
             if amount == 0:
-                rejected += 1
                 continue
             description = remainder[:amount_match.start()].strip(" |:-")
             if not description or re.search(
