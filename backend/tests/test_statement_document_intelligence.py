@@ -243,3 +243,17 @@ def test_gtbank_statement_layout_extracts_two_reconciled_rows(monkeypatch) -> No
     assert "INTEREST CAPITALISED" in extracted[1].description
     assert extracted[0].running_balance == Decimal("23.67")
     assert extracted[1].running_balance == Decimal("23.81")
+
+
+def test_palmpay_transaction_detail_header_is_mapped_to_description() -> None:
+    from app.services.statement_extraction.field_mapping import map_statement_columns
+
+    mapping = map_statement_columns([
+        "Transaction Date", "Transaction Detail", "Money In (NGN)",
+        "Money Out (NGN)", "Transaction ID",
+    ])
+    assert mapping[ColumnField.TRANSACTION_DATE].column_index == 0
+    assert mapping[ColumnField.DESCRIPTION].column_index == 1
+    assert mapping[ColumnField.CREDIT].column_index == 2
+    assert mapping[ColumnField.DEBIT].column_index == 3
+    assert mapping[ColumnField.REFERENCE].column_index == 4
