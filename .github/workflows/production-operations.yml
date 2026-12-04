@@ -1,6 +1,7 @@
 name: IPÌLẸ̀ runtime health
 
-# Runtime checks stay scheduled and manually dispatchable.
+# Runtime health remains on its 15-minute schedule and can be run manually.
+# Pull-request runs are disabled to avoid provisioning a runner for every PR.
 on:
   schedule:
     - cron: "*/15 * * * *"

@@ -152,8 +152,14 @@ def _has_explicitly_empty_activity(content: bytes) -> bool:
 
     import pdfplumber
 
-    with pdfplumber.open(BytesIO(content)) as document:
-        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    try:
+        with pdfplumber.open(BytesIO(content)) as document:
+            text = "\n".join(page.extract_text() or "" for page in document.pages)
+    except Exception:
+        # Empty-activity detection is a conservative pre-check, not the PDF
+        # parser of record. If this optional text pass cannot read the file,
+        # let the normal extraction/validation path decide its outcome.
+        return False
     return _text_confirms_empty_activity(text)
 
 
