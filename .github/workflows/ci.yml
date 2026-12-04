@@ -2,9 +2,10 @@ name: CI
 
 # Cloudflare Workers is the only production frontend deployment target.
 
+# Run the full validation suite manually when needed. Automatic push/PR
+# runs are disabled while GitHub-hosted runner provisioning is unavailable.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   backend:
