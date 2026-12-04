@@ -125,7 +125,19 @@ export default function ImportPage() {
       attempts += 1;
       if (attempts >= 45) {
         window.clearInterval(timer);
-        if (active) setStatementPollWarning(true);
+        if (active) {
+          setStatementPollWarning(true);
+          setResult((current) => current && current.id === result.id && current.status === "processing"
+            ? {
+                ...current,
+                status: "failed",
+                result: {
+                  ...current.result,
+                  error: "Statement processing has not completed. Check the status again before uploading another copy. Your transactions and balances have not been changed.",
+                },
+              }
+            : current);
+        }
         return;
       }
       void poll();
@@ -707,7 +719,10 @@ export default function ImportPage() {
                     {result.status === "processing" ? (
                       <div className="space-y-2"><p className="text-sm text-muted">{statementPollWarning ? "This statement is still queued, but processing has taken longer than expected. The processing service may be unavailable. Your transactions and balances have not been changed." : result.result?.processing_stage === "retrying" ? "The processor encountered a temporary issue and is retrying this statement safely." : result.result?.processing_stage === "processing" ? "The statement is being extracted and validated in the background. This page will update automatically." : "Your statement has been safely received and queued. Extraction will begin when the processing service picks it up."} No transactions have been posted to your ledger.</p>{statementPollWarning ? <Button type="button" size="sm" variant="outline" onClick={() => void onRefreshStatementStatus()}>Check processing status</Button> : null}</div>
                     ) : result.status === "failed" ? (
-                      <p role="alert" className="text-sm text-red-700">{result.result?.error || "Statement extraction failed. No transactions were staged or posted."}</p>
+                      <div className="space-y-2">
+                        <p role="alert" className="text-sm text-red-700">{result.result?.error || "Statement extraction failed. No transactions were staged or posted."}</p>
+                        {statementPollWarning ? <Button type="button" size="sm" variant="outline" onClick={() => void onRefreshStatementStatus()}>Check processing status</Button> : null}
+                      </div>
                     ) : result.status === "needs_section_selection" ? (
                       <>
                         <p>This statement contains more than one account. Choose which account section you want IPÌLẸ̀ to extract and review. This prevents transactions from different bank accounts being mixed together.</p>
