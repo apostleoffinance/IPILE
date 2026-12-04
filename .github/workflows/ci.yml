@@ -2,10 +2,9 @@ name: CI
 
 # Cloudflare Workers is the only production frontend deployment target.
 
+# Keep full validation available on demand while hosted runner provisioning is unavailable.
 on:
-  push:
-  pull_request:
-
+  workflow_dispatch:
 jobs:
   backend:
     runs-on: ubuntu-latest
