@@ -154,6 +154,38 @@ def test_plural_debit_and_credit_headers_are_mapped() -> None:
     assert mapping[ColumnField.DESCRIPTION].column_index == 7
 
 
+def test_header_grid_mapping_does_not_assume_one_grid_cell_per_header_group() -> None:
+    from app.services.statement_extraction.pdf_layout import _find_header
+
+    words = [
+        {"text": "Trans.", "x0": 20, "x1": 43, "top": 100},
+        {"text": "Date", "x0": 45, "x1": 63, "top": 100},
+        {"text": "Reference", "x0": 176, "x1": 214, "top": 100},
+        {"text": "Debits", "x0": 274, "x1": 297, "top": 100},
+        {"text": "Credits", "x0": 363, "x1": 389, "top": 100},
+        {"text": "Balance", "x0": 452, "x1": 481, "top": 100},
+        {"text": "Originating", "x0": 532, "x1": 571, "top": 100},
+        {"text": "Branch", "x0": 573, "x1": 599, "top": 100},
+        {"text": "Remarks", "x0": 712, "x1": 744, "top": 100},
+    ]
+
+    class Page:
+        # More physical boundaries than semantic headers because adjacent
+        # words such as "Trans. Date" and "Originating Branch" are grouped.
+        edges = [
+            {"orientation": "v", "x0": x, "top": 98, "bottom": 104}
+            for x in (5, 77, 150, 240, 331, 421, 511, 620, 680, 750, 837)
+        ]
+
+    found = _find_header(words, page=Page())
+    assert found is not None
+    _, columns = found
+    assert columns[ColumnField.TRANSACTION_DATE] == (5, 77)
+    assert columns[ColumnField.DEBIT] == (240, 331)
+    assert columns[ColumnField.CREDIT] == (331, 421)
+    assert columns[ColumnField.BALANCE] == (421, 511)
+
+
 def test_gtbank_statement_layout_extracts_two_reconciled_rows(monkeypatch) -> None:
     from app.services.statement_extraction import pdf_layout
     from app.services.statement_extraction.models import TransactionDirection
