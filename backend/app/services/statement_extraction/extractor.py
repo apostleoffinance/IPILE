@@ -178,6 +178,21 @@ def extract_statement_document(
         )
         if profile.content_kind == PDFContentKind.EMPTY:
             raise ValueError("This PDF does not contain readable statement content.")
+        # Detect machine-readable zero-activity summaries before choosing the
+        # OCR path. Some bank PDFs have scanned transaction pages but a
+        # selectable account-summary page.
+        if _has_explicitly_empty_activity(content):
+            return _result(
+                ExtractionMethod.PDF_TEXT, (), metadata,
+                extra_issues=(ValidationIssue(
+                    code="no_transaction_activity",
+                    message=(
+                        "The statement appears valid but contains no transaction "
+                        "activity for the selected period. No transactions were created."
+                    ),
+                    severity="info",
+                ),),
+            )
         if profile.content_kind == PDFContentKind.SCANNED:
             ocr_rows = parse_ocr_statement(extract_pdf_ocr_text(content))
             transactions = tuple(
