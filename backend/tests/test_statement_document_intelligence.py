@@ -345,6 +345,7 @@ def test_statement_engine_routes_pdf_through_current_layout_extractor(monkeypatc
     ]
     assert all(row.currency == "NGN" for row in result.rows)
 
+
 def test_pdf_date_parser_supports_twelve_hour_am_pm_timestamps() -> None:
     from app.services.statement_extraction.pdf_layout import _parse_date_time
 
@@ -355,6 +356,7 @@ def test_pdf_date_parser_supports_twelve_hour_am_pm_timestamps() -> None:
     assert morning_datetime.isoformat() == "2026-11-19T08:01:24"
     assert afternoon_date.isoformat() == "2026-11-17"
     assert afternoon_datetime.isoformat() == "2026-11-17T13:13:33"
+
 
 def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(monkeypatch) -> None:
     from app.services.statement_extraction import pdf_layout
@@ -373,10 +375,12 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
         word("Money", 350, 380, 10), word("Out", 382, 400, 10),
         word("(NGN)", 402, 430, 10),
         word("Transaction", 450, 510, 10), word("ID", 512, 525, 10),
-        word("11/19/2026", 10, 66, 20), word("08:01:24", 68, 99, 20),\n        word("AM", 101, 114, 20),
+        word("11/19/2026", 10, 66, 20), word("08:01:24", 68, 99, 20),
+        word("AM", 101, 114, 20),
         word("Top up Airtime", 120, 220, 20),
         word("-300.00", 350, 410, 20), word("7104", 450, 480, 20),
-        word("11/17/2026", 10, 66, 40), word("01:12:44", 68, 99, 40),\n        word("PM", 101, 114, 40),
+        word("11/17/2026", 10, 66, 40), word("01:12:44", 68, 99, 40),
+        word("PM", 101, 114, 40),
         word("Received from customer", 120, 240, 40),
         word("+58000.00", 250, 320, 40), word("603e2cnt2b08", 450, 525, 40),
     ]
@@ -419,6 +423,7 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
     assert extracted[1].amount == Decimal("58000.00")
     assert extracted[1].description == "Received from customer"
     assert extracted[1].reference == "603e2cnt2b08"
+
 
 def test_text_pdf_does_not_fall_back_to_ocr_when_table_layout_is_unrecognized(
     monkeypatch,
