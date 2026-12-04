@@ -373,10 +373,10 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
         word("Money", 350, 380, 10), word("Out", 382, 400, 10),
         word("(NGN)", 402, 430, 10),
         word("Transaction", 450, 510, 10), word("ID", 512, 525, 10),
-        word("11/19/2026 08:01:24 AM", 10, 105, 20),
+        word("11/19/2026", 10, 66, 20), word("08:01:24", 68, 99, 20),\n        word("AM", 101, 114, 20),
         word("Top up Airtime", 120, 220, 20),
         word("-300.00", 350, 410, 20), word("7104", 450, 480, 20),
-        word("11/17/2026 01:12:44 PM", 10, 105, 40),
+        word("11/17/2026", 10, 66, 40), word("01:12:44", 68, 99, 40),\n        word("PM", 101, 114, 40),
         word("Received from customer", 120, 240, 40),
         word("+58000.00", 250, 320, 40), word("603e2cnt2b08", 450, 525, 40),
     ]
@@ -419,3 +419,34 @@ def test_palmpay_pdf_layout_extracts_money_in_and_out_not_header_identifiers(mon
     assert extracted[1].amount == Decimal("58000.00")
     assert extracted[1].description == "Received from customer"
     assert extracted[1].reference == "603e2cnt2b08"
+
+def test_text_pdf_does_not_fall_back_to_ocr_when_table_layout_is_unrecognized(monkeypatch) -> None:
+    from app.services.statement_extraction import extractor
+    from app.services.statement_extraction.document_intelligence import (
+        PDFContentKind,
+        PDFDocumentProfile,
+    )
+
+    profile = PDFDocumentProfile(
+        page_count=1,
+        pages=(),
+        content_kind=PDFContentKind.TEXT,
+        has_selectable_text=True,
+        has_tables=False,
+        scanned_page_numbers=(),
+    )
+    monkeypatch.setattr(extractor, "inspect_pdf_document", lambda _content: profile)
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: False)
+    monkeypatch.setattr(extractor, "extract_pdf_layout_transactions", lambda _content: ())
+    monkeypatch.setattr(
+        extractor,
+        "parse_statement_document",
+        lambda *_args: pytest.fail("Selectable-text PDF must not be sent through OCR fallback"),
+    )
+
+    result = extractor.extract_statement_document(b"selectable-pdf", "pdf")
+
+    assert result.method.value == "pdf_text"
+    assert result.transactions == ()
+    assert result.status.value == "incomplete"
+    assert any(issue.code == "no_recognized_transaction_table" for issue in result.issues)
