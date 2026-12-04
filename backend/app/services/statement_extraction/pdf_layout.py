@@ -58,7 +58,7 @@ def _header_cells(words: list[dict]) -> list[tuple[str, float, float]]:
 
 
 def _find_header(
-    page_words: list[dict],
+    page_words: list[dict], page=None,
 ) -> tuple[float, dict[ColumnField, tuple[float, float]]] | None:
     for line in _group_words(page_words):
         cells = _header_cells(line)
@@ -71,15 +71,25 @@ def _find_header(
         ))
         if not (has_date and has_money):
             continue
-        # Header text is often inset within its table column while row values
-        # are left-aligned closer to the cell edge. Use whitespace midpoints
-        # between header cells as column boundaries, and allow the first data
-        # column to begin at the page edge. This handles statements such as
-        # GTBank where transaction dates begin left of the "Trans. Date" label.
-        boundaries = [0.0]
-        for current, following in zip(cells, cells[1:]):
-            boundaries.append((current[2] + following[1]) / 2)
-        boundaries.append(float("inf"))
+        # Prefer actual table grid edges when the PDF exposes them. Bank
+        # statements often right-align headings (for example "Remarks") while
+        # transaction values are left-aligned at the cell boundary.
+        grid_boundaries = sorted({
+            round(edge["x0"], 2)
+            for edge in (getattr(page, "edges", []) or [])
+            if edge.get("orientation") == "v"
+            and edge.get("top", float("inf")) <= line[0]["top"] + 2.5
+            and edge.get("bottom", float("-inf")) >= line[0]["top"] - 2.5
+        })
+        if len(grid_boundaries) == len(cells) + 1:
+            boundaries = grid_boundaries
+        else:
+            # Fallback for text-only PDFs without visible table borders.
+            # Header text is often inset while row values are left-aligned.
+            boundaries = [0.0]
+            for current, following in zip(cells, cells[1:]):
+                boundaries.append((current[2] + following[1]) / 2)
+            boundaries.append(float("inf"))
         positions: dict[ColumnField, tuple[float, float]] = {}
         for field, mapped in mapping.items():
             index = mapped.column_index
@@ -212,7 +222,7 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
             words = page.extract_words(x_tolerance=1, y_tolerance=2) or []
             if not words:
                 continue
-            header = _find_header(words)
+            header = _find_header(words, page=page)
             if header:
                 carried_layout = header
                 header_y, columns = header
