@@ -133,3 +133,159 @@ def test_pdf_date_parser_supports_bank_month_hyphen_format() -> None:
 def test_pdf_amount_parser_supports_currency_codes_and_symbols() -> None:
     assert _parse_cell_amount("NGN 1,250.50") == Decimal("1250.50")
     assert _parse_cell_amount("$2,500.00") == Decimal("2500.00")
+
+
+
+def test_amount_parser_accepts_leading_decimal_bank_amounts() -> None:
+    assert _parse_cell_amount(".01") == Decimal("0.01")
+    assert _parse_cell_amount(".14") == Decimal("0.14")
+
+
+def test_plural_debit_and_credit_headers_are_mapped() -> None:
+    from app.services.statement_extraction.field_mapping import map_statement_columns
+
+    mapping = map_statement_columns([
+        "Trans. Date", "Value Date", "Reference", "Debits",
+        "Credits", "Balance", "Originating Branch", "Remarks",
+    ])
+    assert mapping[ColumnField.TRANSACTION_DATE].column_index == 0
+    assert mapping[ColumnField.DEBIT].column_index == 3
+    assert mapping[ColumnField.CREDIT].column_index == 4
+    assert mapping[ColumnField.DESCRIPTION].column_index == 7
+
+
+def test_header_grid_mapping_does_not_assume_one_grid_cell_per_header_group() -> None:
+    from app.services.statement_extraction.pdf_layout import _find_header
+
+    words = [
+        {"text": "Trans.", "x0": 20, "x1": 43, "top": 100},
+        {"text": "Date", "x0": 45, "x1": 63, "top": 100},
+        {"text": "Reference", "x0": 176, "x1": 214, "top": 100},
+        {"text": "Debits", "x0": 274, "x1": 297, "top": 100},
+        {"text": "Credits", "x0": 363, "x1": 389, "top": 100},
+        {"text": "Balance", "x0": 452, "x1": 481, "top": 100},
+        {"text": "Originating", "x0": 532, "x1": 571, "top": 100},
+        {"text": "Branch", "x0": 573, "x1": 599, "top": 100},
+        {"text": "Remarks", "x0": 712, "x1": 744, "top": 100},
+    ]
+
+    class Page:
+        # More physical boundaries than semantic headers because adjacent
+        # words such as "Trans. Date" and "Originating Branch" are grouped.
+        edges = [
+            {"orientation": "v", "x0": x, "top": 98, "bottom": 104}
+            for x in (5, 77, 150, 240, 331, 421, 511, 620, 680, 750, 837)
+        ]
+
+    found = _find_header(words, page=Page())
+    assert found is not None
+    _, columns = found
+    assert columns[ColumnField.TRANSACTION_DATE] == (5, 77)
+    assert columns[ColumnField.DEBIT] == (240, 331)
+    assert columns[ColumnField.CREDIT] == (331, 421)
+    assert columns[ColumnField.BALANCE] == (421, 511)
+
+
+def test_gtbank_statement_layout_extracts_two_reconciled_rows(monkeypatch) -> None:
+    from app.services.statement_extraction import pdf_layout
+    from app.services.statement_extraction.models import TransactionDirection
+
+    def word(text, x0, x1, top):
+        return {"text": text, "x0": x0, "x1": x1, "top": top}
+
+    header = [
+        word("Trans.", 20.734, 43.406, 179.104),
+        word("Date", 45.630, 62.526, 179.104),
+        word("Value", 94.103, 114.559, 179.104),
+        word("Date", 116.783, 133.679, 179.104),
+        word("Reference", 176.733, 213.637, 179.104),
+        word("Debits", 274.175, 296.847, 179.104),
+        word("Credits", 363.169, 388.505, 179.104),
+        word("Balance", 451.711, 480.615, 179.104),
+        word("Originating", 532.398, 571.078, 179.104),
+        word("Branch", 573.302, 598.646, 179.104),
+        word("Remarks", 712.109, 744.109, 179.104),
+    ]
+    rows = [
+        word("30-Nov-2026", 8.0, 54.24, 197.976),
+        word("30-Nov-2026", 80.261, 126.501, 197.976),
+        word("'", 152.522, 154.05, 197.976),
+        word(".01", 282.88, 294.0, 197.976),
+        word("23.67", 459.084, 479.1, 197.976),
+        word("ABULE-EGBA", 513.826, 564.954, 197.976),
+        word("WITHHOLDING", 622.217, 679.105, 193.352),
+        word("TAX", 681.329, 696.889, 193.352),
+        word("0210452720:WTax.Pd:01-11-2026to", 699.113, 828.521, 193.352),
+        word("30-11-2026", 622.217, 663.129, 202.6),
+        word("Interest", 665.353, 692.033, 202.6),
+        word("run", 694.257, 705.817, 202.6),
+        word("30-Nov-2026", 8.0, 54.24, 216.848),
+        word("30-Nov-2026", 80.261, 126.501, 216.848),
+        word("'", 152.522, 154.05, 216.848),
+        word(".14", 373.206, 384.326, 216.848),
+        word("23.81", 459.084, 479.1, 216.848),
+        word("ABULE-EGBA", 513.826, 564.954, 216.848),
+        word("INTEREST", 622.217, 661.777, 216.848),
+        word("CAPITALISED", 664.001, 716.017, 216.848),
+        word("0210452720:Int.Pd:01-11-2026", 718.241, 828.985, 216.848),
+        word("to", 622.217, 628.889, 226.096),
+        word("30-11-2026", 631.113, 672.025, 226.096),
+        word("Interest", 674.249, 700.929, 226.096),
+        word("run", 703.153, 714.713, 226.096),
+    ]
+
+    class FakePage:
+        height = 595
+        edges = [
+            {"orientation": "v", "x0": x, "top": 175.5, "bottom": 189.7}
+            for x in (5.5, 77.8, 150.0, 240.3, 330.7, 421.0, 511.3, 619.7, 836.5)
+        ]
+
+        def extract_words(self, **_kwargs):
+            return header + rows
+
+        def extract_text(self):
+            return (
+                "Currency NIGERIAN NAIRA\\n"
+                "Trans. Date Value Date Reference Debits Credits Balance "
+                "Originating Branch Remarks"
+            )
+
+    class FakeDocument:
+        pages = [FakePage()]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(pdf_layout.pdfplumber, "open", lambda _content: FakeDocument())
+    extracted = pdf_layout.extract_pdf_layout_transactions(b"synthetic-gtbank-layout")
+
+    assert len(extracted) == 2
+    assert extracted[0].transaction_date.isoformat() == "2026-11-30"
+    assert extracted[0].amount == Decimal("0.01")
+    assert extracted[0].direction == TransactionDirection.DEBIT
+    assert extracted[0].currency == "NGN"
+    assert "WITHHOLDING TAX" in extracted[0].description
+    assert extracted[1].amount == Decimal("0.14")
+    assert extracted[1].direction == TransactionDirection.CREDIT
+    assert extracted[1].currency == "NGN"
+    assert "INTEREST CAPITALISED" in extracted[1].description
+    assert extracted[0].running_balance == Decimal("23.67")
+    assert extracted[1].running_balance == Decimal("23.81")
+
+
+def test_palmpay_transaction_detail_header_is_mapped_to_description() -> None:
+    from app.services.statement_extraction.field_mapping import map_statement_columns
+
+    mapping = map_statement_columns([
+        "Transaction Date", "Transaction Detail", "Money In (NGN)",
+        "Money Out (NGN)", "Transaction ID",
+    ])
+    assert mapping[ColumnField.TRANSACTION_DATE].column_index == 0
+    assert mapping[ColumnField.DESCRIPTION].column_index == 1
+    assert mapping[ColumnField.CREDIT].column_index == 2
+    assert mapping[ColumnField.DEBIT].column_index == 3
+    assert mapping[ColumnField.REFERENCE].column_index == 4

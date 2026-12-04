@@ -27,7 +27,7 @@ DATE_TIME_RE = re.compile(
     r"\d{4}[/-]\d{1,2}[/-]\d{1,2})"
     r"(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?\s*$"
 )
-AMOUNT_RE = re.compile(r"\(?-?\d[\d,]*(?:\.\d{1,4})?\)?")
+AMOUNT_RE = re.compile(r"\(?-?(?:\d[\d,]*(?:\.\d{1,4})?|\.\d{1,4})\)?")
 
 
 def _group_words(words: list[dict], *, y_tolerance: float = 2.5) -> list[list[dict]]:
@@ -58,7 +58,7 @@ def _header_cells(words: list[dict]) -> list[tuple[str, float, float]]:
 
 
 def _find_header(
-    page_words: list[dict],
+    page_words: list[dict], page=None,
 ) -> tuple[float, dict[ColumnField, tuple[float, float]]] | None:
     for line in _group_words(page_words):
         cells = _header_cells(line)
@@ -71,13 +71,45 @@ def _find_header(
         ))
         if not (has_date and has_money):
             continue
-        positions: dict[ColumnField, tuple[float, float]] = {}
-        for field, mapped in mapping.items():
-            index = mapped.column_index
-            positions[field] = (
-                cells[index][1],
-                cells[index + 1][1] if index + 1 < len(cells) else float("inf"),
-            )
+        # Prefer actual table grid edges when the PDF exposes them. Bank
+        # statements often right-align headings (for example "Remarks") while
+        # transaction values are left-aligned at the cell boundary.
+        grid_boundaries = sorted({
+            round(edge["x0"], 2)
+            for edge in (getattr(page, "edges", []) or [])
+            if edge.get("orientation") == "v"
+            and edge.get("top", float("inf")) <= line[0]["top"] + 2.5
+            and edge.get("bottom", float("-inf")) >= line[0]["top"] - 2.5
+        })
+        if len(grid_boundaries) >= 2:
+            # Header words can be split or merged independently of the PDF's
+            # physical table cells. Match each semantic header to the grid
+            # columns containing its text instead of assuming one cell per
+            # pair of vertical edges.
+            positions = {}
+            for field, mapped in mapping.items():
+                _, cell_left, cell_right = cells[mapped.column_index]
+                left_edges = [edge for edge in grid_boundaries if edge <= cell_left + 1]
+                right_edges = [edge for edge in grid_boundaries if edge >= cell_right - 1]
+                left = max(left_edges) if left_edges else grid_boundaries[0]
+                right = min(right_edges) if right_edges else grid_boundaries[-1]
+                if right <= left:
+                    positions = {}
+                    break
+                positions[field] = (left, right)
+            if not positions:
+                continue
+        else:
+            # Fallback for text-only PDFs without visible table borders.
+            # Place each boundary midway between adjacent semantic headers.
+            boundaries = [0.0]
+            for current, following in zip(cells, cells[1:]):
+                boundaries.append((current[2] + following[1]) / 2)
+            boundaries.append(float("inf"))
+            positions = {
+                field: (boundaries[mapped.column_index], boundaries[mapped.column_index + 1])
+                for field, mapped in mapping.items()
+            }
         return line[0]["top"], positions
     return None
 
@@ -157,6 +189,20 @@ def _cell_currency(headers: list[str]) -> str | None:
     return None
 
 
+def _document_currency(text: str) -> str | None:
+    """Resolve a statement currency from explicit account metadata."""
+    normalized = " ".join(text.upper().split())
+    for marker, currency in (
+        ("NIGERIAN NAIRA", "NGN"), ("NGN", "NGN"), ("₦", "NGN"),
+        ("US DOLLAR", "USD"), ("UNITED STATES DOLLAR", "USD"), ("USD", "USD"), ("$", "USD"),
+        ("BRITISH POUND", "GBP"), ("GBP", "GBP"), ("£", "GBP"),
+        ("EURO", "EUR"), ("EUR", "EUR"), ("€", "EUR"),
+    ):
+        if marker in normalized:
+            return currency
+    return None
+
+
 def _detect_account_section(text: str) -> str | None:
     for line in text.splitlines():
         candidate = " ".join(line.split()).strip(" :-")
@@ -192,12 +238,12 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
             words = page.extract_words(x_tolerance=1, y_tolerance=2) or []
             if not words:
                 continue
-            header = _find_header(words)
+            header = _find_header(words, page=page)
             if header:
                 carried_layout = header
                 header_y, columns = header
                 header_words = [word for word in words if abs(word["top"] - header_y) <= 2.5]
-                carried_currency = _cell_currency([word["text"] for word in header_words])
+                carried_currency = _cell_currency([word["text"] for word in header_words]) or _document_currency(page_text)
             elif carried_layout is not None:
                 header_y, columns = 0.0, carried_layout[1]
             else:
