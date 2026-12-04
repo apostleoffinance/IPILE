@@ -143,3 +143,28 @@ def test_zero_activity_detection_does_not_treat_transaction_table_as_empty() -> 
     2026-10-02 Transfer 25.00
     """
     assert not _text_confirms_empty_activity(text)
+
+
+
+def test_zero_activity_summary_is_checked_before_scanned_pdf_ocr(monkeypatch) -> None:
+    from app.services.statement_extraction import extractor
+
+    monkeypatch.setattr(
+        extractor,
+        "inspect_pdf_document",
+        lambda _content: PDFDocumentProfile(
+            page_count=2, pages=(), content_kind=PDFContentKind.SCANNED,
+            has_selectable_text=False, has_tables=False, scanned_page_numbers=(1, 2),
+        ),
+    )
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: True)
+    monkeypatch.setattr(
+        extractor,
+        "extract_pdf_ocr_text",
+        lambda _content: (_ for _ in ()).throw(AssertionError("OCR should not run")),
+    )
+
+    result = extract_statement_document(b"synthetic-pdf", "pdf")
+    assert result.status == ExtractionStatus.NEEDS_REVIEW
+    assert result.transactions == ()
+    assert "no_transaction_activity" in {issue.code for issue in result.issues}
