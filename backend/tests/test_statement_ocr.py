@@ -224,3 +224,52 @@ def test_ocr_parser_supports_month_name_date() -> None:
     rows = parse_ocr_statement("30-Nov-2026 ATM WITHDRAWAL 1,000.00 DR")
     assert rows[0].date == date(2026, 11, 30)
     assert rows[0].type == "expense"
+
+
+def test_ocr_parser_uses_signed_money_columns_and_ignores_palmpay_identifiers() -> None:
+    text = """
+    Account Statement
+    Phone Number 081 3308 8050
+    Account Number 813 308 8050
+    Total Money In ₦651,000.00
+    Total Money Out ₦650,800.00
+    Transaction Date Transaction Detail Money In (NGN) Money Out (NGN) Transaction ID
+    11/19/2026 08:01:24 AM Top up Airtime -300.00 7104
+    11/17/2026 01:13:33 PM Electronic Money Transfer -50.00 20261117109213335163
+    Levy 8736228
+    11/17/2026 01:13:26 PM Send to OLAOLUWA -608000.00 033e2cp05d00
+    EMMANUEL TUNMISE
+    11/17/2026 01:12:44 PM Received from +58000.00 603e2cnt2b08
+    OLUWAFEYIKEMI OLUWATOBILOBA
+    11/17/2026 01:00:28 PM Received from +250000.00 603e2c3d680a
+    11/17/2026 12:56:13 PM Disbursement-Installment loan +300000.00 CAL3e2bw95a06
+    11/17/2026 11:50:34 AM Repayment-Installment loan -22400.00 j73e28uw1102
+    """
+    rows = parse_ocr_statement(text)
+
+    assert len(rows) == 7
+    assert [row.amount for row in rows] == [
+        Decimal("300.00"),
+        Decimal("50.00"),
+        Decimal("608000.00"),
+        Decimal("58000.00"),
+        Decimal("250000.00"),
+        Decimal("300000.00"),
+        Decimal("22400.00"),
+    ]
+    assert [row.type for row in rows] == [
+        "expense", "expense", "expense", "income", "income", "income", "expense"
+    ]
+    assert all(row.currency == "NGN" for row in rows)
+    assert all("081 3308 8050" not in (row.description or "") for row in rows)
+    assert all("813 308 8050" not in (row.description or "") for row in rows)
+
+
+def test_ocr_parser_rejects_palmpay_rows_without_signed_money_values() -> None:
+    text = """
+    Phone Number 081 3308 8050
+    Transaction Date Transaction Detail Money In (NGN) Money Out (NGN) Transaction ID
+    11/19/2026 08:01:24 AM Top up Airtime 08133088050 133e5nky9c0511136406
+    """
+    with pytest.raises(ValueError, match="No phone numbers or transaction identifiers"):
+        parse_ocr_statement(text)
