@@ -128,8 +128,76 @@ def _parse_date(raw_date: str):
     return None
 
 
+def _parse_columnar_money_in_out(text: str) -> list[ImportRow] | None:
+    """Parse statements with explicit Money In / Money Out columns.
+
+    These layouts place phone/account numbers and transaction IDs beside the
+    monetary columns. Only signed decimal values on a dated transaction row
+    are eligible; unsigned identifiers and continuation lines are never amounts.
+    """
+    header = re.search(
+        r"(?i)money\\s*in\\s*\\(\\s*(?:NGN|N|₦)\\s*\\).*?money\\s*out\\s*\\(\\s*(?:NGN|N|₦)\\s*\\)",
+        text,
+    )
+    if not header:
+        return None
+
+    lines = text.splitlines()
+    currency = "NGN" if re.search(r"(?i)NGN|₦", text) else None
+    rows: list[ImportRow] = []
+    rejected = 0
+    for line_number, line in enumerate(lines, start=1):
+        match = DATE_PATTERN.match(line)
+        if not match:
+            continue
+        remainder = line[match.end():]
+        # PalmPay prints signed values in the Money In / Money Out columns.
+        # Transaction IDs (including long numeric IDs) are unsigned and excluded.
+        amounts = list(re.finditer(
+            r"(?<![A-Za-z0-9])(?:[+\\-]\\s*)(?:₦\\s*)?\\d[\\d,]*\\.\\d{2}(?!\\d)",
+            remainder,
+        ))
+        if len(amounts) != 1:
+            rejected += 1
+            continue
+        amount_match = amounts[0]
+        raw_amount = re.sub(r"\\s+", "", amount_match.group(0)).replace("₦", "")
+        try:
+            amount = _parse_amount(raw_amount)
+            if amount == 0:
+                rejected += 1
+                continue
+            description = remainder[:amount_match.start()].strip(" |:-")
+            if not description or re.search(r"(?i)^(?:total|opening|closing|balance)", description):
+                rejected += 1
+                continue
+            tx_type = "income" if amount > 0 else "expense"
+            rows.append(_make_row(
+                raw_date=match.group(1),
+                amount=amount,
+                tx_type=tx_type,
+                description=description,
+                external_id=None,
+                merchant=description,
+                row_index=line_number,
+                currency=currency,
+            ))
+        except ValueError:
+            rejected += 1
+
+    if not rows:
+        raise ValueError(
+            "We could not confidently identify Money In / Money Out transaction rows. "
+            "No phone numbers or transaction identifiers were imported as amounts."
+        )
+    return rows
+
+
 def parse_ocr_statement(text: str) -> list[ImportRow]:
     """Reconstruct OCR continuation lines; direction is only accepted when explicit."""
+    columnar_rows = _parse_columnar_money_in_out(text)
+    if columnar_rows is not None:
+        return columnar_rows
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     grouped: list[tuple[int, str, list[str]]] = []
     for line_number, line in enumerate(lines, start=1):
