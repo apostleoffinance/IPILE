@@ -222,6 +222,7 @@ def extract_statement_document(
             if profile.content_kind == PDFContentKind.TEXT:
                 return _result(
                     ExtractionMethod.PDF_TEXT, (), metadata,
+                    summary=summary,
                     extra_issues=(ValidationIssue(
                         code="no_recognized_transaction_table",
                         message=(
@@ -249,6 +250,7 @@ def extract_statement_document(
             if _has_explicitly_empty_activity(content):
                 return _result(
                     ExtractionMethod.PDF_TEXT, (), metadata,
+                    summary=summary,
                     extra_issues=(ValidationIssue(
                         code="no_transaction_activity",
                         message=(

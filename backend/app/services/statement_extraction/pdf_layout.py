@@ -321,8 +321,13 @@ def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
     """Read explicit statement totals only; never infer totals from transaction rows."""
     import re
 
-    with pdfplumber.open(BytesIO(content)) as document:
-        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    try:
+        with pdfplumber.open(BytesIO(content)) as document:
+            text = "\n".join(page.extract_text() or "" for page in document.pages)
+    except Exception:
+        # Summary extraction is optional; unreadable or absent totals remain
+        # unknown and therefore cannot be treated as a successful reconciliation.
+        return StatementSummary()
 
     patterns = {
         "credits": (
