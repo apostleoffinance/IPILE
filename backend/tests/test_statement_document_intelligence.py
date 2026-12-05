@@ -594,3 +594,33 @@ def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeyp
         row.direction in {TransactionDirection.CREDIT, TransactionDirection.DEBIT}
         for row in extracted
     )
+
+
+
+def test_pdf_statement_summary_extracts_explicit_palmpay_totals(monkeypatch) -> None:
+    from app.services.statement_extraction import pdf_layout
+
+    class FakePage:
+        def extract_text(self):
+            return (
+                "Phone Number 08133088050\\n"
+                "Total Money In NGN 651000.00\\n"
+                "Total Money Out NGN 650800.00\\n"
+                "Transaction Date Transaction Detail Money In (NGN) Money Out (NGN)"
+            )
+
+    class FakeDocument:
+        pages = [FakePage()]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(pdf_layout.pdfplumber, "open", lambda _content: FakeDocument())
+    summary = pdf_layout.extract_pdf_statement_summary(b"palmpay-summary-fixture")
+
+    assert summary.total_credits == Decimal("651000.00")
+    assert summary.total_debits == Decimal("650800.00")
+    assert summary.currency == "NGN"

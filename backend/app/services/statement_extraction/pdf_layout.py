@@ -16,6 +16,7 @@ from app.services.statement_extraction.field_mapping import (
 )
 from app.services.statement_extraction.models import (
     ExtractedTransaction,
+    StatementSummary,
     TransactionDirection,
 )
 
@@ -314,3 +315,38 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
                     account_section=account_section, original_text=raw_date,
                 ))
     return tuple(transactions)
+
+
+
+def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
+    """Extract explicitly printed statement totals without inferring them from rows."""
+    with pdfplumber.open(BytesIO(content)) as document:
+        text = "\n".join(page.extract_text() or "" for page in document.pages)
+
+    def find_total(label_pattern: str) -> Decimal | None:
+        pattern = re.compile(
+            rf"^\\s*(?:total\\s+)?(?:{label_pattern})"
+            rf"(?:\\s*\\((?:NGN|USD|GBP|EUR|₦|\\$|£|€)\\))?"
+            rf"\\s*[:\\-]?\\s*"
+            rf"(?:(?:NGN|USD|GBP|EUR|₦|\\$|£|€)\\s*)?"
+            rf"([+-]?\\(?\\d[\\d,]*(?:\\.\\d{{1,2}})?\\)?)\\s*$",
+            re.IGNORECASE,
+        )
+        for line in text.splitlines():
+            match = pattern.match(" ".join(line.split()))
+            if not match:
+                continue
+            raw_value = match.group(1).replace(",", "")
+            if raw_value.startswith("(") and raw_value.endswith(")"):
+                raw_value = "-" + raw_value[1:-1]
+            try:
+                return abs(Decimal(raw_value))
+            except InvalidOperation:
+                continue
+        return None
+
+    return StatementSummary(
+        total_credits=find_total(r"money\\s+in|credits"),
+        total_debits=find_total(r"money\\s+out|debits"),
+        currency=_document_currency(text),
+    )
