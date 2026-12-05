@@ -27,7 +27,7 @@ import { CommandMenu, type CommandItem } from "@/components/ui/command-menu";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button } from "@/components/ui/button";
-import { api, setHouseholdId, type HouseholdMembership, type User } from "@/lib/api";
+import { api, getCachedCurrentUser, setHouseholdId, type HouseholdMembership, type User } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "ffos_household_id";
@@ -121,7 +121,7 @@ const commandItems: CommandItem[] = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => getCachedCurrentUser() ?? null);
   const [activeId, setActiveId] = useState<string | undefined>();
   const [addOpen, setAddOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
