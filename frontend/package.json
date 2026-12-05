@@ -37,6 +37,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.20",
     "@types/node": "^22.18.0",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
@@ -44,7 +45,8 @@
     "postcss": "^8.5.28",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.13",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "wrangler": "^4.171.0"
   },
   "overrides": {
     "postcss": "$postcss"
