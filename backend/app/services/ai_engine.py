@@ -6,7 +6,9 @@ import re
 from decimal import Decimal
 from typing import Any, Protocol
 
+from app.core.config import get_settings
 from app.money import format_money, quantize_money
+from app.services.ai_providers import configured_ai_model
 
 MONEY_RE = re.compile(r"(?<![\w.])-?\d{1,3}(?:,\d{3})*\.\d{2}(?![\w.])|-?\d+\.\d{2}")
 PERCENT_RE = re.compile(r"-?\d+(?:\.\d+)?%")
@@ -134,7 +136,7 @@ def build_prompt(payload: dict[str, Any]) -> tuple[str, str]:
 
 
 def explain(payload: dict[str, Any], model: ModelClient | None = None) -> str:
-    client = model or TemplateModel()
+    client = model or configured_ai_model(get_settings()) or TemplateModel()
     system, user = build_prompt(payload)
     raw = client.complete(system, user)
     return validate_response(raw, payload)
