@@ -3,12 +3,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LandingMockup } from "@/components/landing/LandingMockup";
-import { LoadingState } from "@/components/shared/LoadingState";
 import { api, setHouseholdId } from "@/lib/api";
 
 export default function LandingPage() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -40,8 +39,6 @@ export default function LandingPage() {
     nodes.forEach((node) => observer.observe(node));
     return () => observer.disconnect();
   }, [checking]);
-
-  if (checking) return <main className="flex min-h-screen items-center justify-center bg-canvas text-muted"><LoadingState label="Opening IPÌLẸ̀" /></main>;
 
   return <LandingMockup />;
 }

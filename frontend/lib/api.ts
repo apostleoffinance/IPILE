@@ -636,17 +636,34 @@ export function getOverview() {
 }
 
 let currentUserCache: { value: Promise<User>; expiresAt: number } | undefined;
+let currentUserValue: User | undefined;
 let currentHouseholdCache: { householdId: string | undefined; value: Promise<Household>; expiresAt: number } | undefined;
+
+export function getCachedCurrentUser() {
+  return currentUserValue;
+}
 
 export function getCurrentUser() {
   const now = Date.now();
   if (currentUserCache && currentUserCache.expiresAt > now) return currentUserCache.value;
-  const value = request<User>("/api/v1/auth/me").catch((error) => { currentUserCache = undefined; throw error; });
+  const value = request<User>("/api/v1/auth/me")
+    .then((user) => {
+      currentUserValue = user;
+      return user;
+    })
+    .catch((error) => {
+      currentUserCache = undefined;
+      currentUserValue = undefined;
+      throw error;
+    });
   currentUserCache = { value, expiresAt: now + 15_000 };
   return value;
 }
 
-export function invalidateCurrentUserCache() { currentUserCache = undefined; }
+export function invalidateCurrentUserCache() {
+  currentUserCache = undefined;
+  currentUserValue = undefined;
+}
 
 export function getCurrentHousehold() {
   const now = Date.now();
@@ -1511,6 +1528,7 @@ export const api = {
   login: (body: { email: string; password: string }) =>
     request<User>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(body) }).then(
       (user) => {
+        invalidateCurrentUserCache();
         clearCsrfToken();
         return user;
       },
