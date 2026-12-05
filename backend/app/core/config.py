@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     ai_primary_provider: str = "openai"
     ai_fallback_provider: str = "gemini"
     ai_provider_timeout_seconds: int = 25
+    # Keep external calls off until the Privacy Gateway phase is deployed.
+    ai_external_provider_enabled: bool = False
 
     @property
     def gmail_connect_configured(self) -> bool:
