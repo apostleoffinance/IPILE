@@ -92,7 +92,11 @@ def test_gemini_adapter_uses_header_for_api_key(monkeypatch):
             return None
 
         def json(self):
-            return {"candidates": [{"content": {"parts": [{"text": "Gemini "}, {"text": "answer"}]}}]}
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": "Gemini "}, {"text": "answer"}]}}
+                ]
+            }
 
     def fake_post(url, **kwargs):
         captured["url"] = url
