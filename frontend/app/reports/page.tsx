@@ -102,14 +102,14 @@ function ReportCharts({payload,currency}:{payload:Record<string,unknown>;currenc
   tooltip:{trigger:"axis",axisPointer:{type:"shadow"},valueFormatter:(value)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(value))+" "+currency},
   grid:{left:110,right:25,top:15,bottom:24},
   xAxis:{type:"value",axisLabel:{...axis.axisLabel,formatter:moneyAxisFormatter},splitLine:axis.splitLine,axisLine:axis.axisLine},
-  yAxis:{type:"category",data:barKeys.map(key=>key.replaceAll("_"," ").replace(/\\b\\w/g,char=>char.toUpperCase())),axisLabel:axis.axisLabel,axisLine:axis.axisLine,axisTick:{show:false}},
+  yAxis:{type:"category",data:barKeys.map(key=>key.replaceAll("_"," ").replace(/\b\w/g,char=>char.toUpperCase())),axisLabel:axis.axisLabel,axisLine:axis.axisLine,axisTick:{show:false}},
   series:[{type:"bar",barMaxWidth:30,showBackground:true,backgroundStyle:{color:palette.line,opacity:.18,borderRadius:5},itemStyle:{borderRadius:[0,6,6,0]},data:barKeys.map(key=>Number(payload[key]))}]
  },[barKeys.join("|"),payload,axis,palette,currency]);
  const mixOption=useMemo<EChartsOption|null>(()=>!cashParts.length?null:{
   color:[palette.warning,palette.accent,palette.gold,palette.critical,palette.muted],
   tooltip:{trigger:"item",valueFormatter:(value)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(value))+" "+currency},
   legend:{bottom:0,left:"center",textStyle:{color:palette.muted},itemWidth:9,itemHeight:9},
-  series:[{type:"pie",radius:["48%","72%"],center:["50%","44%"],avoidLabelOverlap:true,label:{show:true,formatter:"{b}",color:palette.muted},labelLine:{length:10,length2:8},data:cashParts.map(key=>({name:key.replaceAll("_"," ").replace(/\\b\\w/g,char=>char.toUpperCase()),value:Number(payload[key])}))}]
+  series:[{type:"pie",radius:["48%","72%"],center:["50%","44%"],avoidLabelOverlap:true,label:{show:true,formatter:"{b}",color:palette.muted},labelLine:{length:10,length2:8},data:cashParts.map(key=>({name:key.replaceAll("_"," ").replace(/\b\w/g,char=>char.toUpperCase()),value:Number(payload[key])}))}]
  },[cashParts.join("|"),payload,palette,currency]);
  const flowRows=barKeys.map(key=>[key, String(payload[key])]);
  const mixRows=cashParts.map(key=>[key,String(payload[key])]);
