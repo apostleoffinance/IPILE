@@ -210,7 +210,7 @@ export default function OnboardingPage() {
 
   return (
     <main id="main-content" tabIndex={-1} className="ipile-onboarding-page mx-auto min-h-screen max-w-xl px-6 py-10 outline-none">
-      <Wordmark href="/" tone="light" size="sm" />
+      <Wordmark href="/" size="sm" />
       <nav aria-label="Onboarding progress" className="ipile-onboarding-progress mt-8">
         <p className="text-xs uppercase tracking-[0.2em] text-muted">
           Step {step + 1} of {STEPS.length} · {current.label} · {Math.round(((step + 1) / STEPS.length) * 100)}%
