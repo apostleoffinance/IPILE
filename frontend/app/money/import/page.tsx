@@ -61,6 +61,7 @@ export default function ImportPage() {
   const [reprocessBusy, setReprocessBusy] = useState(false);
   const [automationMode, setAutomationMode] = useState<ImportAutomationMode>("review_everything");
   const [automationBusy, setAutomationBusy] = useState(false);
+  const [activeView, setActiveView] = useState<"overview" | "connections" | "imports" | "review">("overview");
 
   async function refreshEmailReview() {
     const [jobs, connection] = await Promise.all([
@@ -411,6 +412,76 @@ export default function ImportPage() {
         />
         {error ? <ErrorState message={error} /> : null}
         <div className="max-w-3xl space-y-8">
+
+          <div className="mb-7 space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Your financial connections</p>
+                <p className="mt-1 max-w-2xl text-sm text-muted">Bring bank activity into one place, then review and reconcile it before it changes your household ledger.</p>
+              </div>
+              <span className="rounded-full border border-line px-3 py-1.5 text-xs text-muted">{gmail?.connected ? "1 active connection" : "No active connections"}</span>
+            </div>
+            <nav aria-label="Reconciliation workspace" className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface p-1 sm:grid-cols-4">
+              {([
+                {id:"overview",label:"Overview"},
+                {id:"connections",label:"Connections"},
+                {id:"imports",label:"Statement imports"},
+                {id:"review",label:"Review & reconcile"},
+              ] as const).map((item) => (
+                <button key={item.id} type="button" onClick={() => setActiveView(item.id)}
+                  aria-current={activeView === item.id ? "page" : undefined}
+                  className={"min-h-10 rounded-lg px-3 py-2 text-sm font-medium transition-colors " + (activeView === item.id ? "bg-accent text-white shadow-sm" : "text-muted hover:bg-surface-subtle hover:text-foreground")}>
+                  {item.label}
+                  {item.id === "review" && pendingEmailJobs.length > 0 ? <span className="ml-2 rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px]">{pendingEmailJobs.length}</span> : null}
+                </button>
+              ))}
+            </nav>
+          </div>
+          {activeView === "overview" ? (
+            <div className="space-y-6">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  {label:"Active connections",value:gmail?.connected ? "1" : "0",detail:gmail?.connected ? "Gmail is connected" : "Connect an inbox to begin"},
+                  {label:"Awaiting review",value:String(gmail?.review_queue.pending_review ?? pendingEmailJobs.length),detail:"Alerts that need your approval"},
+                  {label:"Added to ledger",value:String(gmailDiagnostics?.totals.approved ?? 0),detail:"Approved bank alerts"},
+                  {label:"Last synchronised",value:gmail?.last_sync_at ? new Date(gmail.last_sync_at).toLocaleDateString() : "Not yet",detail:gmail?.last_sync_at ? new Date(gmail.last_sync_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "Sync Gmail to check for alerts"},
+                ].map((metric) => (
+                  <article key={metric.label} className="rounded-xl border border-line bg-surface p-4">
+                    <p className="text-xs text-muted">{metric.label}</p>
+                    <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{metric.value}</p>
+                    <p className="mt-1 text-xs text-muted">{metric.detail}</p>
+                  </article>
+                ))}
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <button type="button" onClick={() => setActiveView("connections")} className="group rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-accent/60">
+                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">01 · Connect</span>
+                  <span className="mt-2 block text-lg font-semibold">Manage bank connections</span>
+                  <span className="mt-1 block text-sm text-muted">Connect Gmail, synchronise supported bank alerts and manage automation preferences.</span>
+                  <span className="mt-4 block text-sm font-semibold text-accent">Open connections →</span>
+                </button>
+                <button type="button" onClick={() => setActiveView("imports")} className="group rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-accent/60">
+                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">02 · Import</span>
+                  <span className="mt-2 block text-lg font-semibold">Upload a bank statement</span>
+                  <span className="mt-1 block text-sm text-muted">Extract, validate and preview PDF, CSV or supported image statements before importing.</span>
+                  <span className="mt-4 block text-sm font-semibold text-accent">Start an import →</span>
+                </button>
+                <button type="button" onClick={() => setActiveView("review")} className="group rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-accent/60 lg:col-span-2">
+                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">03 · Review</span>
+                  <span className="mt-2 block text-lg font-semibold">Review incoming activity</span>
+                  <span className="mt-1 block text-sm text-muted">{pendingEmailJobs.length ? pendingEmailJobs.length + " alert(s) are waiting for your approval." : "No alerts are currently waiting for approval."} Nothing enters your ledger until the required approval is complete.</span>
+                  <span className="mt-4 block text-sm font-semibold text-accent">Open review queue →</span>
+                </button>
+              </div>
+              <div className="rounded-xl border border-line p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><p className="font-semibold">Your data stays under your control</p><p className="mt-1 text-sm text-muted">IPÌLẸ̀ never guesses amounts, currencies or destination accounts. Uncertain activity stays out of your ledger until reviewed.</p></div>
+                  <span className="rounded-full bg-success/10 px-3 py-1 text-xs font-medium text-success">Approval protected</span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {activeView === "connections" && (
           <section className="space-y-4 border border-line p-4">
             <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Recommended</p><h2 className="mt-1 text-xl font-semibold">Connect Gmail</h2></div>
             <p className="text-sm text-muted">
@@ -521,7 +592,10 @@ export default function ImportPage() {
               Only verified bank sender domains are accepted. Alerts with unclear amounts or dates are held for review as rejected items. Email attachments are not imported automatically.
             </p>
           </section>
+          )}
 
+
+          {activeView === "connections" && (
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
             <div>
               <h2 className="font-semibold">2. Automation preferences</h2>
@@ -553,6 +627,9 @@ export default function ImportPage() {
             </div>
             <p className="text-xs text-muted">IPÌLẸ̀ never guesses transaction amounts, currencies or destination accounts. Uncertain alerts are held for review regardless of this preference.</p>
           </section>
+          )}
+
+          {activeView === "review" && (
           <section className="space-y-4 border border-line p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -674,7 +751,10 @@ export default function ImportPage() {
             ) : null}
             <p className="text-xs text-muted">Approval is required before an alert changes your transaction history or account balance.</p>
           </section>
+          )}
 
+
+          {activeView === "connections" && (
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4" aria-labelledby="mono-connection-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
@@ -686,7 +766,10 @@ export default function ImportPage() {
             </div>
             <p className="text-xs text-muted">We will introduce direct bank connectivity after the required regulatory and operational arrangements are in place. Your Gmail and document-upload options remain available in the meantime.</p>
           </section>
+          )}
 
+
+          {activeView === "imports" && (
           <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Alternative import</p>
@@ -823,6 +906,8 @@ export default function ImportPage() {
               </>
             )}
           </section>
+          )}
+
         </div>
       </ContentContainer>
     </AppShell>
