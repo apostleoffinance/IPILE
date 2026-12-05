@@ -55,3 +55,85 @@ def test_router_propagates_when_all_configured_providers_fail():
 
 def test_router_without_primary_is_disabled():
     assert AIProviderRouter(None).complete("system", "user") is None
+
+
+def test_openai_adapter_normalizes_chat_completion(monkeypatch):
+    from app.services.ai_providers import OpenAIProvider
+
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "  Verified answer  "}}]}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr("app.services.ai_providers.httpx.post", fake_post)
+    result = OpenAIProvider("secret", "test-model").complete("system", "user")
+    assert result.text == "Verified answer"
+    assert result.provider == "openai"
+    assert captured["headers"]["Authorization"] == "Bearer secret"
+    assert captured["json"]["messages"][0]["role"] == "system"
+
+
+def test_gemini_adapter_uses_header_for_api_key(monkeypatch):
+    from app.services.ai_providers import GeminiProvider
+
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "Gemini "}, {"text": "answer"}]}}]}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr("app.services.ai_providers.httpx.post", fake_post)
+    result = GeminiProvider("secret", "test-model").complete("system", "user")
+    assert result.text == "Gemini answer"
+    assert result.provider == "gemini"
+    assert captured["headers"]["x-goog-api-key"] == "secret"
+    assert "secret" not in captured["url"]
+
+
+def test_provider_adapter_rejects_missing_credentials():
+    from app.services.ai_providers import GeminiProvider, OpenAIProvider
+
+    for provider in (OpenAIProvider("", "test"), GeminiProvider("", "test")):
+        try:
+            provider.complete("system", "user")
+        except AIProviderError:
+            pass
+        else:
+            raise AssertionError("Expected missing credential error")
+
+
+def test_configured_router_uses_only_available_provider():
+    from types import SimpleNamespace
+
+    from app.services.ai_providers import build_provider_router
+
+    settings = SimpleNamespace(
+        ai_provider_timeout_seconds=10,
+        openai_api_key="",
+        openai_model="openai-test",
+        gemini_api_key="gemini-secret",
+        gemini_model="gemini-test",
+        ai_primary_provider="openai",
+        ai_fallback_provider="gemini",
+    )
+    router = build_provider_router(settings)
+    assert router.primary is not None
+    assert router.primary.name == "gemini"
+    assert router.fallback is None
