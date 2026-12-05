@@ -987,3 +987,21 @@ button, a, input, select, textarea { transition-duration: 220ms; }
  .ipile-marketing-cta .ipile-marketing-cta-secondary{border-bottom:0}
  .ipile-marketing-cta .ipile-marketing-cta-brandline{margin-top:27px;font-size:10px}
 }
+
+
+/* IPÌLẸ̀ brand logo theme switching */
+.ipile-logo-auto-dark {
+  display: block;
+}
+
+.ipile-logo-auto-light {
+  display: none;
+}
+
+[data-theme="dark"] .ipile-logo-auto-dark {
+  display: none;
+}
+
+[data-theme="dark"] .ipile-logo-auto-light {
+  display: block;
+}
