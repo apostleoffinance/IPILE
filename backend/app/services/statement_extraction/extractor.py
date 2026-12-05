@@ -184,6 +184,8 @@ def extract_statement_document(
     extension = suffix.lower().lstrip(".")
     if extension == "pdf":
         profile = inspect_pdf_document(content)
+        if profile.content_kind == PDFContentKind.EMPTY:
+            raise ValueError("This PDF does not contain readable statement content.")
         summary = extract_pdf_statement_summary(content)
         metadata = StatementMetadata(
             currency=summary.currency,
@@ -200,22 +202,20 @@ def extract_statement_document(
                 ),
                 severity="warning",
             ),)
-        if profile.content_kind == PDFContentKind.EMPTY:
-            raise ValueError("This PDF does not contain readable statement content.")
         # Detect machine-readable zero-activity summaries before choosing the
         # OCR path. Some bank PDFs have scanned transaction pages but a
         # selectable account-summary page.
         if _has_explicitly_empty_activity(content):
             return _result(
-                ExtractionMethod.PDF_TEXT, (), metadata,
-                extra_issues=(ValidationIssue(
+                ExtractionMethod.PDF_TEXT, (), metadata, summary=summary,
+                extra_issues=(*summary_issues, ValidationIssue(
                     code="no_transaction_activity",
                     message=(
                         "The statement appears valid but contains no transaction "
                         "activity for the selected period. No transactions were created."
                     ),
                     severity="info",
-                ),),
+                )),
             )
         if profile.content_kind == PDFContentKind.SCANNED:
             ocr_rows = parse_ocr_statement(extract_pdf_ocr_text(content))
@@ -223,7 +223,13 @@ def extract_statement_document(
                 _candidate_from_import_row(row, source_row=index)
                 for index, row in enumerate(ocr_rows, start=1)
             )
-            return _result(ExtractionMethod.PDF_OCR, transactions, metadata, summary=summary, extra_issues=summary_issues)
+            return _result(
+                ExtractionMethod.PDF_OCR,
+                transactions,
+                metadata,
+                summary=summary,
+                extra_issues=summary_issues,
+            )
         transactions = extract_pdf_layout_transactions(content)
         method = ExtractionMethod.PDF_TABLE
         if not transactions:
@@ -244,15 +250,15 @@ def extract_statement_document(
         if not transactions:
             if _has_explicitly_empty_activity(content):
                 return _result(
-                    ExtractionMethod.PDF_TEXT, (), metadata,
-                    extra_issues=(ValidationIssue(
+                    ExtractionMethod.PDF_TEXT, (), metadata, summary=summary,
+                    extra_issues=(*summary_issues, ValidationIssue(
                         code="no_transaction_activity",
                         message=(
                             "The statement appears valid but contains no transaction "
                             "activity for the selected period. No transactions were created."
                         ),
                         severity="info",
-                    ),),
+                    )),
                 )
             return _result(
                 ExtractionMethod.PDF_TEXT, (), metadata,
@@ -275,7 +281,13 @@ def extract_statement_document(
                 ),
                 severity="error",
             ),)
-        return _result(method, transactions, metadata, summary=summary, extra_issues=(*summary_issues, *issues))
+        return _result(
+            method,
+            transactions,
+            metadata,
+            summary=summary,
+            extra_issues=(*summary_issues, *issues),
+        )
 
     if extension in {"png", "jpg", "jpeg", "webp"}:
         rows = parse_statement_image(content)
