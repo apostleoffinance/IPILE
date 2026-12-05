@@ -25,6 +25,9 @@ export default function TransactionsPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [type, setType] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [voidId, setVoidId] = useState<string | null>(null);
@@ -62,6 +65,26 @@ export default function TransactionsPage() {
     () => categories.filter((category) => category.kind !== "system"),
     [categories],
   );
+
+  const visibleTransactions = useMemo(() => {
+    const accountNames = new Map(accounts.map((account) => [account.id, account.name]));
+    const query = searchTerm.trim().toLocaleLowerCase();
+    return transactions.filter((transaction) => {
+      if (dateFrom && transaction.date < dateFrom) return false;
+      if (dateTo && transaction.date > dateTo) return false;
+      if (!query) return true;
+      const searchable = [
+        transaction.description,
+        transaction.merchant,
+        accountNames.get(transaction.account_id),
+        transaction.date,
+        transaction.type,
+        transaction.amount,
+        transaction.currency,
+      ].filter(Boolean).join(" ").toLocaleLowerCase();
+      return searchable.includes(query);
+    });
+  }, [transactions, accounts, searchTerm, dateFrom, dateTo]);
 
   function startEdit(transaction: Transaction) {
     setEditingTransaction(transaction);
@@ -179,12 +202,20 @@ export default function TransactionsPage() {
           accountId={accountId}
           onType={setType}
           onAccount={setAccountId}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          onDateFrom={setDateFrom}
+          onDateTo={setDateTo}
+          onSearch={setSearchTerm}
         />
-        {transactions.length === 0 ? (
-          <EmptyState title="No transactions" body="Record income, spending, or a transfer." />
+        {visibleTransactions.length === 0 ? (
+          <EmptyState
+            title={transactions.length === 0 ? "No transactions" : "No matching transactions"}
+            body={transactions.length === 0 ? "Record income, spending, or a transfer." : "Try another search term or adjust your filters."}
+          />
         ) : (
           <TransactionTable
-            transactions={transactions}
+            transactions={visibleTransactions}
             accounts={accounts}
             onVoid={currentMember && ["owner", "partner"].includes(currentMember.role) ? setVoidId : undefined}
             onEdit={currentMember && ["owner", "partner", "member"].includes(currentMember.role) ? startEdit : undefined}
