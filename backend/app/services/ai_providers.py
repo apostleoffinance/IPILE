@@ -73,7 +73,10 @@ class OpenAIProvider:
 
 class GeminiProvider:
     name = "gemini"
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    endpoint = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        "{model}:generateContent"
+    )
 
     def __init__(self, api_key: str, model: str, timeout: float = 25.0) -> None:
         self.api_key = api_key.strip()
