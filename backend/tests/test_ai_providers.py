@@ -137,3 +137,12 @@ def test_configured_router_uses_only_available_provider():
     assert router.primary is not None
     assert router.primary.name == "gemini"
     assert router.fallback is None
+
+
+def test_external_provider_is_disabled_until_privacy_gateway():
+    from types import SimpleNamespace
+
+    from app.services.ai_providers import configured_ai_model
+
+    settings = SimpleNamespace(ai_external_provider_enabled=False)
+    assert configured_ai_model(settings) is None
