@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat_populate_process_env"],
   "upload_source_maps": true,
   "workers_dev": true,
+  "previews": {},
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
