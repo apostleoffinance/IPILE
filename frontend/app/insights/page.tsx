@@ -19,8 +19,8 @@ import { explainWithAi,getInsights,getNotifications,type Insights,type Notificat
 import { decisionHrefForPattern } from "@/lib/decision-routing";
 
 function groupBy<T>(items:T[],keyOf:(item:T)=>string){return items.reduce<Record<string,T[]>>((groups,item)=>{const key=keyOf(item);(groups[key]??=[]).push(item);return groups;},{});}
-function maskLongIdentifiers(value:string){return value.replace(/\\b\\d{8,}\\b/g,(digits)=>"••••"+digits.slice(-4));}
-function readableKey(value:string){return value.replace(/[_-]+/g," ").replace(/\\b\\w/g,(letter)=>letter.toUpperCase());}
+function maskLongIdentifiers(value:string){return value.replace(/\b\d{8,}\b/g,(digits)=>"••••"+digits.slice(-4));}
+function readableKey(value:string){return value.replace(/[_-]+/g," ").replace(/\b\w/g,(letter)=>letter.toUpperCase());}
 
 export default function InsightsPage(){
  const [data,setData]=useState<Insights|null>(null),[error,setError]=useState<string|null>(null);
