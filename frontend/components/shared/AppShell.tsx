@@ -82,6 +82,18 @@ const primaryNav: NavGroup[] = [
     ],
   },
   {
+    href: "/business",
+    label: "Business",
+    match: "/business",
+    icon: BriefcaseBusiness,
+    children: [
+      { href: "/business", label: "Overview" },
+      { href: "/business/revenue", label: "Business revenue" },
+      { href: "/business/expenses", label: "Business expenses" },
+      { href: "/business/pnl", label: "Business P&L" },
+    ],
+  },
+  {
     href: "/wealth",
     label: "Wealth",
     match: "/wealth",
@@ -97,10 +109,6 @@ const primaryNav: NavGroup[] = [
 
 const moreLinks = [
   { href: "/forecast", label: "Forecast", icon: CalendarDays },
-  { href: "/business", label: "Businesses", icon: BriefcaseBusiness },
-  { href: "/business/revenue", label: "Business revenue", icon: BriefcaseBusiness },
-  { href: "/business/expenses", label: "Business expenses", icon: BriefcaseBusiness },
-  { href: "/business/pnl", label: "Business P&L", icon: BriefcaseBusiness },
   { href: "/insights", label: "Insights", icon: Sparkles },
   { href: "/reports", label: "Reports", icon: LineChart },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -315,7 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <nav aria-label="Mobile primary navigation" className="ipile-mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface text-center text-[11px] md:hidden">
-          {primaryNav.filter((link) => ["/overview", "/money", "/plan", "/wealth"].includes(link.href)).map((link) => {
+          {primaryNav.filter((link) => ["/overview", "/money", "/plan", "/business", "/wealth"].includes(link.href)).map((link) => {
             const Icon = link.icon;
             const active =
               pathname.startsWith(link.match) || (link.match === "/overview" && pathname === "/overview");
@@ -335,7 +343,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             className={tabClass(
               moreOpen ||
-                !["/overview", "/money", "/plan", "/wealth"].some(
+                !["/overview", "/money", "/plan", "/business", "/wealth"].some(
                   (href) => pathname === href || pathname.startsWith(href + "/"),
                 ),
             )}
