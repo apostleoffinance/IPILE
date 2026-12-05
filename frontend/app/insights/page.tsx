@@ -18,6 +18,10 @@ import { Tabs,TabsContent,TabsList,TabsTrigger } from "@/components/ui/tabs";
 import { explainWithAi,getInsights,getNotifications,type Insights,type Notification } from "@/lib/api";
 import { decisionHrefForPattern } from "@/lib/decision-routing";
 
+function groupBy<T>(items:T[],keyOf:(item:T)=>string){return items.reduce<Record<string,T[]>>((groups,item)=>{const key=keyOf(item);(groups[key]??=[]).push(item);return groups;},{});}
+function maskLongIdentifiers(value:string){return value.replace(/\\b\\d{8,}\\b/g,(digits)=>"••••"+digits.slice(-4));}
+function readableKey(value:string){return value.replace(/[_-]+/g," ").replace(/\\b\\w/g,(letter)=>letter.toUpperCase());}
+
 export default function InsightsPage(){
  const [data,setData]=useState<Insights|null>(null),[error,setError]=useState<string|null>(null);
  const [notifications,setNotifications]=useState<Notification[]>([]);
@@ -26,13 +30,15 @@ export default function InsightsPage(){
  useEffect(()=>{let active=true;getInsights().then(value=>{if(active)setData(value)}).catch((err:Error)=>{if(active)setError(err.message)});getNotifications(true).then(value=>{if(active)setNotifications(value)}).catch(()=>{if(active)setNotifications([])});return()=>{active=false}},[]);
  const currency=data?.currency??"NGN";
  const severity=useMemo(()=>(value:string)=>value==="critical"?"critical" as const:value==="warning"?"warning" as const:value==="info"?"info" as const:"neutral" as const,[]);
+ const groupedNotifications=useMemo(()=>groupBy(notifications,row=>row.title+"|"+row.severity),[notifications]);
+ const groupedPatterns=useMemo(()=>groupBy(data?.patterns??[],row=>row.title+"|"+row.severity),[data?.patterns]);
  return <AppShell>
   {!data&&!error?<LoadingState/>:null}
   {error&&!data?<ContentContainer><ErrorState message={error}/><Button type="button" variant="outline" onClick={refresh}>Try again</Button></ContentContainer>:null}
   {data?<ContentContainer className="ipile-insights-workspace">
    <PageHeader eyebrow="Household intelligence" title="Insights" description="Understand the patterns behind your household's money, see what is changing and decide what deserves attention." actions={<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={refreshing} onClick={refresh}>{refreshing?"Refreshing…":"Refresh"}</Button><Link href="/inbox" className="inline-flex min-h-10 items-center rounded-md border border-line px-4 text-sm font-medium text-ink hover:bg-subtle">Open inbox</Link><Link href="/reports" className="inline-flex min-h-10 items-center rounded-md border border-line px-4 text-sm font-medium text-ink hover:bg-subtle">View reports</Link></div>}/>
    <section className="ipile-insights-summary">
-    <div><p className="ipile-insights-label">Financial health</p><p className="ipile-insights-score">{data.health?.score??"—"}<span>/100</span></p><p className="ipile-insights-note">{data.health?.label??"No health label available"}</p></div>
+    <div><p className="ipile-insights-label">Financial health</p><p className="ipile-insights-score">{data.health?.score??"—"}<span>/100</span></p><p className="ipile-insights-note">{data.health?.label??"No health label available"}</p>{data.health?.components?.length?<details className="ipile-health-breakdown"><summary>How this score is built</summary><p className="ipile-health-breakdown-note">Score components returned by your household assessment.</p><ul>{data.health.components.map(item=><li key={item.key}><span>{readableKey(item.key)}</span><strong>{item.points} pts</strong><small>{item.weight} weight</small></li>)}</ul></details>:<p className="ipile-health-breakdown-note">Score component details are not available for this period.</p>}</div>
     <div><p className="ipile-insights-label">Reporting period</p><p className="ipile-insights-period">{data.period_start} — {data.period_end}</p><p className="ipile-insights-note">Based on recorded household activity</p></div>
     <div><p className="ipile-insights-label">Patterns to review</p><p className="ipile-insights-score">{data.patterns?.length??0}</p><p className="ipile-insights-note">Signals returned by the household insight engine</p></div>
    </section>
@@ -43,10 +49,10 @@ export default function InsightsPage(){
     <TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="trends">Trends</TabsTrigger><TabsTrigger value="spending">Spending</TabsTrigger><TabsTrigger value="giving">Giving</TabsTrigger></TabsList>
     <TabsContent value="overview" className="space-y-7">
      <section><SectionHeader title="New financial alerts" description="New notifications from your household's financial monitoring."/>
-      {!notifications.length?<EmptyState title="You're up to date" body="New financial alerts will appear here when recorded activity needs your attention."/>:<div className="grid gap-3 lg:grid-cols-2">{notifications.slice(0,4).map(row=><DecisionCard key={row.id} title={row.title} body={row.body} href="/inbox" severity={severity(row.severity)}/>)}</div>}
+      {!notifications.length?<EmptyState title="You're up to date" body="New financial alerts will appear here when recorded activity needs your attention."/>:<div className="ipile-insights-alert-groups">{Object.entries(groupedNotifications).map(([key,rows])=><details className="ipile-insights-alert-group" key={key}><summary><span><strong>{rows[0].title}</strong><small>{rows.length} {rows.length===1?"notification":"similar notifications"}</small></span><span className="ipile-insights-group-action">{rows.length>1?"View notifications":"View notification"}</span></summary><div className="ipile-insights-group-items">{rows.map(row=><DecisionCard key={row.id} title={row.title} body={maskLongIdentifiers(row.body)} href="/inbox" severity={severity(row.severity)}/>)}</div></details>)}</div>}
      </section>
      <section><SectionHeader title="What needs attention" description="Signals produced from recorded household activity."/>
-      {!data.patterns?.length?<EmptyState title="No patterns to review" body="Relevant changes and risks will appear here as household activity is recorded."/>:<div className="grid gap-3 lg:grid-cols-2">{data.patterns.map(p=><DecisionCard key={p.code+p.title} title={p.title} body={p.detail} href={decisionHrefForPattern(p.code)} severity={severity(p.severity)}/>)}</div>}
+      {!data.patterns?.length?<EmptyState title="No patterns to review" body="Relevant changes and risks will appear here as household activity is recorded."/>:<div className="ipile-insights-alert-groups">{Object.entries(groupedPatterns).map(([key,rows])=><details className="ipile-insights-alert-group" key={key}><summary><span><strong>{rows[0].title}</strong><small>{rows.length} {rows.length===1?"finding":"related findings"} · {readableKey(rows[0].severity)} priority</small></span><span className="ipile-insights-group-action">{rows.length>1?"Review findings":"Review finding"}</span></summary><div className="ipile-insights-group-items">{rows.map((item,index)=><DecisionCard key={item.code+item.title+index} title={item.title} body={maskLongIdentifiers(item.detail)} href={decisionHrefForPattern(item.code)} severity={severity(item.severity)}/>)}</div></details>)}</div>}
      </section>
      <section><SectionHeader title="Household cash flow" description="Income, expenses and surplus across saved reporting periods."/>
       {!data.cash_flow.length?<EmptyState title="Cash-flow history is not available yet" body="Period summaries will appear here when they have been saved."/>:<InsightsCashFlowChart points={data.cash_flow}/>}
