@@ -95,24 +95,26 @@ function ReportCharts({payload,currency}:{payload:Record<string,unknown>;currenc
  const cashKeys=["expenses","savings","investments","giving","debt_reduction"];
  const cashParts=cashKeys.filter(key=>typeof payload[key]==="string"&&Number(payload[key])>0);
  const comparison=["income","expenses"].filter(key=>typeof payload[key]==="string");
- const flowOption=useMemo<EChartsOption|null>(()=>comparison.length<2?null:{
+ const givingKeys=["allocated","actual","limit"].filter(key=>typeof payload[key]==="string");
+ const barKeys=comparison.length>=2?comparison:givingKeys;
+ const flowOption=useMemo<EChartsOption|null>(()=>barKeys.length<2?null:{
   color:[palette.accent,palette.warning],
   tooltip:{trigger:"axis",axisPointer:{type:"shadow"},valueFormatter:(value)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(value))+" "+currency},
   grid:{left:110,right:25,top:15,bottom:24},
   xAxis:{type:"value",axisLabel:{...axis.axisLabel,formatter:moneyAxisFormatter},splitLine:axis.splitLine,axisLine:axis.axisLine},
-  yAxis:{type:"category",data:comparison.map(key=>key==="income"?"Income":"Expenses"),axisLabel:axis.axisLabel,axisLine:axis.axisLine,axisTick:{show:false}},
-  series:[{type:"bar",barMaxWidth:30,showBackground:true,backgroundStyle:{color:palette.line,opacity:.18,borderRadius:5},itemStyle:{borderRadius:[0,6,6,0]},data:comparison.map(key=>Number(payload[key]))}]
- },[comparison.join("|"),payload,axis,palette,currency]);
+  yAxis:{type:"category",data:barKeys.map(key=>key.replaceAll("_"," ").replace(/\\b\\w/g,char=>char.toUpperCase())),axisLabel:axis.axisLabel,axisLine:axis.axisLine,axisTick:{show:false}},
+  series:[{type:"bar",barMaxWidth:30,showBackground:true,backgroundStyle:{color:palette.line,opacity:.18,borderRadius:5},itemStyle:{borderRadius:[0,6,6,0]},data:barKeys.map(key=>Number(payload[key]))}]
+ },[barKeys.join("|"),payload,axis,palette,currency]);
  const mixOption=useMemo<EChartsOption|null>(()=>!cashParts.length?null:{
   color:[palette.warning,palette.accent,palette.gold,palette.critical,palette.muted],
   tooltip:{trigger:"item",valueFormatter:(value)=>new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(value))+" "+currency},
   legend:{bottom:0,left:"center",textStyle:{color:palette.muted},itemWidth:9,itemHeight:9},
   series:[{type:"pie",radius:["48%","72%"],center:["50%","44%"],avoidLabelOverlap:true,label:{show:true,formatter:"{b}",color:palette.muted},labelLine:{length:10,length2:8},data:cashParts.map(key=>({name:key.replaceAll("_"," ").replace(/\\b\\w/g,char=>char.toUpperCase()),value:Number(payload[key])}))}]
  },[cashParts.join("|"),payload,palette,currency]);
- const flowRows=comparison.map(key=>[key, String(payload[key])]);
+ const flowRows=barKeys.map(key=>[key, String(payload[key])]);
  const mixRows=cashParts.map(key=>[key,String(payload[key])]);
  return <div className="ipile-report-charts">
-  {flowOption?<section><div className="ipile-report-chart-heading"><h3>Income vs expenses</h3><p>Compare money received with money spent.</p></div><ChartShell option={flowOption} height={245} dataTable={{caption:"Income and expenses comparison",columns:["Figure","Amount"],rows:flowRows}}/></section>:null}
+  {flowOption?<section><div className="ipile-report-chart-heading"><h3>{comparison.length>=2?"Income vs expenses":"Giving against your limit"}</h3><p>{comparison.length>=2?"Compare money received with money spent.":"Compare allocated giving, actual giving and the recorded limit."}</p></div><ChartShell option={flowOption} height={245} dataTable={{caption:comparison.length>=2?"Income and expenses comparison":"Giving allocation comparison",columns:["Figure","Amount"],rows:flowRows}}/></section>:null}
   {mixOption?<section><div className="ipile-report-chart-heading"><h3>Where the money went</h3><p>Breakdown of the recorded outflow and allocation categories.</p></div><ChartShell option={mixOption} height={275} dataTable={{caption:"Household money allocation",columns:["Category","Amount"],rows:mixRows}}/></section>:null}
   {!flowOption&&!mixOption?<p className="ipile-report-chart-empty">Charts will appear when this report contains comparable financial figures.</p>:null}
  </div>;
