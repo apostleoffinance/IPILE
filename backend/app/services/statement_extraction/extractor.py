@@ -21,7 +21,10 @@ from app.services.statement_extraction.models import (
     TransactionDirection,
     ValidationIssue,
 )
-from app.services.statement_extraction.pdf_layout import (\n    extract_pdf_layout_transactions,\n    extract_pdf_statement_summary,\n)
+from app.services.statement_extraction.pdf_layout import (
+    extract_pdf_layout_transactions,
+    extract_pdf_statement_summary,
+)
 from app.services.statement_extraction.validation import validate_extraction
 from app.services.statement_ocr import extract_pdf_ocr_text, parse_ocr_statement
 
@@ -77,13 +80,31 @@ def _result(
 ) -> ExtractionResult:
     statement_summary = summary or StatementSummary()
     report = validate_extraction(transactions, statement_summary)
-    issues = (*report.issues, *extra_issues)
+    reconciliation_issues = list(extra_issues)
+    if (
+        method in {ExtractionMethod.PDF_TEXT, ExtractionMethod.PDF_TABLE, ExtractionMethod.PDF_OCR}
+        and transactions
+        and (
+            statement_summary.total_credits is None
+            or statement_summary.total_debits is None
+        )
+    ):
+        reconciliation_issues.append(ValidationIssue(
+            code="statement_totals_unavailable",
+            message=(
+                "The statement's Money In and Money Out totals could not both be "
+                "read reliably. Transactions are not verified until the statement "
+                "totals can be reconciled."
+            ),
+            severity="warning",
+        ))
+    issues = (*report.issues, *reconciliation_issues)
     status = report.status
     if not transactions and any(issue.code == "no_transaction_activity" for issue in extra_issues):
         status = ExtractionStatus.NEEDS_REVIEW
-    elif any(issue.severity == "error" for issue in extra_issues):
+    elif any(issue.severity == "error" for issue in reconciliation_issues):
         status = ExtractionStatus.INCOMPLETE
-    elif extra_issues and status == ExtractionStatus.VERIFIED:
+    elif reconciliation_issues and status == ExtractionStatus.VERIFIED:
         status = ExtractionStatus.NEEDS_REVIEW
     return ExtractionResult(
         method=method,
