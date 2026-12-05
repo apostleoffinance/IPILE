@@ -782,10 +782,41 @@ export default function ImportPage() {
                         </Button>
                       </>
                     ) : (
-                      <>
-                        <p>Created {result.created_count}, skipped {result.skipped_count}, errors {result.error_count}</p>
-                        {result.result?.errors?.length ? <ul className="list-disc pl-5 text-muted">{result.result.errors.map((row) => <li key={row}>{row}</li>)}</ul> : null}
-                      </>
+                      <div
+                        role={result.error_count > 0 ? "alert" : "status"}
+                        aria-live="polite"
+                        className={`space-y-2 rounded-lg border p-4 ${result.error_count > 0 ? "border-warning/40 bg-warning/5" : result.created_count > 0 ? "border-success/40 bg-success/5" : "border-line bg-background"}`}
+                      >
+                        <p className="font-semibold">
+                          {result.error_count > 0
+                            ? "Import completed with issues"
+                            : result.created_count > 0
+                              ? "Statement successfully imported into IPÌLẸ̀"
+                              : result.skipped_count > 0
+                                ? "No new transactions added"
+                                : "Import completed"}
+                        </p>
+                        {result.created_count > 0 ? (
+                          <p className="text-sm">
+                            {result.created_count} {result.created_count === 1 ? "transaction has" : "transactions have"} been added to your selected account and included in your IPÌLẸ̀ ledger.
+                          </p>
+                        ) : result.skipped_count > 0 ? (
+                          <p className="text-sm">
+                            {result.skipped_count} transaction{result.skipped_count === 1 ? " was" : "s were"} skipped. No new entries were added to your ledger. This can happen when the statement contains transactions already recorded in IPÌLẸ̀.
+                          </p>
+                        ) : (
+                          <p className="text-sm">The statement has finished processing, but no transactions were added to your ledger.</p>
+                        )}
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                          <span>Added: {result.created_count}</span>
+                          <span>Skipped: {result.skipped_count}</span>
+                          <span>Errors: {result.error_count}</span>
+                        </div>
+                        {result.filename ? <p className="text-xs text-muted">Document: {result.filename}</p> : null}
+                        {result.error_count > 0 && result.result?.errors?.length ? (
+                          <ul className="list-disc pl-5 text-xs text-muted">{result.result.errors.map((row) => <li key={row}>{row}</li>)}</ul>
+                        ) : null}
+                      </div>
                     )}
                   </div>
                 ) : null}
