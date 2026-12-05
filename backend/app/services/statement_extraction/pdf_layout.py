@@ -325,11 +325,11 @@ def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
 
     def find_total(label_pattern: str) -> Decimal | None:
         pattern = re.compile(
-            rf"^\\s*(?:total\\s+)?(?:{label_pattern})"
-            rf"(?:\\s*\\((?:NGN|USD|GBP|EUR|₦|\\$|£|€)\\))?"
-            rf"\\s*[:\\-]?\\s*"
-            rf"(?:(?:NGN|USD|GBP|EUR|₦|\\$|£|€)\\s*)?"
-            rf"([+-]?\\(?\\d[\\d,]*(?:\\.\\d{{1,2}})?\\)?)\\s*$",
+            rf"^\s*(?:total\s+)?(?:{label_pattern})"
+            rf"(?:\s*\((?:NGN|USD|GBP|EUR|₦|\$|£|€)\))?"
+            rf"\s*[:\-]?\s*"
+            rf"(?:(?:NGN|USD|GBP|EUR|₦|\$|£|€)\s*)?"
+            rf"([+-]?\(?\d[\d,]*(?:\.\d{{1,2}})?\)?)\s*$",
             re.IGNORECASE,
         )
         for line in text.splitlines():
@@ -346,7 +346,7 @@ def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
         return None
 
     return StatementSummary(
-        total_credits=find_total(r"money\\s+in|credits"),
-        total_debits=find_total(r"money\\s+out|debits"),
+        total_credits=find_total(r"money\s+in|credits"),
+        total_debits=find_total(r"money\s+out|debits"),
         currency=_document_currency(text),
     )

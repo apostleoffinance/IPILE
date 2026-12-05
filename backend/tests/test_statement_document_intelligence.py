@@ -603,9 +603,9 @@ def test_pdf_statement_summary_extracts_explicit_palmpay_totals(monkeypatch) -> 
     class FakePage:
         def extract_text(self):
             return (
-                "Phone Number 08133088050\\n"
-                "Total Money In NGN 651000.00\\n"
-                "Total Money Out NGN 650800.00\\n"
+                "Phone Number 08133088050\n"
+                "Total Money In NGN 651000.00\n"
+                "Total Money Out NGN 650800.00\n"
                 "Transaction Date Transaction Detail Money In (NGN) Money Out (NGN)"
             )
 
