@@ -407,11 +407,11 @@ export default function ImportPage() {
       <ContentContainer className="ipile-workspace ipile-money-workspace">
         <PageHeader
           eyebrow="Money"
-          title="Reconciliation & bank connections"
+          title="Reconciliation & banks"
           description="Connect your bank alerts or upload a statement. Review imported activity and match it against your household records."
         />
         {error ? <ErrorState message={error} /> : null}
-        <div className="max-w-3xl space-y-8">
+        <div className="max-w-6xl space-y-8">
 
           <div className="mb-7 space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -899,6 +899,7 @@ export default function ImportPage() {
                         {result.error_count > 0 && result.result?.errors?.length ? (
                           <ul className="list-disc pl-5 text-xs text-muted">{result.result.errors.map((row) => <li key={row}>{row}</li>)}</ul>
                         ) : null}
+                        {result.created_count > 0 ? <Button type="button" variant="outline" onClick={() => window.location.assign("/money/transactions")}>View imported transactions</Button> : null}
                       </div>
                     )}
                   </div>
