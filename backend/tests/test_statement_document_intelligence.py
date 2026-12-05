@@ -344,3 +344,67 @@ def test_statement_engine_routes_pdf_through_current_layout_extractor(monkeypatc
         ("income", Decimal("0.14"), Decimal("23.81")),
     ]
     assert all(row.currency == "NGN" for row in result.rows)
+
+
+
+def test_pdf_statement_summary_reads_explicit_palmpay_totals(monkeypatch) -> None:
+    from app.services.statement_extraction import pdf_layout
+
+    class FakePage:
+        def extract_text(self):
+            return (
+                "Phone Number 08133088050\n"
+                "Total Money In NGN 651000.00\n"
+                "Total Money Out NGN 650800.00\n"
+                "Transaction Date Transaction Detail Money In (NGN) Money Out (NGN)"
+            )
+
+    class FakeDocument:
+        pages = [FakePage()]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(pdf_layout.pdfplumber, "open", lambda _content: FakeDocument())
+    summary = pdf_layout.extract_pdf_statement_summary(b"synthetic-palmpay-pdf")
+
+    assert summary.total_credits == Decimal("651000.00")
+    assert summary.total_debits == Decimal("650800.00")
+    assert summary.currency == "NGN"
+
+
+def test_pdf_extraction_summary_mismatch_requires_review() -> None:
+    from datetime import date
+
+    from app.services.statement_extraction.extractor import _result
+    from app.services.statement_extraction.models import (
+        ExtractedTransaction,
+        ExtractionMethod,
+        ExtractionStatus,
+        StatementMetadata,
+        StatementSummary,
+        TransactionDirection,
+    )
+
+    result = _result(
+        ExtractionMethod.PDF_TABLE,
+        (
+            ExtractedTransaction(
+                transaction_date=date(2026, 11, 1),
+                amount=Decimal("100.00"),
+                direction=TransactionDirection.CREDIT,
+            ),
+        ),
+        StatementMetadata(currency="NGN"),
+        summary=StatementSummary(
+            total_credits=Decimal("101.00"),
+            total_debits=Decimal("0.00"),
+            currency="NGN",
+        ),
+    )
+
+    assert result.status == ExtractionStatus.NEEDS_REVIEW
+    assert any(issue.code == "credit_total_mismatch" for issue in result.issues)
