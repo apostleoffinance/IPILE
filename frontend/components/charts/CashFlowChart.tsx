@@ -31,12 +31,10 @@ export function CashFlowChart({
         data: days.map((d) => d.date.slice(5)),
         ...axis,
       },
-      yAxis: {
-        type: "value",
-        axisLabel: { ...axis.axisLabel, formatter: moneyAxisFormatter },
-        splitLine: axis.splitLine,
-        axisLine: axis.axisLine,
-      },
+      yAxis: [
+        { type: "value", name: "Daily movement", nameTextStyle: { color: palette.muted }, axisLabel: { ...axis.axisLabel, formatter: moneyAxisFormatter }, splitLine: axis.splitLine, axisLine: axis.axisLine },
+        { type: "value", name: "Closing cash", nameTextStyle: { color: palette.muted }, axisLabel: { ...axis.axisLabel, formatter: moneyAxisFormatter }, splitLine: { show: false }, axisLine: axis.axisLine, scale: true, position: "right" },
+      ],
       series: [
         {
           name: "Income",
@@ -59,6 +57,7 @@ export function CashFlowChart({
         {
           name: "Closing cash",
           type: "line",
+          yAxisIndex: 1,
           smooth: true,
           data: days.map((d) => Number(d.closing_cash)),
         },
