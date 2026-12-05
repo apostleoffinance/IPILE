@@ -16,6 +16,7 @@ from app.services.statement_extraction.field_mapping import (
 )
 from app.services.statement_extraction.models import (
     ExtractedTransaction,
+    StatementSummary,
     TransactionDirection,
 )
 
@@ -314,3 +315,42 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
                     account_section=account_section, original_text=raw_date,
                 ))
     return tuple(transactions)
+
+
+def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
+    """Read explicit statement totals only; never infer totals from transaction rows."""
+    import re
+
+    with pdfplumber.open(BytesIO(content)) as document:
+        text = "\n".join(page.extract_text() or "" for page in document.pages)
+
+    patterns = {
+        "credits": (
+            r"\b(?:total\s+)?money\s+in\b[^\d\n]*([0-9][0-9,]*(?:\.\d{2})?)",
+            r"\btotal\s+credits?\b[^\d\n]*([0-9][0-9,]*(?:\.\d{2})?)",
+        ),
+        "debits": (
+            r"\b(?:total\s+)?money\s+out\b[^\d\n]*([0-9][0-9,]*(?:\.\d{2})?)",
+            r"\btotal\s+debits?\b[^\d\n]*([0-9][0-9,]*(?:\.\d{2})?)",
+        ),
+    }
+    values: dict[str, Decimal | None] = {"debits": None, "credits": None}
+    for line in text.splitlines():
+        normalized_line = " ".join(line.split())
+        for field, alternatives in patterns.items():
+            found = [
+                match.group(1)
+                for pattern in alternatives
+                if (match := re.search(pattern, normalized_line, re.IGNORECASE))
+            ]
+            if len(found) == 1 or (found and len(set(found)) == 1):
+                try:
+                    values[field] = Decimal(found[0].replace(",", ""))
+                except InvalidOperation:
+                    pass
+
+    return StatementSummary(
+        total_debits=values["debits"],
+        total_credits=values["credits"],
+        currency=_document_currency(text),
+    )

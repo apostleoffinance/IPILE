@@ -594,3 +594,63 @@ def test_palmpay_statement_table_reconciles_all_eleven_money_in_out_rows(monkeyp
         row.direction in {TransactionDirection.CREDIT, TransactionDirection.DEBIT}
         for row in extracted
     )
+
+
+def test_pdf_statement_summary_reads_only_explicit_money_in_out_totals(monkeypatch) -> None:
+    from app.services.statement_extraction import pdf_layout
+
+    class Page:
+        def extract_text(self):
+            return (
+                "Phone Number 08133088050\\n"
+                "Total Money In NGN 651,000.00\\n"
+                "Total Money Out NGN 650,800.00\\n"
+                "Transaction Date Transaction Detail Money In (NGN) Money Out (NGN)"
+            )
+
+    class Document:
+        pages = [Page()]
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+
+    monkeypatch.setattr(pdf_layout.pdfplumber, "open", lambda _content: Document())
+    summary = pdf_layout.extract_pdf_statement_summary(b"pdf")
+    assert summary.total_credits == Decimal("651000.00")
+    assert summary.total_debits == Decimal("650800.00")
+    assert summary.currency == "NGN"
+
+
+def test_pdf_extraction_passes_statement_totals_into_validation(monkeypatch) -> None:
+    from datetime import date
+    from app.services.statement_extraction import extractor
+    from app.services.statement_extraction.document_intelligence import (
+        PDFContentKind, PDFDocumentProfile,
+    )
+    from app.services.statement_extraction.models import (
+        ExtractedTransaction, TransactionDirection, StatementSummary,
+    )
+
+    profile = PDFDocumentProfile(
+        page_count=1, pages=(), content_kind=PDFContentKind.TEXT,
+        has_selectable_text=True, has_tables=True, scanned_page_numbers=(),
+    )
+    rows = (
+        ExtractedTransaction(
+            transaction_date=date(2026, 11, 17), amount=Decimal("100.00"),
+            direction=TransactionDirection.CREDIT,
+        ),
+    )
+    summary = StatementSummary(
+        total_credits=Decimal("101.00"), total_debits=Decimal("0.00"), currency="NGN",
+    )
+    monkeypatch.setattr(extractor, "inspect_pdf_document", lambda _content: profile)
+    monkeypatch.setattr(extractor, "_has_explicitly_empty_activity", lambda _content: False)
+    monkeypatch.setattr(extractor, "extract_pdf_statement_summary", lambda _content: summary)
+    monkeypatch.setattr(extractor, "extract_pdf_layout_transactions", lambda _content: rows)
+
+    result = extractor.extract_statement_document(b"pdf", "pdf")
+    assert result.summary == summary
+    assert result.status.value == "needs_review"
+    assert any(issue.code == "credit_total_mismatch" for issue in result.issues)

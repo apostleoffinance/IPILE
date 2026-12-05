@@ -17,10 +17,11 @@ from app.services.statement_extraction.models import (
     ExtractionStatus,
     StatementAccountSection,
     StatementMetadata,
+    StatementSummary,
     TransactionDirection,
     ValidationIssue,
 )
-from app.services.statement_extraction.pdf_layout import extract_pdf_layout_transactions
+from app.services.statement_extraction.pdf_layout import (\n    extract_pdf_layout_transactions,\n    extract_pdf_statement_summary,\n)
 from app.services.statement_extraction.validation import validate_extraction
 from app.services.statement_ocr import extract_pdf_ocr_text, parse_ocr_statement
 
@@ -71,9 +72,11 @@ def _result(
     transactions: tuple[ExtractedTransaction, ...],
     metadata: StatementMetadata,
     *,
+    summary: StatementSummary | None = None,
     extra_issues: tuple[ValidationIssue, ...] = (),
 ) -> ExtractionResult:
-    report = validate_extraction(transactions)
+    statement_summary = summary or StatementSummary()
+    report = validate_extraction(transactions, statement_summary)
     issues = (*report.issues, *extra_issues)
     status = report.status
     if not transactions and any(issue.code == "no_transaction_activity" for issue in extra_issues):
@@ -87,6 +90,7 @@ def _result(
         transactions=transactions,
         sections=_sections(transactions),
         metadata=metadata,
+        summary=statement_summary,
         status=status,
         issues=tuple(issues),
     )
@@ -178,7 +182,9 @@ def extract_statement_document(
     extension = suffix.lower().lstrip(".")
     if extension == "pdf":
         profile = inspect_pdf_document(content)
+        summary = extract_pdf_statement_summary(content)
         metadata = StatementMetadata(
+            currency=summary.currency,
             source_page_count=profile.page_count,
             source_filename=filename,
         )
@@ -190,6 +196,7 @@ def extract_statement_document(
         if _has_explicitly_empty_activity(content):
             return _result(
                 ExtractionMethod.PDF_TEXT, (), metadata,
+                summary=summary,
                 extra_issues=(ValidationIssue(
                     code="no_transaction_activity",
                     message=(
@@ -205,7 +212,7 @@ def extract_statement_document(
                 _candidate_from_import_row(row, source_row=index)
                 for index, row in enumerate(ocr_rows, start=1)
             )
-            return _result(ExtractionMethod.PDF_OCR, transactions, metadata)
+            return _result(ExtractionMethod.PDF_OCR, transactions, metadata, summary=summary)
         transactions = extract_pdf_layout_transactions(content)
         method = ExtractionMethod.PDF_TABLE
         if not transactions:
@@ -253,6 +260,7 @@ def extract_statement_document(
                 )
             return _result(
                 ExtractionMethod.PDF_TEXT, (), metadata,
+                summary=summary,
                 extra_issues=(ValidationIssue(
                     code="no_recognized_transaction_table",
                     message=(
@@ -272,7 +280,7 @@ def extract_statement_document(
                 ),
                 severity="error",
             ),)
-        return _result(method, transactions, metadata, extra_issues=issues)
+        return _result(method, transactions, metadata, summary=summary, extra_issues=issues)
 
     if extension in {"png", "jpg", "jpeg", "webp"}:
         rows = parse_statement_image(content)
