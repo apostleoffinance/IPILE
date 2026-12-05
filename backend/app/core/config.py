@@ -41,6 +41,16 @@ class Settings(BaseSettings):
     automation_cron_secret: str = ""
     internal_statement_worker_secret: str = ""
 
+    # AI providers are optional. When neither key is present, IPÌLẸ̀ retains
+    # its deterministic local explanation model.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4.1-mini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    ai_primary_provider: str = "openai"
+    ai_fallback_provider: str = "gemini"
+    ai_provider_timeout_seconds: int = 25
+
     @property
     def gmail_connect_configured(self) -> bool:
         return all(value.strip() for value in (
@@ -93,6 +103,12 @@ class Settings(BaseSettings):
             return self
 
         problems: list[str] = []
+        if self.ai_primary_provider.strip().lower() not in {"openai", "gemini"}:
+            problems.append("AI_PRIMARY_PROVIDER must be openai or gemini")
+        if self.ai_fallback_provider.strip().lower() not in {"openai", "gemini"}:
+            problems.append("AI_FALLBACK_PROVIDER must be openai or gemini")
+        if self.ai_provider_timeout_seconds < 1 or self.ai_provider_timeout_seconds > 120:
+            problems.append("AI_PROVIDER_TIMEOUT_SECONDS must be between 1 and 120")
         database_url = self.database_url.lower()
         if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
             problems.append("DATABASE_URL must use PostgreSQL in production")
