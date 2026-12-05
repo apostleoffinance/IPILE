@@ -1,63 +1,74 @@
 # IPÌLẸ̀ frontend on Cloudflare Workers
 
-Cloudflare Workers is the sole supported frontend deployment target. The Next.js 15 application is adapted for Workers with OpenNext.
+Cloudflare Workers Builds is the supported frontend build and deployment system. GitHub Actions is not used for frontend deployment.
 
-## Architecture
+The Next.js 15 / React 19 application is adapted for Workers through OpenNext. The API runs on Render and the database is Neon PostgreSQL. Same-origin `/api/v1/*` requests are forwarded by the Next.js route handler to the configured backend origin.
 
-- Frontend: Next.js 15 / React 19, deployed to Cloudflare Workers through `@opennextjs/cloudflare`.
-- API: FastAPI service on Render.
-- Database: Neon PostgreSQL.
-- API requests: same-origin `/api/v1/*` requests are forwarded by the Next.js route handler to the configured backend origin.
+## Local setup
 
-## Local setup and build
-
-Run these commands from `frontend/`:
+Run from `frontend/`:
 
 ```bash
 npm ci
 npm run cf:install
 npm run typecheck
 npm test
-npm run cf:build
-npm run cf:preview
+npm run cf:build:staging
+npx wrangler dev --config=wrangler.staging.jsonc
 ```
 
-`cf:install` installs the Cloudflare adapter and Wrangler without adding them to the application's dependency manifest or changing the normal Next.js lockfile.
+`cf:install` installs OpenNext for Cloudflare and Wrangler without modifying the normal application dependency manifest or lockfile.
 
-## Cloudflare Worker configuration
+## Worker configuration
 
-Set this Worker secret in Cloudflare (Settings → Variables and Secrets):
+The repository contains two independent Wrangler configurations:
 
-- `BACKEND_URL`: HTTPS base URL of the FastAPI service, without a trailing slash.
+| Worker | Wrangler config | Purpose |
+|---|---|---|
+| `ipile-web` | `wrangler.jsonc` | Production |
+| `ipile-web-staging` | `wrangler.staging.jsonc` | Staging |
 
-The same-origin Worker proxy uses this value at request time. Keep database URLs, session signing keys, billing webhook secrets, and other backend secrets exclusively in the backend environment.
+Do not change the production Worker name or its configuration as part of staging work.
 
-## Staging deployment
+Set `BACKEND_URL` as a runtime variable/secret in each Worker. Staging must point to `https://ipile-staging-api-v2.onrender.com`; production must point to `https://ipile-bmfz.onrender.com`. Keep database URLs, session signing keys, billing webhook secrets, and other backend secrets exclusively in the backend environment.
 
-The GitHub Actions workflow **Deploy IPÌLẸ̀ Cloudflare staging** deploys merged frontend changes from `main` to the isolated Worker `ipile-web-staging`. It binds `BACKEND_URL` to `https://ipile-staging-api-v2.onrender.com`, checks backend liveness/readiness before deployment, and smoke-tests the deployed homepage and same-origin API health proxy. It runs automatically when frontend files or the staging workflow change on `main`; it can also be started manually with `workflow_dispatch`.
+## Cloudflare Workers Builds settings
 
-The staging Worker is separate from production. It must never reuse the production Worker name or production backend URL. The workflow uses the repository-level `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets listed below.
+Workers Builds settings are stored in Cloudflare, not in Wrangler configuration files. The Cloudflare dashboard is the source of truth for repository connection, production branch, preview triggers, build/deploy/preview commands, root directory, and build-time variables.
 
-## Production deployment
+### `ipile-web-staging`
 
-The GitHub Actions workflow **Deploy IPÌLẸ̀ Cloudflare production** is manually dispatched and requires the explicit `approve_production_frontend_deployment` boolean input. It deploys the existing Worker `ipile-web` and sets `BACKEND_URL` to `https://ipile-bmfz.onrender.com`. It checks the production backend before deployment and smoke-tests the deployed Worker and same-origin API proxy afterwards. It does not run database migrations or seed data.
+Configure the connected repository as `apostleoffinance/IPILE`.
 
-Required GitHub Actions repository secrets:
+- Production branch: `main`
+- Root directory: `frontend`
+- Build command: `npm run cf:install && npm run cf:build:staging`
+- Deploy command: `npm run cf:deploy:staging`
+- Preview builds: enable only if branch previews are wanted.
+- For the legacy preview model, use a staging-only preview deploy command and never point it at the production Wrangler config.
+- If the Worker has been switched to the current Worker Previews model, use `npx wrangler preview --config=wrangler.staging.jsonc` as the Preview command. The OpenNext build command runs first.
 
-- `CLOUDFLARE_API_TOKEN`: scoped Cloudflare API token with permission to edit Workers scripts and read the account.
-- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
+The staging Worker must remain separate from production. Its production branch deployment updates only `ipile-web-staging`. A pull-request preview must not deploy `ipile-web`.
 
-Run the production workflow manually from GitHub Actions and select `main`. Its explicit `APPROVE_PRODUCTION_FRONTEND_DEPLOYMENT` input remains mandatory.
+### `ipile-web`
+
+- Production branch: `main`
+- Root directory: `frontend`
+- Build command: `npm run cf:install && npm run cf:build:production`
+- Deploy command: `npm run cf:deploy:production`
+- Preview builds: disabled unless production-isolated previews are deliberately configured and tested.
+
+Do not configure the production Worker to use `wrangler.staging.jsonc`, and do not configure the staging Worker to use `wrangler.jsonc`.
 
 ## Release validation
 
-Before treating production as ready:
+Before treating a staging build as successful:
 
-1. GitHub Actions passes frontend typecheck/tests, Next.js build, OpenNext Worker build, and local Worker runtime smoke tests.
-2. Confirm the Worker is deployed and its `workers.dev` or approved custom domain route is enabled.
-3. Verify landing page, CSRF bootstrap, login, logout, session cookie behavior, and authenticated `/api/v1/auth/me`.
-4. Verify household onboarding and representative read/write workflows.
-5. Verify file upload/import request bodies, response headers, redirects, and multiple `Set-Cookie` headers through the proxy.
+1. Confirm the Cloudflare build identifies the intended branch and commit.
+2. Confirm the OpenNext build completes.
+3. Confirm the deployment targets `ipile-web-staging`, not `ipile-web`.
+4. Check the staging homepage and same-origin API health proxy.
+5. Verify login, logout, session cookies, authenticated `/api/v1/auth/me`, household onboarding, representative read/write workflows, and statement upload/import.
 6. Confirm browser console/network logs have no hydration, asset, CORS, or cookie errors.
 
-Do not run production database migrations or seed data as part of the frontend deployment.
+Production deployment remains a separate, deliberate release action. Do not run production database migrations or seed data as part of a frontend deployment.
