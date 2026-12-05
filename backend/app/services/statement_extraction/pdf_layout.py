@@ -320,15 +320,22 @@ def extract_pdf_layout_transactions(content: bytes) -> tuple[ExtractedTransactio
 
 def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
     """Read explicitly printed credit/debit totals; never derive totals from rows."""
-    with pdfplumber.open(BytesIO(content)) as document:
-        text = "\n".join(page.extract_text() or "" for page in document.pages)
+    try:
+        with pdfplumber.open(BytesIO(content)) as document:
+            text = "\n".join(page.extract_text() or "" for page in document.pages)
+    except Exception:
+        # Summary extraction is supplemental. Synthetic, damaged, or otherwise
+        # unreadable PDFs must continue through the primary document classifier,
+        # which can return a controlled incomplete/failed result.
+        return StatementSummary()
 
     def find_total(label_pattern: str) -> Decimal | None:
+        currency = r"(?:NGN|USD|GBP|EUR|₦|\$|£|€)"
         pattern = re.compile(
             rf"^\s*(?:total\s+)?(?:{label_pattern})"
-            rf"(?:\s*\((?:NGN|USD|GBP|EUR|₦|\$|£|€)\))?"
+            rf"(?:\s*\(\s*{currency}\s*\)|\s+{currency})?"
             rf"\s*[:\-]?\s*"
-            rf"(?:(?:NGN|USD|GBP|EUR|₦|\$|£|€)\s*)?"
+            rf"(?:{currency}\s*)?"
             rf"([+-]?\(?\d[\d,]*(?:\.\d{1,2})?\)?)\s*$",
             re.IGNORECASE,
         )
