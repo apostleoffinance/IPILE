@@ -266,7 +266,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-col">
         <header className="ipile-topbar flex items-center justify-between border-b border-line bg-surface/90 px-5 py-3 backdrop-blur md:px-10">
           <div className="md:hidden">
-            <Wordmark href="/overview" tone="light" size="sm" />
+            <Wordmark href="/overview" size="sm" />
           </div>
           <p className="hidden text-sm text-muted md:block">{user.display_name}</p>
           <div className="flex items-center gap-2">
