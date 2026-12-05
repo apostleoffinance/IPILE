@@ -49,7 +49,7 @@ export function LandingMockup() {
   return (
     <main className="ipile-marketing min-h-screen">
       <header className="ipile-marketing-nav">
-        <Link href="/" aria-label="IPÌLẸ̀ home"><Wordmark size="sm" priority /></Link>
+        <Link href="/" aria-label="IPÌLẸ̀ home"><Wordmark size="sm" tone="dark" priority /></Link>
         <nav aria-label="Main navigation">
           <a href="#foundation">Platform</a><a href="#who-its-for">Who it is for</a><a href="#family">Shared finances</a><a href="#preview">Product preview</a>
         </nav>
@@ -198,7 +198,7 @@ export function LandingMockup() {
         </div>
       </section>
       <footer className="ipile-marketing-footer">
-        <div><Wordmark size="sm" /><small>Clarity for today. Confidence for tomorrow.</small></div>
+        <div><Wordmark size="sm" tone="light" /><small>Clarity for today. Confidence for tomorrow.</small></div>
         <nav><a href="#foundation">Platform</a><a href="#who-its-for">Who it is for</a><a href="#family">Shared finances</a><a href="#preview">Product preview</a><Link href="/login">Sign in</Link><Link href="/get-started">Get started</Link></nav>
         <small>© 2026 IPÌLẸ̀. All rights reserved.</small>
       </footer>
