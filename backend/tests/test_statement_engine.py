@@ -1,10 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
-from app.services.import_adapters import ImportRow
 from app.services.statement_intelligence.engine import extract_statement
-from app.services.statement_intelligence.schema import ExtractionResult
-from app.services.statement_intelligence.validation import validate_statement
 
 
 def test_universal_engine_dispatches_opay_style_csv_to_canonical_rows() -> None:
@@ -23,30 +20,34 @@ def test_universal_engine_dispatches_opay_style_csv_to_canonical_rows() -> None:
 
 
 def test_universal_engine_dispatches_pdf_to_document_extractor(monkeypatch) -> None:
-    from app.services import pdf_imports
+    from app.services.statement_extraction import extractor
+    from app.services.statement_extraction.models import (
+        ExtractedTransaction,
+        ExtractionMethod,
+        ExtractionResult,
+        StatementMetadata,
+        TransactionDirection,
+    )
 
     expected = ExtractionResult(
-        rows=[
-            ImportRow(
-                date=date(2026, 1, 1),
+        method=ExtractionMethod.PDF_TABLE,
+        transactions=(
+            ExtractedTransaction(
+                transaction_date=date(2026, 1, 1),
                 amount=Decimal("10.00"),
-                type="expense",
+                direction=TransactionDirection.DEBIT,
                 description="Test",
-                external_id="pdf-1",
-            )
-        ],
-        extraction_method="pdf_text_layout",
-        validation=validate_statement([
-            ImportRow(
-                date=date(2026, 1, 1),
-                amount=Decimal("10.00"),
-                type="expense",
-                description="Test",
-                external_id="pdf-1",
-            )
-        ]),
+                reference="pdf-1",
+            ),
+        ),
+        metadata=StatementMetadata(currency="NGN"),
     )
-    monkeypatch.setattr(pdf_imports, "extract_statement_document", lambda *_args: expected)
+    monkeypatch.setattr(
+        extractor, "extract_statement_document", lambda *_args: expected
+    )
     result = extract_statement(b"pdf", "pdf")
-    assert result is expected
-
+    assert result.extraction_method == "pdf_table"
+    assert len(result.rows) == 1
+    assert result.rows[0].amount == Decimal("-10.00")
+    assert result.rows[0].type == "expense"
+    assert result.rows[0].external_id == "pdf-1"
