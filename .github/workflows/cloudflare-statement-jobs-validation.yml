@@ -6,7 +6,6 @@ on:
       - "cloudflare/statement-jobs/**"
       - "backend/Dockerfile"
       - "backend/app/api/v1/imports.py"
-      - "backend/app/core/config.py"
       - "backend/app/models/imports.py"
       - "backend/app/services/statement_jobs.py"
       - "backend/migrations/versions/0027_statement_extraction_outbox.py"
