@@ -190,7 +190,7 @@ def delete_income(
             reverse=True,
             counterparty_amount=transaction.counterparty_amount,
         )
-    transaction.deleted_at = datetime.now(timezone.utc)
+    transaction.deleted_at = datetime.now(UTC)
     db.add(transaction)
     db.flush()
     from app.services.budgets import evaluate_budget_alerts
