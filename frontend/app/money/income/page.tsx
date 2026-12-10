@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { IncomeSummary } from "@/components/financial/NetWorthSummary";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
@@ -27,6 +27,9 @@ export default function IncomePage() {
   const [sourceName, setSourceName] = useState("");
   const [expected, setExpected] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [savingIncome, setSavingIncome] = useState(false);
+  const incomeSubmissionLock = useRef(false);
+  const incomeIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
 
   async function refresh() {
     const [nextAccounts, nextSources, nextIncome] = await Promise.all([
@@ -53,17 +56,31 @@ export default function IncomePage() {
       setFormError("Enter a valid amount like 150000.00.");
       return;
     }
+    if (incomeSubmissionLock.current) return;
+    const body = {
+      account_id: accountId,
+      amount,
+      date,
+      income_source_id: sourceId || undefined,
+    };
+    const fingerprint = JSON.stringify(body);
+    if (!incomeIdempotency.current || incomeIdempotency.current.fingerprint !== fingerprint) {
+      incomeIdempotency.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    incomeSubmissionLock.current = true;
+    setSavingIncome(true);
     try {
-      await api.recordIncome({
-        account_id: accountId,
-        amount,
-        date,
-        income_source_id: sourceId || undefined,
-      });
+      await api.recordIncome(body, incomeIdempotency.current.key);
+      incomeIdempotency.current = null;
       setAmount("");
       await refresh();
     } catch (err) {
+      // Keep the same key for a retry of the exact same submission. If the
+      // user edits the amount/account/date, the next submit gets a fresh key.
       setError(err instanceof Error ? err.message : "Could not record income.");
+    } finally {
+      incomeSubmissionLock.current = false;
+      setSavingIncome(false);
     }
   }
 
@@ -221,7 +238,7 @@ export default function IncomePage() {
                 />
               </div>
               <div className="md:col-span-2">
-                <Button type="submit">Recognize income</Button>
+                <Button type="submit" disabled={savingIncome || !accountId}>{savingIncome ? "Saving income…" : "Recognize income"}</Button>
               </div>
             </form>
           </>
