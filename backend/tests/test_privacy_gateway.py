@@ -6,8 +6,11 @@ import pytest
 
 from app.api.deps import HouseholdContext
 from app.models.account import Account
+from app.models.goal import Goal
 from app.models.household import Household
 from app.models.member import HouseholdMember
+from app.models.obligation import Obligation
+from app.models.fund import SinkingFund
 from app.models.user import User
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.privacy_gateway import (
@@ -297,6 +300,42 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
         own_account.owner_member_id = member_record.id
         other_account.owner_member_id = partner.id
         db.add(own_account)
+        private_obligation = Obligation(
+            household_id=owner_ctx.household.id,
+            name="Partner private obligation",
+            amount=10000,
+            currency="NGN",
+            next_due_date=date(2026, 12, 20),
+            beneficiary_member_id=partner.id,
+            status="active",
+        )
+        db.add(private_obligation)
+        db.flush()
+        db.add(SinkingFund(
+            household_id=owner_ctx.household.id,
+            name="Partner private fund",
+            target_amount=20000,
+            current_amount=5000,
+            obligation_id=private_obligation.id,
+            status="active",
+        ))
+        db.add_all([
+            Goal(
+                household_id=owner_ctx.household.id,
+                name="Partner private goal",
+                type="savings",
+                target_amount=30000,
+                funding_source_account_id=other_account.id,
+                status="active",
+            ),
+            Goal(
+                household_id=owner_ctx.household.id,
+                name="Shared household goal",
+                type="savings",
+                target_amount=50000,
+                status="active",
+            ),
+        ])
         db.commit()
         member_ctx = HouseholdContext(
             user=member_user,
@@ -314,6 +353,13 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
         assert "Partner private account" not in names
         assert safe["scope"] == "member_visible"
         assert safe["policy"]["read_only"] is True
+        goals_context = build_financial_context(
+            db, member_ctx, sections={"savings_goals"}, today=date(2026, 12, 10)
+        )
+        savings = build_provider_context(goals_context)["facts"]["savings_goals"]
+        assert "Partner private fund" not in [row["name"] for row in savings["funds"]]
+        assert "Partner private goal" not in [row["name"] for row in savings["goals"]]
+        assert "Shared household goal" in [row["name"] for row in savings["goals"]]
     finally:
         db.close()
 
