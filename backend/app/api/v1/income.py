@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -65,7 +66,7 @@ def create_income_source(
 
 @router.delete("/income/sources/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_income_source(
-    source_id: str,
+    source_id: UUID,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
@@ -153,7 +154,7 @@ def record_income(
 
 @router.delete("/income/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_income(
-    transaction_id: str,
+    transaction_id: UUID,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
