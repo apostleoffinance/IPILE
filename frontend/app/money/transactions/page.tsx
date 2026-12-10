@@ -140,8 +140,12 @@ export default function TransactionsPage() {
     try {
       await api.createTransaction(draft, createRequest.current.key);
       createRequest.current = null;
-      sessionStorage.removeItem("${storageKey}");
-      await refresh();
+      sessionStorage.removeItem("ipile:transaction-idempotency");
+      try {
+        await refresh();
+      } catch {
+        setError("Your transaction was saved, but the activity list could not refresh.");
+      }
     } catch (err) {
       // Reuse the same key if the user retries the exact same financial entry.
       setError(err instanceof Error ? err.message : "Could not save.");
