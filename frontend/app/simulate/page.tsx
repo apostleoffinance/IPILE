@@ -40,10 +40,10 @@ export default function SimulatePage() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    api
-      .obligations()
-      .then((rows) => {
+    Promise.all([api.obligations(), api.categories()])
+      .then(([rows, categoryRows]) => {
         setObligations(rows);
+        setCategories(categoryRows.filter((row) => row.kind === "expense"));
         const university = rows.find((row) => row.frequency === "quarterly") ?? rows[0];
         if (university) setFeeId(university.id);
       })
@@ -56,7 +56,9 @@ export default function SimulatePage() {
     setError(null);
     try {
       const obligation_deltas: Record<string, string> = {};
+      const expense_category_deltas: Record<string, string> = {};
       if (feeId) obligation_deltas[feeId] = feeRate;
+      if (expenseCategoryId) expense_category_deltas[expenseCategoryId] = expenseCategoryRate;
       setResult(
         await runSimulation({
           name: "What if",
@@ -68,6 +70,8 @@ export default function SimulatePage() {
           debt_strategy: debtStrategy,
           debt_extra_payment: debtExtraPayment,
           unexpected_expense: unexpected || undefined,
+          unexpected_expense_month: Number(shockMonth),
+          expense_category_deltas,
           obligation_deltas,
           horizon_months: Number(horizon),
         }),
@@ -247,16 +251,16 @@ export default function SimulatePage() {
                 severity="warning"
               />
             )}
-            <SectionHeader title="Month path" />
+            <SectionHeader title="Year-by-year projection" description="Year-end checkpoints from the monthly simulation. Values are nominal and depend on the assumptions above." />
             <div className="space-y-2">
-              {result.months.map((row) => (
+              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => (
                 <div
                   key={row.month_index}
                   className="flex flex-wrap justify-between gap-2 border border-line bg-surface px-4 py-3 text-sm"
                 >
                   <span>Year {Math.ceil(row.month_index / 12)}</span>
                   <span className="tabular">
-                    Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
+                    Net worth <MoneyAmount amount={row.net_worth} currency={currency ?? "NGN"} /> · Cash <MoneyAmount amount={row.cash} currency={currency ?? "NGN"} /> · Investments <MoneyAmount amount={row.investments} currency={currency ?? "NGN"} /> · Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
                     <MoneyAmount amount={row.contributions} currency={currency ?? "NGN"} />) · debt{" "}
                     <MoneyAmount amount={row.debt_payments} currency={currency ?? "NGN"} /> (interest{" "}
                     <MoneyAmount amount={row.debt_interest} currency={currency ?? "NGN"} />) · surplus{" "}
@@ -265,6 +269,7 @@ export default function SimulatePage() {
                 </div>
               ))}
             </div>
+            <p className="text-xs text-muted">Illustrative projection, not a guarantee or investment return forecast. Actual outcomes will differ as income, prices, obligations, taxes, fees and market returns change. Investment returns are assumptions, not promises. All scenario calculations use a copy of the household baseline; live balances are not modified.</p>
           </section>
         ) : null}
       </ContentContainer>
