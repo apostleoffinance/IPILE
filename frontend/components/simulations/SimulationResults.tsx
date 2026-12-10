@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { EChartsOption } from "echarts";
 import { DecisionCard } from "@/components/financial/DecisionCard";
 import { MoneyAmount } from "@/components/financial/MoneyAmount";
@@ -111,7 +111,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     animationDuration: 500,
     textStyle: { color: palette.ink, fontFamily: "inherit" },
     grid: { left: 12, right: 18, top: 28, bottom: 28, containLabel: true },
-    tooltip: { trigger: "axis", valueFormatter: (value) => money(Number(value), currency) },
+    tooltip: { trigger: "axis", valueFormatter: (value: string | number) => money(Number(value), currency) },
     legend: { top: 0, textStyle: { color: palette.muted }, itemWidth: 12, itemHeight: 8 },
     xAxis: {
       type: "category" as const,
@@ -122,7 +122,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     },
     yAxis: {
       type: "value" as const,
-      axisLabel: { color: palette.muted, formatter: (value) => money(Number(value), currency) },
+      axisLabel: { color: palette.muted, formatter: (value: string | number) => money(Number(value), currency) },
       splitLine: { lineStyle: { color: palette.line, opacity: 0.35 } },
     },
   };
@@ -287,7 +287,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   );
 }
 
-function Metric({ label, value, currency, detail }: { label: string; value: string; currency: string; detail: React.ReactNode }) {
+function Metric({ label, value, currency, detail }: { label: string; value: string; currency: string; detail: ReactNode }) {
   return (
     <div className="border border-line bg-surface p-4">
       <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
