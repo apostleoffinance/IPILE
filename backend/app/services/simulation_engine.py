@@ -399,6 +399,10 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             if index == 1 and working.first_month_income is not None
             else working.expected_income
         )
+        income_monthly_rate = params.annual_income_growth_rate / Decimal("12")
+        income_factor = (Decimal("1") + income_monthly_rate) ** (index - 1)
+        if index > 1:
+            month_income = quantize_money(month_income * income_factor)
         total_income = quantize_money(month_income + contributions)
         expense_monthly_rate = params.annual_expense_inflation_rate / Decimal("12")
         expense_factor = (Decimal("1") + expense_monthly_rate) ** (index - 1)
@@ -440,6 +444,8 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             if index == 1 and working.first_month_essentials is not None
             else working.essentials
         )
+        if index > 1:
+            month_essentials = quantize_money(month_essentials * expense_factor)
         # Replace planned budget allocations with the actual remaining budget
         # for month one; later months use the full monthly budget run rate.
         surplus = quantize_money(
@@ -449,15 +455,16 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         if unexpected:
             cash = quantize_money(cash)  # already in surplus
         invested = _allocated_investment(allocation.lines, working.planned_investment)
+        investment_monthly_rate = params.annual_investment_return_rate / Decimal("12")
+        investment_growth = quantize_money(investments * investment_monthly_rate)
         emergency_added = _allocated_emergency(allocation.lines)
-        if invested:
-            investments = quantize_money(investments + invested)
+        investments = quantize_money(investments + invested + investment_growth)
         if emergency_added:
             emergency = quantize_money(emergency + emergency_added)
         months_emergency = (
             Decimal("0.00")
             if working.essentials <= 0
-            else quantize_money(emergency / working.essentials)
+            else quantize_money(emergency / month_essentials)
         )
         inflated_obligations = tuple(
             replace(row, amount=quantize_money(row.amount * expense_factor))
