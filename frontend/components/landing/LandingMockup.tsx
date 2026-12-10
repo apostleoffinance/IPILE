@@ -8,36 +8,33 @@ const audiences = [
   {
     title: "Individuals",
     tagline: "Your money. Your decisions.",
+    description: "Track income, spending, savings and personal financial goals.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A calm, thoughtfully arranged personal workspace",
-    metricTitle: "My finances",
-    metricValue: "Your complete picture",
-    metricNote: "Income · Spending · Savings",
+    image: "https://images.pexels.com/photos/5198239/pexels-photo-5198239.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "An individual reviewing personal finances on a laptop at home",
+    preview: "personal",
     icon: UserRound,
     tone: "individual",
   },
   {
     title: "Households",
     tagline: "Shared money. Shared clarity.",
+    description: "Coordinate shared expenses, contributions, bills and financial plans.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A couple planning their life together",
-    metricTitle: "Household budget",
-    metricValue: "Shared priorities",
-    metricNote: "Budgets · Bills · Contributions",
+    image: "https://images.pexels.com/photos/6963026/pexels-photo-6963026.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "A couple reviewing their household finances together on a laptop",
+    preview: "budget",
     icon: House,
     tone: "household",
   },
   {
     title: "Families",
     tagline: "More responsibilities. One picture.",
+    description: "Manage dependants, family obligations, education and long-term goals.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A family spending time together",
-    metricTitle: "Family goals",
-    metricValue: "Plans that move together",
-    metricNote: "Education · Care · Future",
+    image: "https://images.pexels.com/photos/4260753/pexels-photo-4260753.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "A family gathered together at home planning around a laptop",
+    preview: "goals",
     icon: UsersRound,
     tone: "family",
   },
@@ -266,7 +263,7 @@ export function LandingMockup() {
         <div className="ipile-audience-heading">
           <SectionLabel>Built for real life</SectionLabel>
           <h2>Built for the way you live.</h2>
-          <p>IPÌLẸ̀ brings clarity to the way you manage money, together or on your own.</p>
+          <p>Whether you manage money on your own, share finances with a partner,<br className="hidden md:block"/> or support a family, IPÌLẸ̀ helps bring everything together.</p>
         </div>
         <div className="ipile-audience-grid">
           {audiences.map((item) => {
@@ -276,16 +273,37 @@ export function LandingMockup() {
                 <div className="ipile-audience-media">
                   <img src={item.image} alt={item.imageAlt} loading="lazy" />
                   <div className="ipile-audience-media-shade" />
-                  <div className="ipile-audience-mini">
-                    <span>{item.metricTitle}</span>
-                    <strong>{item.metricValue}</strong>
-                    <small>{item.metricNote}</small>
-                  </div>
+                  {item.preview === "personal" ? (
+                    <div className="ipile-audience-mini ipile-preview-personal">
+                      <span>My Finances</span>
+                      <strong>₦4,820,000 <em>↗ 6.8%</em></strong>
+                      <svg viewBox="0 0 180 58" role="img" aria-label="Illustrative personal finance trend chart">
+                        <defs><linearGradient id="personalChartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#178b68" stopOpacity=".28"/><stop offset="100%" stopColor="#178b68" stopOpacity="0"/></linearGradient></defs>
+                        <path d="M2 48 C18 42 22 45 36 39 S57 42 72 32 S92 38 108 25 S128 30 143 17 S162 20 178 5 L178 56 L2 56Z" fill="url(#personalChartFill)"/>
+                        <path d="M2 48 C18 42 22 45 36 39 S57 42 72 32 S92 38 108 25 S128 30 143 17 S162 20 178 5" fill="none" stroke="#168260" strokeWidth="2.4" strokeLinecap="round"/>
+                      </svg>
+                    </div>
+                  ) : item.preview === "budget" ? (
+                    <div className="ipile-audience-mini ipile-preview-budget">
+                      <span>Household Budget</span>
+                      <div className="ipile-budget-preview-body">
+                        <div className="ipile-budget-donut" role="img" aria-label="Budget breakdown: Housing 40%, Food 25%, Others 35%"/>
+                        <ul><li><i/>Housing <b>40%</b></li><li><i/>Food <b>25%</b></li><li><i/>Others <b>35%</b></li></ul>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="ipile-audience-mini ipile-preview-goals">
+                      <span>◎ Family Goals</span>
+                      <div className="ipile-goal-row"><b>Education</b><strong>72%</strong><i><span style={{width:"72%"}}/></i></div>
+                      <div className="ipile-goal-row"><b>Home Purchase</b><strong>45%</strong><i><span style={{width:"45%"}}/></i></div>
+                    </div>
+                  )}
                 </div>
                 <div className="ipile-audience-copy">
                   <span className="ipile-audience-icon"><AudienceIcon size={21} strokeWidth={1.8} aria-hidden="true" /></span>
                   <h3>{item.title}</h3>
                   <p>{item.tagline}</p>
+                  <div className="ipile-audience-description">{item.description}</div>
                   <Link href={item.href} className="ipile-audience-link">Explore {item.title} <ArrowUpRight size={17} aria-hidden="true" /></Link>
                 </div>
               </article>
