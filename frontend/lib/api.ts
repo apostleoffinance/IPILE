@@ -757,6 +757,7 @@ export type SimulationRun = {
   status: string;
   parameters: Record<string, unknown>;
   months: SimulationMonth[];
+  baseline_months: SimulationMonth[];
   summary: SimulationMonth;
   baseline_summary: SimulationMonth;
 };
