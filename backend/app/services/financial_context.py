@@ -20,19 +20,26 @@ from app.services.allocations import active_rules, period_bounds, recognized_inc
 from app.services.budgets import serialize_budget
 from app.services.currencies import amount_in_base_currency, transaction_amount_in_base
 from app.services.finance_access import account_visibility, transaction_visibility
-from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
     authorize_context,
     sanitize_provider_context,
 )
+from app.services.safe_to_spend import compute_safe_to_spend
 
 MAX_CONTEXT_ITEMS = 12
 ACTIVE_TX = ("cleared", "reconciled")
 
 
-def _fact(value: Any, *, source: str, currency: str | None, scope: str, as_of: date,
-          value_type: str = "actual") -> dict[str, Any]:
+def _fact(
+    value: Any,
+    *,
+    source: str,
+    currency: str | None,
+    scope: str,
+    as_of: date,
+    value_type: str = "actual",
+) -> dict[str, Any]:
     return {
         "value": value,
         "currency": currency,
@@ -289,20 +296,26 @@ def build_financial_context(
     if scope == "household" and "allocations" in requested:
         start, end = period_bounds(household, today)
         rules = active_rules(db, household.id, start, end)
-        facts["allocations"] = [
-            {
-                "name": row.name,
-                "type": row.type,
-                "basis": row.basis,
-                "rate": str(row.rate) if row.rate is not None else None,
-                "amount": format_money(quantize_money(Decimal(str(row.amount))))
-                if row.amount is not None else None,
-                "priority": row.priority,
-                "mandatory": row.mandatory,
-                "destination_type": row.destination_type,
-            }
-            for row in rules[:MAX_CONTEXT_ITEMS]
-        ]
+        facts["allocations"] = _fact(
+            [
+                {
+                    "name": row.name,
+                    "type": row.type,
+                    "basis": row.basis,
+                    "rate": str(row.rate) if row.rate is not None else None,
+                    "amount": format_money(quantize_money(Decimal(str(row.amount))))
+                    if row.amount is not None else None,
+                    "priority": row.priority,
+                    "mandatory": row.mandatory,
+                    "destination_type": row.destination_type,
+                }
+                for row in rules[:MAX_CONTEXT_ITEMS]
+            ],
+            source="allocation_rules",
+            currency=household.base_currency,
+            scope="household",
+            as_of=today,
+        )
 
     if "accounts" in requested:
         accounts_query = db.query(Account).filter(
