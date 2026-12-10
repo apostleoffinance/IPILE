@@ -19,9 +19,16 @@ import { api, runSimulation, type Category, type Obligation, type SimulationRun 
 
 export default function SimulatePage() {
   const currency = useHouseholdCurrency();
-  const [obligations, setObligations] = useState<Obligation[]>([]);\n  const [categories, setCategories] = useState<Category[]>([]);\n  const [expenseCategoryId, setExpenseCategoryId] = useState("");\n  const [expenseCategoryRate, setExpenseCategoryRate] = useState("0.10");\n  const [shockMonth, setShockMonth] = useState("1");
+  const [obligations, setObligations] = useState<Obligation[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [expenseCategoryId, setExpenseCategoryId] = useState("");
+  const [expenseCategoryRate, setExpenseCategoryRate] = useState("0.10");
+  const [shockMonth, setShockMonth] = useState("1");
   const [incomeRate, setIncomeRate] = useState("-0.20");
-  const [contributionRate, setContributionRate] = useState("0");\n  const [incomeGrowth, setIncomeGrowth] = useState("0.05");\n  const [expenseInflation, setExpenseInflation] = useState("0.08");\n  const [investmentReturn, setInvestmentReturn] = useState("0.07");
+  const [contributionRate, setContributionRate] = useState("0");
+  const [incomeGrowth, setIncomeGrowth] = useState("0.05");
+  const [expenseInflation, setExpenseInflation] = useState("0.08");
+  const [investmentReturn, setInvestmentReturn] = useState("0.07");
   const [debtStrategy, setDebtStrategy] = useState<"avalanche" | "snowball">("avalanche");
   const [debtExtraPayment, setDebtExtraPayment] = useState("0.00");
   const [unexpected, setUnexpected] = useState("300000.00");
@@ -54,7 +61,10 @@ export default function SimulatePage() {
         await runSimulation({
           name: "What if",
           income_change_rate: incomeRate,
-          contribution_change_rate: contributionRate,\n          annual_income_growth_rate: incomeGrowth,\n          annual_expense_inflation_rate: expenseInflation,\n          annual_investment_return_rate: investmentReturn,
+          contribution_change_rate: contributionRate,
+          annual_income_growth_rate: incomeGrowth,
+          annual_expense_inflation_rate: expenseInflation,
+          annual_investment_return_rate: investmentReturn,
           debt_strategy: debtStrategy,
           debt_extra_payment: debtExtraPayment,
           unexpected_expense: unexpected || undefined,
