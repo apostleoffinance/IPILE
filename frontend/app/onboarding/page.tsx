@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -54,6 +54,8 @@ export default function OnboardingPage() {
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const nextLock = useRef(false);
+  const incomeSourceIdempotencyKey = useRef<string | null>(null);
   const [ready, setReady] = useState(false);
   const [inviteTokenOut, setInviteTokenOut] = useState<string | null>(null);
   const [inviteCreated, setInviteCreated] = useState(false);
@@ -93,17 +95,24 @@ export default function OnboardingPage() {
     if (!incomeAmount.trim()) return;
     const sources = await api.incomeSources();
     if (sources.length) return sources[0];
-    return api.createIncomeSource({
+    if (!incomeSourceIdempotencyKey.current) {
+      incomeSourceIdempotencyKey.current = crypto.randomUUID();
+    }
+    const source = await api.createIncomeSource({
       name: incomeHint.charAt(0).toUpperCase() + incomeHint.slice(1),
       expected_amount: incomeAmount,
       type: incomeHint,
-    });
+    }, incomeSourceIdempotencyKey.current);
+    incomeSourceIdempotencyKey.current = null;
+    return source;
   }
 
 
 
   async function next(event?: FormEvent) {
     event?.preventDefault();
+    if (nextLock.current) return;
+    nextLock.current = true;
     setPending(true);
     setError(null);
     try {
@@ -181,6 +190,7 @@ export default function OnboardingPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not continue.");
     } finally {
+      nextLock.current = false;
       setPending(false);
     }
   }
