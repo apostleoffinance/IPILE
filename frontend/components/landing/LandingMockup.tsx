@@ -40,13 +40,6 @@ const audiences = [
   },
 ];
 
-const foundations = [
-  ["01", "Money clarity", "Know what you have, where it lives and how it moves."],
-  ["02", "Planning", "Give your spending, bills and commitments a place in the bigger picture."],
-  ["03", "Protection", "Prepare for obligations, build financial resilience and understand what is available after commitments."],
-  ["04", "Wealth", "Turn consistent financial decisions into savings, investments and growing net worth."],
-  ["05", "Legacy", "Build financial habits, stability and a foundation that can support the next season of life."],
-];
 
 const financialAreas = [
   { number: "01", label: "Accounts", href: "/money/accounts", angle: -90, description: "See what you own and where your money lives." },
@@ -314,13 +307,6 @@ export function LandingMockup() {
           <SectionLabel>The people behind the numbers</SectionLabel>
           <h2>Money is personal.<br />Financial life can be shared.</h2>
           <ul className="mt-6 space-y-3 text-sm text-[#505750]">{responsibilities.map((item) => <li key={item} className="flex items-center gap-3"><Check size={16} className="text-[#003d35]" aria-hidden="true" />{item}</li>)}</ul>
-        </div>
-      </section>
-
-      <section className="px-6 py-20 md:px-12 md:py-28">
-        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[.8fr_1.2fr]">
-          <SectionHeading label="Underneath it all" title="A clearer foundation for every stage of your financial life." />
-          <div className="border-t border-[#dcded8]">{foundations.map(([number, title, body]) => <article key={number} className="grid grid-cols-[42px_1fr] gap-4 border-b border-[#dcded8] py-6"><span className="pt-1 text-xs tracking-[.18em] text-[#b28c4b]">{number}</span><div><h3 className="font-display text-2xl text-[#050807]">{title}</h3><p className="mt-2 max-w-lg text-sm leading-7 text-[#737973]">{body}</p></div></article>)}</div>
         </div>
       </section>
 
