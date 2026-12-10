@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { SectionHeader } from "@/components/layouts/SectionHeader";
@@ -30,6 +30,8 @@ export default function TransactionsPage() {
   const [dateTo, setDateTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const createLock = useRef(false);
+  const createRequest = useRef<{ fingerprint: string; key: string } | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [editDate, setEditDate] = useState("");
@@ -118,14 +120,46 @@ export default function TransactionsPage() {
   }
 
   async function onSubmit(draft: TransactionDraft) {
+    if (createLock.current) return;
+    const fingerprint = JSON.stringify(draft);
+    if (!createRequest.current) {
+      try {
+        const saved = sessionStorage.getItem("ipile:transaction-idempotency");
+        if (saved) createRequest.current = JSON.parse(saved) as { fingerprint: string; key: string };
+      } catch {
+        createRequest.current = null;
+      }
+    }
+    if (!createRequest.current || createRequest.current.fingerprint !== fingerprint) {
+      createRequest.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    const idempotencyKey = createRequest.current.key;
+    try {
+      sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
+    createLock.current = true;
     setPending(true);
     setError(null);
     try {
-      await api.createTransaction(draft);
-      await refresh();
+      await api.createTransaction(draft, idempotencyKey);
+      createRequest.current = null;
+      try {
+        sessionStorage.removeItem("ipile:transaction-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
+      try {
+        await refresh();
+      } catch {
+        setError("Your transaction was saved, but the activity list could not refresh.");
+      }
     } catch (err) {
+      // Reuse the same key if the user retries the exact same financial entry.
       setError(err instanceof Error ? err.message : "Could not save.");
     } finally {
+      createLock.current = false;
       setPending(false);
     }
   }

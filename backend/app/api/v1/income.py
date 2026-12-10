@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
@@ -13,6 +14,7 @@ from app.schemas.income import IncomeCreate, IncomeSourceCreate, IncomeSourceOut
 from app.schemas.transaction import TransactionCreate, TransactionOut
 from app.services.audit import write_audit
 from app.services.balances import apply_transaction_effect
+from app.services.idempotency import claim_idempotency, complete_idempotency
 
 router = APIRouter(tags=["income"])
 
@@ -35,7 +37,23 @@ def create_income_source(
     payload: IncomeSourceCreate,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
 ):
+    idempotency_record, replay_body, replay_status = claim_idempotency(
+        db,
+        household_id=ctx.household.id,
+        user_id=ctx.user.id,
+        key=idempotency_key,
+        method="POST",
+        path="/api/v1/income/sources",
+        payload=payload.model_dump(mode="json"),
+    )
+    if replay_body is not None:
+        return JSONResponse(
+            status_code=replay_status or status.HTTP_201_CREATED,
+            content=replay_body,
+            headers={"Idempotency-Replayed": "true"},
+        )
     if payload.member_id:
         member = (
             db.query(HouseholdMember)
@@ -59,6 +77,12 @@ def create_income_source(
         is_active=payload.is_active,
     )
     db.add(source)
+    db.flush()
+    complete_idempotency(
+        idempotency_record,
+        status_code=status.HTTP_201_CREATED,
+        response_body=IncomeSourceOut.model_validate(source).model_dump(mode="json"),
+    )
     db.commit()
     db.refresh(source)
     return source
@@ -121,19 +145,8 @@ def record_income(
     payload: IncomeCreate,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
 ):
-    if payload.income_source_id:
-        source = (
-            db.query(IncomeSource)
-            .filter(
-                IncomeSource.id == payload.income_source_id,
-                IncomeSource.household_id == ctx.household.id,
-                IncomeSource.deleted_at.is_(None),
-            )
-            .first()
-        )
-        if source is None:
-            raise HTTPException(status_code=404, detail="Income source not found.")
     return create_transaction(
         TransactionCreate(
             account_id=payload.account_id,
@@ -149,6 +162,7 @@ def record_income(
         ),
         ctx,
         db,
+        idempotency_key=idempotency_key,
     )
 
 

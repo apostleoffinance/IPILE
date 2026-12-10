@@ -35,6 +35,7 @@ from app.models import (  # noqa: F401
     Household,
     HouseholdMember,
     IncomeSource,
+    IdempotencyRecord,
     Obligation,
     ObligationOccurrence,
     RecurringTransaction,

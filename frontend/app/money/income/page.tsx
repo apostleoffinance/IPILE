@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { IncomeSummary } from "@/components/financial/NetWorthSummary";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
@@ -27,6 +27,12 @@ export default function IncomePage() {
   const [sourceName, setSourceName] = useState("");
   const [expected, setExpected] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [savingIncome, setSavingIncome] = useState(false);
+  const [savingSource, setSavingSource] = useState(false);
+  const sourceSubmissionLock = useRef(false);
+  const sourceIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
+  const incomeSubmissionLock = useRef(false);
+  const incomeIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
 
   async function refresh() {
     const [nextAccounts, nextSources, nextIncome] = await Promise.all([
@@ -53,17 +59,54 @@ export default function IncomePage() {
       setFormError("Enter a valid amount like 150000.00.");
       return;
     }
+    if (incomeSubmissionLock.current) return;
+    const body = {
+      account_id: accountId,
+      amount,
+      date,
+      income_source_id: sourceId || undefined,
+    };
+    const fingerprint = JSON.stringify(body);
+    if (!incomeIdempotency.current) {
+      try {
+        const saved = sessionStorage.getItem("ipile:income-idempotency");
+        if (saved) incomeIdempotency.current = JSON.parse(saved) as { fingerprint: string; key: string };
+      } catch {
+        incomeIdempotency.current = null;
+      }
+    }
+    if (!incomeIdempotency.current || incomeIdempotency.current.fingerprint !== fingerprint) {
+      incomeIdempotency.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    const idempotencyKey = incomeIdempotency.current.key;
     try {
-      await api.recordIncome({
-        account_id: accountId,
-        amount,
-        date,
-        income_source_id: sourceId || undefined,
-      });
+      sessionStorage.setItem("ipile:income-idempotency", JSON.stringify(incomeIdempotency.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
+    incomeSubmissionLock.current = true;
+    setSavingIncome(true);
+    try {
+      await api.recordIncome(body, idempotencyKey);
+      incomeIdempotency.current = null;
+      try {
+        sessionStorage.removeItem("ipile:income-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
       setAmount("");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setError("Income was saved, but the list could not refresh. Your account balance has been updated.");
+      }
     } catch (err) {
+      // Keep the same key for a retry of the exact same submission. If the
+      // user edits the amount/account/date, the next submit gets a fresh key.
       setError(err instanceof Error ? err.message : "Could not record income.");
+    } finally {
+      incomeSubmissionLock.current = false;
+      setSavingIncome(false);
     }
   }
 
@@ -98,12 +141,47 @@ export default function IncomePage() {
       setFormError("Enter a valid expected amount like 150000.00.");
       return;
     }
+    if (sourceSubmissionLock.current) return;
+    const body = { name: sourceName.trim(), expected_amount: expected };
+    const fingerprint = JSON.stringify(body);
+    if (!sourceIdempotency.current) {
+      try {
+        const saved = sessionStorage.getItem("ipile:income-source-idempotency");
+        if (saved) sourceIdempotency.current = JSON.parse(saved) as { fingerprint: string; key: string };
+      } catch {
+        sourceIdempotency.current = null;
+      }
+    }
+    if (!sourceIdempotency.current || sourceIdempotency.current.fingerprint !== fingerprint) {
+      sourceIdempotency.current = { fingerprint, key: crypto.randomUUID() };
+    }
+    const idempotencyKey = sourceIdempotency.current.key;
     try {
-      await api.createIncomeSource({ name: sourceName, expected_amount: expected });
+      sessionStorage.setItem("ipile:income-source-idempotency", JSON.stringify(sourceIdempotency.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
+    sourceSubmissionLock.current = true;
+    setSavingSource(true);
+    try {
+      await api.createIncomeSource(body, idempotencyKey);
+      sourceIdempotency.current = null;
+      try {
+        sessionStorage.removeItem("ipile:income-source-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
       setSourceName("");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setError("The income source was saved, but the list could not refresh.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create source.");
+    } finally {
+      sourceSubmissionLock.current = false;
+      setSavingSource(false);
     }
   }
 
@@ -141,6 +219,7 @@ export default function IncomePage() {
             <Label htmlFor="income-source">New source</Label>
             <Input
               id="income-source"
+              disabled={savingSource}
               required
               className="mt-1"
               value={sourceName}
@@ -151,6 +230,7 @@ export default function IncomePage() {
             <Label htmlFor="income-expected">Expected amount</Label>
             <Input
               id="income-expected"
+              disabled={savingSource}
               required
               className="mt-1 tabular"
               value={expected}
@@ -158,7 +238,7 @@ export default function IncomePage() {
             />
           </div>
           <div className="flex items-end">
-            <Button type="submit">Add source</Button>
+            <Button type="submit" disabled={savingSource}>{savingSource ? "Saving source…" : "Add source"}</Button>
           </div>
         </form>
 
@@ -172,6 +252,7 @@ export default function IncomePage() {
                 <Label htmlFor="rec-account">Account</Label>
                 <Select
                   id="rec-account"
+                  disabled={savingIncome}
                   className="mt-1"
                   value={accountId}
                   onChange={(event) => setAccountId(event.target.value)}
@@ -187,6 +268,7 @@ export default function IncomePage() {
                 <Label htmlFor="rec-source">Source</Label>
                 <Select
                   id="rec-source"
+                  disabled={savingIncome}
                   className="mt-1"
                   value={sourceId}
                   onChange={(event) => setSourceId(event.target.value)}
@@ -207,6 +289,7 @@ export default function IncomePage() {
                   className="mt-1 tabular"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
+                  disabled={savingIncome}
                 />
               </div>
               <div>
@@ -214,6 +297,7 @@ export default function IncomePage() {
                 <Input
                   id="rec-date"
                   type="date"
+                  disabled={savingIncome}
                   required
                   className="mt-1"
                   value={date}
@@ -221,7 +305,7 @@ export default function IncomePage() {
                 />
               </div>
               <div className="md:col-span-2">
-                <Button type="submit">Recognize income</Button>
+                <Button type="submit" disabled={savingIncome || !accountId}>{savingIncome ? "Saving income…" : "Recognize income"}</Button>
               </div>
             </form>
           </>
