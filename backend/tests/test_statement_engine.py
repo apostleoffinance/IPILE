@@ -48,6 +48,7 @@ def test_universal_engine_dispatches_pdf_to_document_extractor(monkeypatch) -> N
     result = extract_statement(b"pdf", "pdf")
     assert result.extraction_method == "pdf_table"
     assert len(result.rows) == 1
-    assert result.rows[0].amount == Decimal("-10.00")
+    assert result.rows[0].amount == Decimal("10.00")
+    assert result.rows[0].cash_direction == "debit"
     assert result.rows[0].type == "expense"
     assert result.rows[0].external_id == "pdf-1"
