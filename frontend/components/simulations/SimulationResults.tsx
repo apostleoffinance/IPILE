@@ -176,7 +176,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         ];
       }),
     ],
-  }), [labels.join("|"), comparison, palette, currency, period]);
+  }), [visible, comparison, palette, currency, period]);
   const surplusOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     xAxis: { ...baseOption.xAxis, boundaryGap: true },
@@ -187,7 +187,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       itemStyle: { color: entry.key === "scenario" ? palette.gold : palette.muted, opacity: entry.key === "scenario" ? 0.95 : 0.5, borderRadius: [5, 5, 0, 0] },
       data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.surplus)),
     })),
-  }), [labels.join("|"), comparison, palette, currency, period]);
+  }), [visible, comparison, palette, currency, period]);
 
   const last = result.summary;
   const finalNetWorth = amount(last.net_worth);
