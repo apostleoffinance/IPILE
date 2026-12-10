@@ -96,6 +96,7 @@ class SimParams:
     obligation_deltas: dict[str, Decimal] | None = None
     investment_override: Decimal | None = None
     unexpected_expense: Decimal | None = None
+    unexpected_expense_month: int = 1
     contribution_change_rate: Decimal = Decimal("0")
     annual_income_growth_rate: Decimal = Decimal("0")
     annual_expense_inflation_rate: Decimal = Decimal("0")
