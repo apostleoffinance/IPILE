@@ -4,19 +4,19 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext
 from app.core.config import get_settings
-
 from app.models.budget import Budget
 from app.models.fund import SinkingFund
 from app.models.household import Household
 from app.models.obligation import Obligation
 from app.money import format_money
 from app.services.ai_engine import ModelClient, explain
-from app.services.financial_context import build_financial_context, build_provider_context
-from app.services.privacy_gateway import provider_context_allowed
+from app.services.ai_providers import configured_ai_model
 from app.services.budgets import serialize_budget
+from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.funds import serialize_fund
 from app.services.health import household_health
 from app.services.obligations import serialize_obligation
+from app.services.privacy_gateway import provider_context_allowed
 from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.wealth import household_net_worth
 
