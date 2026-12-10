@@ -122,15 +122,25 @@ export default function TransactionsPage() {
   async function onSubmit(draft: TransactionDraft) {
     if (createLock.current) return;
     const fingerprint = JSON.stringify(draft);
+    if (!createRequest.current) {
+      try {
+        const saved = sessionStorage.getItem("ipile:transaction-idempotency");
+        if (saved) createRequest.current = JSON.parse(saved) as { fingerprint: string; key: string };
+      } catch {
+        createRequest.current = null;
+      }
+    }
     if (!createRequest.current || createRequest.current.fingerprint !== fingerprint) {
       createRequest.current = { fingerprint, key: crypto.randomUUID() };
     }
+    sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
     createLock.current = true;
     setPending(true);
     setError(null);
     try {
       await api.createTransaction(draft, createRequest.current.key);
       createRequest.current = null;
+      sessionStorage.removeItem("${storageKey}");
       await refresh();
     } catch (err) {
       // Reuse the same key if the user retries the exact same financial entry.
