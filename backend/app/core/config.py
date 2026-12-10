@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     ai_primary_provider: str = "openai"
     ai_fallback_provider: str = "gemini"
     ai_provider_timeout_seconds: int = 25
-    # Keep external calls off until the Privacy Gateway phase is deployed.
+    # Keep external calls off until the privacy gateway and context engine are verified.
     ai_external_provider_enabled: bool = False
     ai_privacy_gateway_enabled: bool = False
     ai_financial_context_enabled: bool = False
