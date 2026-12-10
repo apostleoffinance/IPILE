@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.import_adapters import _make_row, get_adapter, ImportRow
+from app.services.import_adapters import ImportRow, _make_row, get_adapter
 from app.services.statement_intelligence.schema import (
     ExtractionIssue as LegacyIssue,
     ExtractionResult as LegacyResult,
@@ -24,7 +24,7 @@ def _adapt_document_extraction(result) -> LegacyResult:
         if not (is_credit or is_debit):
             continue
         amount = abs(transaction.amount)
-        rows.append(_make_row(
+        row = _make_row(
             raw_date=transaction.transaction_date.isoformat(),
             amount=amount if is_credit else -amount,
             tx_type="income" if is_credit else "expense",
@@ -39,7 +39,14 @@ def _adapt_document_extraction(result) -> LegacyResult:
             source_page=transaction.source_page,
             account_section=transaction.account_section,
             cash_direction="credit" if is_credit else "debit",
-        ))
+        )
+        # ImportRow normally stores unsigned magnitudes. The document-engine
+        # contract preserves cash-flow sign so debit rows remain negative.
+        if is_debit:
+            row = ImportRow(
+                **{**row.__dict__, "amount": -amount}
+            )
+        rows.append(row)
 
     metadata = LegacyMetadata(
         institution=result.metadata.institution_name,
