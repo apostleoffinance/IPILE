@@ -47,6 +47,10 @@ def params_from_payload(payload: SimulationIn) -> SimParams:
         monthly_income=payload.monthly_income,
         income_change_rate=Decimal(str(payload.income_change_rate)),
         contribution_change_rate=Decimal(str(payload.contribution_change_rate)),
+        annual_income_growth_rate=Decimal(str(payload.annual_income_growth_rate)),
+        annual_expense_inflation_rate=Decimal(str(payload.annual_expense_inflation_rate)),
+        annual_investment_return_rate=Decimal(str(payload.annual_investment_return_rate)),
+        unexpected_expense_month=payload.unexpected_expense_month,
         debt_strategy=payload.debt_strategy,
         debt_extra_payment=Decimal(str(payload.debt_extra_payment)),
         expense_category_deltas=_decimal_map(payload.expense_category_deltas),
@@ -223,9 +227,16 @@ def _month_payload(month) -> dict:
     }
 
 
-def serialize_result(result: SimulationResult) -> dict:
+def serialize_result(
+    result: SimulationResult, baseline: SimulationResult | None = None
+) -> dict:
     months = [_month_payload(row) for row in result.months]
-    return {"months": months, "summary": _month_payload(result.summary)}
+    baseline_summary = baseline.summary if baseline is not None else result.summary
+    return {
+        "months": months,
+        "summary": _month_payload(result.summary),
+        "baseline_summary": _month_payload(baseline_summary),
+    }
 
 
 def baseline_snapshot(state: SimState) -> dict:
@@ -317,6 +328,7 @@ def run_simulation(
     state = clone_state(db, household, today)
     params = params_from_payload(payload)
     result = project(state, params)
+    baseline = project(state, SimParams(horizon_months=params.horizon_months))
     stored_parameters = parameters_payload(payload, state)
     scenario = Simulation(
         household_id=household.id,
