@@ -16,7 +16,13 @@ from app.models.goal import Goal
 from app.models.obligation import Obligation
 from app.models.transaction import Transaction
 from app.money import format_money, quantize_money
-from app.services.allocations import active_rules, period_bounds, recognized_income
+from app.services.allocations import (
+    active_rules,
+    latest_run,
+    period_bounds,
+    recognized_income,
+    serialize_run,
+)
 from app.services.budgets import serialize_budget
 from app.services.currencies import amount_in_base_currency, transaction_amount_in_base
 from app.services.finance_access import account_visibility, transaction_visibility
@@ -307,22 +313,47 @@ def build_financial_context(
     if scope == "household" and "allocations" in requested:
         start, end = period_bounds(household, today)
         rules = active_rules(db, household.id, start, end)
+        latest = latest_run(db, household.id)
+        latest_snapshot = serialize_run(db, latest) if latest is not None else None
+        latest_run_context = None
+        if latest_snapshot is not None:
+            latest_run_context = {
+                "period_start": latest_snapshot.period_start.isoformat(),
+                "period_end": latest_snapshot.period_end.isoformat(),
+                "recognized_income": format_money(latest_snapshot.recognized_income),
+                "total_allocated": format_money(latest_snapshot.total_allocated),
+                "surplus": format_money(latest_snapshot.surplus),
+                "lines": [
+                    {
+                        "name": line.name,
+                        "requested": format_money(line.requested_amount),
+                        "allocated": format_money(line.amount),
+                        "destination_type": line.destination_type,
+                        "mandatory": line.mandatory,
+                        "funded": line.funded,
+                    }
+                    for line in latest_snapshot.lines[:MAX_CONTEXT_ITEMS]
+                ],
+            }
         facts["allocations"] = _fact(
-            [
-                {
-                    "name": row.name,
-                    "type": row.type,
-                    "basis": row.basis,
-                    "rate": str(row.rate) if row.rate is not None else None,
-                    "amount": format_money(quantize_money(Decimal(str(row.amount))))
-                    if row.amount is not None else None,
-                    "priority": row.priority,
-                    "mandatory": row.mandatory,
-                    "destination_type": row.destination_type,
-                }
-                for row in rules[:MAX_CONTEXT_ITEMS]
-            ],
-            source="allocation_rules",
+            {
+                "active_rules": [
+                    {
+                        "name": row.name,
+                        "type": row.type,
+                        "basis": row.basis,
+                        "rate": str(row.rate) if row.rate is not None else None,
+                        "amount": format_money(quantize_money(Decimal(str(row.amount))))
+                        if row.amount is not None else None,
+                        "priority": row.priority,
+                        "mandatory": row.mandatory,
+                        "destination_type": row.destination_type,
+                    }
+                    for row in rules[:MAX_CONTEXT_ITEMS]
+                ],
+                "latest_run": latest_run_context,
+            },
+            source="allocation_rules_and_latest_run",
             currency=household.base_currency,
             scope="household",
             as_of=today,
