@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext
@@ -155,10 +156,12 @@ def build_financial_context(
             Budget.status == "active",
         )
         if scope != "household":
-            query = query.filter(
-                (Budget.member_id.is_(None))
-                | ((Budget.member_id == ctx.member.id) if ctx.role == "member" else False)
-            )
+            if ctx.role == "member":
+                query = query.filter(
+                    or_(Budget.member_id.is_(None), Budget.member_id == ctx.member.id)
+                )
+            else:
+                query = query.filter(Budget.member_id.is_(None))
         rows = query.order_by(Budget.start_date.desc()).limit(MAX_CONTEXT_ITEMS).all()
         facts["budgets"] = [
             {
@@ -189,11 +192,15 @@ def build_financial_context(
             Obligation.status == "active",
         )
         if scope != "household":
-            query = query.filter(
-                (Obligation.beneficiary_member_id.is_(None))
-                | ((Obligation.beneficiary_member_id == ctx.member.id)
-                   if ctx.role == "member" else False)
-            )
+            if ctx.role == "member":
+                query = query.filter(
+                    or_(
+                        Obligation.beneficiary_member_id.is_(None),
+                        Obligation.beneficiary_member_id == ctx.member.id,
+                    )
+                )
+            else:
+                query = query.filter(Obligation.beneficiary_member_id.is_(None))
         rows = query.order_by(Obligation.next_due_date).limit(MAX_CONTEXT_ITEMS).all()
         facts["obligations"] = [
             {
@@ -221,36 +228,26 @@ def build_financial_context(
             ).all()
         }
         funds_query = db.query(SinkingFund).filter(
-                SinkingFund.household_id == household.id,
-                SinkingFund.deleted_at.is_(None),
-                SinkingFund.status == "active",
-            )
+            SinkingFund.household_id == household.id,
+            SinkingFund.deleted_at.is_(None),
+            SinkingFund.status == "active",
+        )
         if scope != "household":
             funds_query = funds_query.filter(
                 (SinkingFund.account_id.is_(None))
                 | (SinkingFund.account_id.in_(visible_account_ids))
             )
-        funds = (
-            funds_query
-            .order_by(SinkingFund.name)
-            .limit(MAX_CONTEXT_ITEMS)
-            .all()
-        )
+        funds = funds_query.order_by(SinkingFund.name).limit(MAX_CONTEXT_ITEMS).all()
         goals_query = db.query(Goal).filter(
-                Goal.household_id == household.id,
-                Goal.deleted_at.is_(None),
-                Goal.status == "active",
-            )
+            Goal.household_id == household.id,
+            Goal.deleted_at.is_(None),
+            Goal.status == "active",
+        )
         if scope != "household":
             goals_query = goals_query.filter(
                 (Goal.account_id.is_(None)) | (Goal.account_id.in_(visible_account_ids))
             )
-        goals = (
-            goals_query
-            .order_by(Goal.priority, Goal.name)
-            .limit(MAX_CONTEXT_ITEMS)
-            .all()
-        )
+        goals = goals_query.order_by(Goal.priority, Goal.name).limit(MAX_CONTEXT_ITEMS).all()
         facts["savings_goals"] = {
             "funds": [
                 {
