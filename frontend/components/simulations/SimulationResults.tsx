@@ -127,7 +127,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     animationDuration: 500,
     textStyle: { color: palette.ink, fontFamily: "inherit" },
     grid: { left: 12, right: 18, top: 28, bottom: 28, containLabel: true },
-    tooltip: { trigger: "axis", valueFormatter: (value: string | number) => money(Number(value), currency) },
+    tooltip: { trigger: "axis" as const, valueFormatter: (value: string | number) => money(Number(value), currency) },
     legend: { top: 0, textStyle: { color: palette.muted }, itemWidth: 12, itemHeight: 8 },
     xAxis: {
       type: "category" as const,
