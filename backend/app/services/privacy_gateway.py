@@ -116,8 +116,9 @@ def sanitize_provider_context(value: Any) -> Any:
 
 
 def provider_context_allowed(settings) -> bool:
-    """Fail closed unless both independent deployment switches are enabled."""
+    """Fail closed unless every independent provider/privacy/context gate is enabled."""
     return bool(
         getattr(settings, "ai_external_provider_enabled", False)
         and getattr(settings, "ai_privacy_gateway_enabled", False)
+        and getattr(settings, "ai_financial_context_enabled", False)
     )
