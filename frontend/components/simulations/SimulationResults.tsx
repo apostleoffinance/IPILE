@@ -111,7 +111,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     animationDuration: 500,
     textStyle: { color: palette.ink, fontFamily: "inherit" },
     grid: { left: 12, right: 18, top: 28, bottom: 28, containLabel: true },
-    tooltip: { trigger: "axis", valueFormatter: (value: number) => money(value, currency) },
+    tooltip: { trigger: "axis", valueFormatter: (value) => money(Number(value), currency) },
     legend: { top: 0, textStyle: { color: palette.muted }, itemWidth: 12, itemHeight: 8 },
     xAxis: {
       type: "category" as const,
@@ -122,7 +122,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     },
     yAxis: {
       type: "value" as const,
-      axisLabel: { color: palette.muted, formatter: (value: number) => money(value, currency) },
+      axisLabel: { color: palette.muted, formatter: (value) => money(Number(value), currency) },
       splitLine: { lineStyle: { color: palette.line, opacity: 0.35 } },
     },
   };
@@ -185,10 +185,12 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   const finalYear = lastOf(yearlyPoints(result));
   const finalSurplus = finalYear ? amount(finalYear.scenario.surplus) : amount(last.surplus) * 12;
   const change = finalNetWorth - baselineNetWorth;
-  const hasMovement = result.months.some((row, index) => index > 0 && (
-    row.net_worth !== result.months[0].net_worth || row.income !== result.months[0].income ||
-    row.expenses !== result.months[0].expenses || row.cash !== result.months[0].cash
-  ));
+  const hasMovement = [result.months, result.baseline_months].some((path) =>
+    path.some((row, index) => index > 0 && (
+      row.net_worth !== path[0].net_worth || row.income !== path[0].income ||
+      row.expenses !== path[0].expenses || row.cash !== path[0].cash
+    )),
+  );
   const checkpointRows = checkpoints(result);
 
   return (
