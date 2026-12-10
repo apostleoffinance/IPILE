@@ -8,7 +8,7 @@ The rule is **same idempotency key + same request = same result; same key + diff
 
 ## Manual ledger writes
 
-The `POST /api/v1/income` and `POST /api/v1/transactions` endpoints require an `Idempotency-Key` header (8–128 safe ASCII characters).
+The `POST /api/v1/income`, `POST /api/v1/income/sources` and `POST /api/v1/transactions` endpoints require an `Idempotency-Key` header (8–128 safe ASCII characters).
 
 - The key is scoped to the authenticated user and household.
 - A canonical SHA-256 hash binds the key to the HTTP method, route and normalized request payload.
@@ -45,6 +45,7 @@ The backend suite covers:
 2. Same key with a changed amount returns HTTP 409 and does not apply another balance effect.
 3. Two identical income entries with different keys are both accepted.
 4. Direct transaction creation replays the same result and balance effect once.
-5. Malformed keys are rejected.
+5. Income source creation replays the original source rather than creating a second source.
+6. Malformed keys are rejected.
 
 Before enabling voice capture, run PostgreSQL concurrency tests with simultaneous requests using the same key, apply migration 0029 against a production-like database, and verify that statement import retries still count duplicate rows as skipped.
