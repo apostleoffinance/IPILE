@@ -25,8 +25,8 @@ class Transaction(Base):
             "household_id",
             "external_id",
             unique=True,
-            sqlite_where=text("external_id IS NOT NULL AND deleted_at IS NULL"),
-            postgresql_where=text("external_id IS NOT NULL AND deleted_at IS NULL"),
+            sqlite_where=text("external_id IS NOT NULL"),
+            postgresql_where=text("external_id IS NOT NULL"),
         ),
     )
 
