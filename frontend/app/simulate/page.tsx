@@ -89,8 +89,15 @@ export default function SimulatePage() {
           title="Simulator"
           description="Explore how income, living costs, obligations and investment assumptions could shape your household finances over the next ten years. Scenarios never change live balances."
         />
-        <SectionHeader title="Scenario" description="Rates are entered as decimals: 0.05 means 5%. The starting growth, inflation and return values are editable assumptions, not forecasts." />
-        <form onSubmit={onSubmit} className="grid gap-4 border border-line bg-surface p-5 md:grid-cols-2">
+        <details open={!result} className="border border-line bg-surface">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-5 py-4 font-semibold marker:hidden">
+            <span>Scenario assumptions</span>
+            <span className="text-xs font-normal text-muted">Adjust assumptions and rerun the projection</span>
+          </summary>
+          <div className="space-y-4 border-t border-line p-5">
+            <SectionHeader title="Scenario" description="Rates are entered as decimals: 0.05 means 5%. The starting growth, inflation and return values are editable assumptions, not forecasts." />
+
+            <form onSubmit={onSubmit} className="grid gap-4 border border-line bg-surface p-5 md:grid-cols-2">
           <div>
             <Label htmlFor="sim-income">Immediate income change (e.g. -0.20 = -20%)</Label>
             <Input
@@ -205,7 +212,10 @@ export default function SimulatePage() {
               {pending ? "Running..." : "Run simulation"}
             </Button>
           </div>
-        </form>
+            </form
+
+          </div>
+        </details>
         {error ? <ErrorState message={error} /> : null}
         {pending && !result ? <LoadingState /> : null}
         {result ? <SimulationResults result={result} currency={currency ?? "NGN"} /> : null}
