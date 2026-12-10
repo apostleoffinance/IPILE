@@ -75,13 +75,21 @@ export default function IncomePage() {
     if (!incomeIdempotency.current || incomeIdempotency.current.fingerprint !== fingerprint) {
       incomeIdempotency.current = { fingerprint, key: crypto.randomUUID() };
     }
-    sessionStorage.setItem("ipile:income-idempotency", JSON.stringify(incomeIdempotency.current));
+    try {
+      sessionStorage.setItem("ipile:income-idempotency", JSON.stringify(incomeIdempotency.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
     incomeSubmissionLock.current = true;
     setSavingIncome(true);
     try {
       await api.recordIncome(body, incomeIdempotency.current.key);
       incomeIdempotency.current = null;
-      sessionStorage.removeItem("ipile:income-idempotency");
+      try {
+        sessionStorage.removeItem("ipile:income-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
       setAmount("");
       try {
         await refresh();
