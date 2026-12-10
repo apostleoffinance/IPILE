@@ -387,7 +387,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
     )
     for index in range(1, max(1, params.horizon_months) + 1):
         unexpected = Decimal("0.00")
-        if index == 1 and params.unexpected_expense:
+        if index == params.unexpected_expense_month and params.unexpected_expense:
             unexpected = quantize_money(params.unexpected_expense)
         contributions = (
             working.first_month_contributions
