@@ -83,7 +83,11 @@ export default function IncomePage() {
       incomeIdempotency.current = null;
       sessionStorage.removeItem("${storageKey}");
       setAmount("");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setError("Income was saved, but the list could not refresh. Your account balance has been updated.");
+      }
     } catch (err) {
       // Keep the same key for a retry of the exact same submission. If the
       // user edits the amount/account/date, the next submit gets a fresh key.
