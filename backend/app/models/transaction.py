@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Uuid, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -19,6 +19,14 @@ class Transaction(Base):
         CheckConstraint(
             "(access_scope = 'shared') OR (access_scope = 'personal' AND member_id IS NOT NULL)",
             name="ck_transactions_personal_owner",
+        ),
+        Index(
+            "uq_transactions_household_external_id",
+            "household_id",
+            "external_id",
+            unique=True,
+            sqlite_where=text("external_id IS NOT NULL AND deleted_at IS NULL"),
+            postgresql_where=text("external_id IS NOT NULL AND deleted_at IS NULL"),
         ),
     )
 
