@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from app.api.deps import READ_ONLY_ROLES, READ_ROLES
+from app.api.deps import READ_ROLES
 
 ALLOWED_INTENTS = frozenset({
     "financial_question",
@@ -28,7 +28,9 @@ ALLOWED_SECTIONS = frozenset({
 SENSITIVE_KEYS = frozenset({
     "account_id", "account_number", "beneficiary_name", "description", "email",
     "household_id", "member_id", "merchant", "password", "phone", "secret",
-    "token", "user_id", "destination_id", "income_source_id",
+    "token", "user_id", "destination_id", "income_source_id", "credential",
+    "authorization", "api_key", "access_token", "refresh_token", "session_token",
+    "csrf_token", "bank_account", "phone_number", "iban", "routing_number",
 })
 EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 UUID_RE = re.compile(
@@ -73,7 +75,8 @@ def authorize_context(
         role=role,
         scope=scope,
         allowed_sections=frozenset(requested),
-        read_only=role in READ_ONLY_ROLES or role == "member",
+        # Phase 2 exposes context only; no role receives write-capable context.
+        read_only=True,
     )
 
 
@@ -87,7 +90,10 @@ def sanitize_provider_context(value: Any) -> Any:
         cleaned: dict[str, Any] = {}
         for key, child in value.items():
             normalized = str(key).strip().lower()
-            if normalized in SENSITIVE_KEYS or normalized.endswith("_secret"):
+            if (
+                normalized in SENSITIVE_KEYS
+                or normalized.endswith(("_secret", "_key", "_token", "_credential"))
+            ):
                 continue
             cleaned[str(key)] = sanitize_provider_context(child)
         return cleaned
