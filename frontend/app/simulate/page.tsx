@@ -212,7 +212,7 @@ export default function SimulatePage() {
               {pending ? "Running..." : "Run simulation"}
             </Button>
           </div>
-            </form
+            </form>
 
           </div>
         </details>
