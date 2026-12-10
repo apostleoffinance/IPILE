@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -139,23 +139,37 @@ def create_transaction(
     payload: TransactionCreate,
     ctx: HouseholdContext = Depends(get_household_context),
     db: Session = Depends(get_db),
-    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
+    request: Request | None = None,
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=8, max_length=128
+    ),
 ):
-    idempotency_record, replay_body, replay_status = claim_idempotency(
-        db,
-        household_id=ctx.household.id,
-        user_id=ctx.user.id,
-        key=idempotency_key,
-        method="POST",
-        path=("/api/v1/income" if payload.type == "income" else "/api/v1/transactions"),
-        payload=payload.model_dump(mode="json"),
-    )
-    if replay_body is not None:
-        return JSONResponse(
-            status_code=replay_status or status.HTTP_201_CREATED,
-            content=replay_body,
-            headers={"Idempotency-Replayed": "true"},
+    # This function is also called by domain workflows (funds, goals, recurring
+    # transactions, etc.). FastAPI's Header default is not a string when such
+    # Python calls bypass dependency injection, so enforce the header only at
+    # the HTTP boundary and keep internal calls independent of FastAPI objects.
+    if request is not None and not idempotency_key:
+        raise HTTPException(
+            status_code=400,
+            detail="Idempotency-Key header is required for transaction writes.",
         )
+    idempotency_record = None
+    if idempotency_key:
+        idempotency_record, replay_body, replay_status = claim_idempotency(
+            db,
+            household_id=ctx.household.id,
+            user_id=ctx.user.id,
+            key=idempotency_key,
+            method="POST",
+            path=("/api/v1/income" if payload.type == "income" else "/api/v1/transactions"),
+            payload=payload.model_dump(mode="json"),
+        )
+        if replay_body is not None:
+            return JSONResponse(
+                status_code=replay_status or status.HTTP_201_CREATED,
+                content=replay_body,
+                headers={"Idempotency-Replayed": "true"},
+            )
     member_id = _authorize_write(ctx, payload.member_id)
     if payload.access_scope not in {'shared', 'personal'}:
         raise HTTPException(status_code=400, detail='Invalid transaction access scope.')
