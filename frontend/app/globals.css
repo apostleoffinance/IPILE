@@ -1073,7 +1073,7 @@ button, a, input, select, textarea { transition-duration: 220ms; }
 @keyframes ipile-orbit-travel{to{stroke-dashoffset:-1420}}
 @media(max-width:760px){
  .ipile-financial-orbit{margin-top:30px}
- .ipile-orbit-stage{min-height:520px;aspect-ratio:unset}
+ .ipile-orbit-stage{min-height:0;aspect-ratio:800/620}
  .ipile-orbit-core{width:30%;min-width:112px}
  .ipile-orbit-core>span{font-size:8px}
  .ipile-orbit-core strong{font-size:clamp(17px,4vw,23px)}
@@ -1083,7 +1083,7 @@ button, a, input, select, textarea { transition-duration: 220ms; }
  .ipile-orbit-node-description{font-size:9px;line-height:1.35}
 }
 @media(max-width:480px){
- .ipile-orbit-stage{min-height:470px}
+ .ipile-orbit-stage{min-height:0;aspect-ratio:800/620}
  .ipile-orbit-node{width:37%;min-height:64px;padding:9px 10px;border-radius:9px}
  .ipile-orbit-node-label{font-size:12px}
  .ipile-orbit-node-description{display:none}
