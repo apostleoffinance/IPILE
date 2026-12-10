@@ -77,6 +77,49 @@ export function LandingMockup() {
         <a className="ipile-marketing-scroll" href="#how-it-works">Scroll to explore</a>
       </section>
 
+      <section className="ipile-marketing-preview" id="preview">
+        <div className="ipile-marketing-preview-head"><div><SectionLabel>A window into IPÌLẸ̀</SectionLabel><h2>See your financial picture clearly.</h2></div></div>
+        <div className="ipile-marketing-dashboard">
+          <div className="dashboard-top"><strong>IPÌLẸ̀ <span>·</span></strong><small>Household workspace　⌄　　◉ Sample profile</small></div>
+          <div className="dashboard-body"><aside><b>◫　Overview</b><span>▣　Money</span><span>▤　Planning</span><span>◇　Wealth</span><span>⌁　Insights</span><span>♧　Family</span><span className="settings">⚙　Settings</span></aside>
+            <div className="dashboard-main">
+              <h3>Good morning.</h3><p className="dashboard-caption">Your financial overview</p>
+              <div className="dashboard-overview-grid">
+                <article className="dashboard-safe-spend"><small>SAFE TO SPEND</small><strong>₦548,000</strong><p>Available after planned commitments, protection and wealth allocations.</p><div className="dashboard-safe-meta"><span>Monthly income</span><b>₦2.0M</b><span>Committed</span><b>₦1.1M</b></div></article>
+                <div className="dashboard-stat-grid">
+                  {[["Financial health","82 / 100","On a strong track"],["Net worth","₦4.8M","+8.4% this year"],["Emergency fund","₦900K","3.2 months covered"],["Investments","₦2.1M","Across 4 assets"]].map(([label,value,note]) => <article key={label}><small>{label}</small><strong>{value}</strong><span>{note}</span></article>)}
+                </div>
+              </div>
+              <div className="dashboard-insights-grid">
+                <article className="dashboard-panel dashboard-cashflow">
+                  <div className="dashboard-panel-heading"><div><h4>Cash flow</h4><p>Income and spending over 6 months</p></div><span>Last 6 months</span></div>
+                  <div className="dashboard-chart-wrap">
+                    <div className="dashboard-y-labels"><span>₦2.0M</span><span>₦1.0M</span><span>₦0</span></div>
+                    <svg viewBox="0 0 600 170" role="img" aria-label="Illustrative six-month cash flow trend showing income above spending" preserveAspectRatio="none">
+                      <defs><linearGradient id="cashflow-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#0b6556" stopOpacity=".2"/><stop offset="100%" stopColor="#0b6556" stopOpacity="0"/></linearGradient></defs>
+                      <path d="M0 42 L120 35 L240 54 L360 28 L480 40 L600 18 L600 160 L0 160 Z" fill="url(#cashflow-area)"/>
+                      <path d="M0 42 L120 35 L240 54 L360 28 L480 40 L600 18" fill="none" stroke="#0b6556" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M0 112 L120 103 L240 118 L360 95 L480 108 L600 88" fill="none" stroke="#c9a45c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                      {[0,120,240,360,480,600].map((x,i)=><g key={x}><circle cx={x} cy={[42,35,54,28,40,18][i]} r="4" fill="#0b6556"/><circle cx={x} cy={[112,103,118,95,108,88][i]} r="4" fill="#c9a45c"/></g>)}
+                    </svg>
+                  </div>
+                  <div className="dashboard-chart-months"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+                  <div className="dashboard-chart-legend"><span><i className="income-dot"/>Income</span><span><i className="spend-dot"/>Spending</span></div>
+                </article>
+                <article className="dashboard-panel dashboard-spending">
+                  <div className="dashboard-panel-heading"><div><h4>Spending breakdown</h4><p>This month by category</p></div><span>₦620K total</span></div>
+                  {[["Housing","₦220K",82],["Food","₦145K",62],["Transport","₦90K",42],["Family","₦85K",38],["Lifestyle","₦80K",34]].map(([label,value,width])=><div className="dashboard-spend-row" key={label}><div><span>{label}</span><b>{value}</b></div><i><span style={{width:width+"%"}}/></i></div>)}
+                </article>
+              </div>
+              <div className="dashboard-lower">
+                <article><div className="dashboard-panel-heading"><div><h4>Upcoming obligations</h4><p>Plan ahead for what is due</p></div><span>View plan ↗</span></div>{[["University fees","Due in 18 days","₦450,000"],["Parents’ rent","Due in 42 days","₦320,000"],["Utilities","Due in 7 days","₦65,000"]].map(([label,value,amount])=><div className="dashboard-obligation" key={label}><div><span>{label}</span><small>{value}</small></div><b>{amount}</b></div>)}</article>
+                <article><div className="dashboard-panel-heading"><div><h4>Goals & attention</h4><p>What needs your attention</p></div><span>2 on track</span></div><div className="dashboard-goal"><div><span>Relocation fund</span><b>68%</b></div><i><span style={{width:"68%"}}/></i><small>₦1.36M of ₦2.0M target</small></div><div className="dashboard-goal"><div><span>Emergency fund</span><b>75%</b></div><i><span style={{width:"75%"}}/></i><small>Food spending is approaching its budget</small></div></article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="ipile-marketing-section" id="how-it-works">
         <div className="ipile-marketing-intro">
           <div><SectionLabel>The whole picture</SectionLabel><h2>Your financial life is connected.<br />Your money shouldn&apos;t feel scattered.</h2></div>
@@ -167,49 +210,6 @@ export function LandingMockup() {
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[.8fr_1.2fr]">
           <SectionHeading label="Underneath it all" title="A clearer foundation for every stage of your financial life." />
           <div className="border-t border-[#dcded8]">{foundations.map(([number, title, body]) => <article key={number} className="grid grid-cols-[42px_1fr] gap-4 border-b border-[#dcded8] py-6"><span className="pt-1 text-xs tracking-[.18em] text-[#b28c4b]">{number}</span><div><h3 className="font-display text-2xl text-[#050807]">{title}</h3><p className="mt-2 max-w-lg text-sm leading-7 text-[#737973]">{body}</p></div></article>)}</div>
-        </div>
-      </section>
-
-      <section className="ipile-marketing-preview" id="preview">
-        <div className="ipile-marketing-preview-head"><div><SectionLabel>A window into IPÌLẸ̀</SectionLabel><h2>See your financial picture clearly.</h2></div></div>
-        <div className="ipile-marketing-dashboard">
-          <div className="dashboard-top"><strong>IPÌLẸ̀ <span>·</span></strong><small>Household workspace　⌄　　◉ Sample profile</small></div>
-          <div className="dashboard-body"><aside><b>◫　Overview</b><span>▣　Money</span><span>▤　Planning</span><span>◇　Wealth</span><span>⌁　Insights</span><span>♧　Family</span><span className="settings">⚙　Settings</span></aside>
-            <div className="dashboard-main">
-              <h3>Good morning.</h3><p className="dashboard-caption">Your financial overview</p>
-              <div className="dashboard-overview-grid">
-                <article className="dashboard-safe-spend"><small>SAFE TO SPEND</small><strong>₦548,000</strong><p>Available after planned commitments, protection and wealth allocations.</p><div className="dashboard-safe-meta"><span>Monthly income</span><b>₦2.0M</b><span>Committed</span><b>₦1.1M</b></div></article>
-                <div className="dashboard-stat-grid">
-                  {[["Financial health","82 / 100","On a strong track"],["Net worth","₦4.8M","+8.4% this year"],["Emergency fund","₦900K","3.2 months covered"],["Investments","₦2.1M","Across 4 assets"]].map(([label,value,note]) => <article key={label}><small>{label}</small><strong>{value}</strong><span>{note}</span></article>)}
-                </div>
-              </div>
-              <div className="dashboard-insights-grid">
-                <article className="dashboard-panel dashboard-cashflow">
-                  <div className="dashboard-panel-heading"><div><h4>Cash flow</h4><p>Income and spending over 6 months</p></div><span>Last 6 months</span></div>
-                  <div className="dashboard-chart-wrap">
-                    <div className="dashboard-y-labels"><span>₦2.0M</span><span>₦1.0M</span><span>₦0</span></div>
-                    <svg viewBox="0 0 600 170" role="img" aria-label="Illustrative six-month cash flow trend showing income above spending" preserveAspectRatio="none">
-                      <defs><linearGradient id="cashflow-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#0b6556" stopOpacity=".2"/><stop offset="100%" stopColor="#0b6556" stopOpacity="0"/></linearGradient></defs>
-                      <path d="M0 42 L120 35 L240 54 L360 28 L480 40 L600 18 L600 160 L0 160 Z" fill="url(#cashflow-area)"/>
-                      <path d="M0 42 L120 35 L240 54 L360 28 L480 40 L600 18" fill="none" stroke="#0b6556" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                      <path d="M0 112 L120 103 L240 118 L360 95 L480 108 L600 88" fill="none" stroke="#c9a45c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-                      {[0,120,240,360,480,600].map((x,i)=><g key={x}><circle cx={x} cy={[42,35,54,28,40,18][i]} r="4" fill="#0b6556"/><circle cx={x} cy={[112,103,118,95,108,88][i]} r="4" fill="#c9a45c"/></g>)}
-                    </svg>
-                  </div>
-                  <div className="dashboard-chart-months"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
-                  <div className="dashboard-chart-legend"><span><i className="income-dot"/>Income</span><span><i className="spend-dot"/>Spending</span></div>
-                </article>
-                <article className="dashboard-panel dashboard-spending">
-                  <div className="dashboard-panel-heading"><div><h4>Spending breakdown</h4><p>This month by category</p></div><span>₦620K total</span></div>
-                  {[["Housing","₦220K",82],["Food","₦145K",62],["Transport","₦90K",42],["Family","₦85K",38],["Lifestyle","₦80K",34]].map(([label,value,width])=><div className="dashboard-spend-row" key={label}><div><span>{label}</span><b>{value}</b></div><i><span style={{width:width+"%"}}/></i></div>)}
-                </article>
-              </div>
-              <div className="dashboard-lower">
-                <article><div className="dashboard-panel-heading"><div><h4>Upcoming obligations</h4><p>Plan ahead for what is due</p></div><span>View plan ↗</span></div>{[["University fees","Due in 18 days","₦450,000"],["Parents’ rent","Due in 42 days","₦320,000"],["Utilities","Due in 7 days","₦65,000"]].map(([label,value,amount])=><div className="dashboard-obligation" key={label}><div><span>{label}</span><small>{value}</small></div><b>{amount}</b></div>)}</article>
-                <article><div className="dashboard-panel-heading"><div><h4>Goals & attention</h4><p>What needs your attention</p></div><span>2 on track</span></div><div className="dashboard-goal"><div><span>Relocation fund</span><b>68%</b></div><i><span style={{width:"68%"}}/></i><small>₦1.36M of ₦2.0M target</small></div><div className="dashboard-goal"><div><span>Emergency fund</span><b>75%</b></div><i><span style={{width:"75%"}}/></i><small>Food spending is approaching its budget</small></div></article>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
