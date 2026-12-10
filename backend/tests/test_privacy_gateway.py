@@ -438,3 +438,48 @@ def test_financial_context_rejects_cross_household_membership(client):
             build_financial_context(db, mismatched, today=date(2026, 12, 10))
     finally:
         db.close()
+
+
+
+def test_provider_context_redacts_sensitive_keys_with_format_variants():
+    context = {
+        "API-KEY": "api-key-value",
+        "APIKey": "acronym-api-key-value",
+        "clientSecret": "client-secret-value",
+        "sessionToken": "camel-session-token-value",
+        "session-token": "session-token-value",
+        "transactionDescription": "private transaction narration",
+        "nested": {
+            "privateKey": "private-key-value",
+            "authorizationHeader": "Bearer hidden-token",
+        },
+        "currency": "NGN",
+        "valid": True,
+    }
+
+    cleaned = sanitize_provider_context(context)
+
+    assert "API-KEY" not in cleaned
+    assert "APIKey" not in cleaned
+    assert "clientSecret" not in cleaned
+    assert "sessionToken" not in cleaned
+    assert "session-token" not in cleaned
+    assert "transactionDescription" not in cleaned
+    assert "privateKey" not in cleaned["nested"]
+    assert "authorizationHeader" not in cleaned["nested"]
+    assert cleaned["currency"] == "NGN"
+    assert cleaned["valid"] is True
+
+
+def test_provider_gate_is_fail_closed_for_every_partial_combination():
+    from itertools import product
+
+    for external, gateway, context in product((False, True), repeat=3):
+        settings = SimpleNamespace(
+            ai_external_provider_enabled=external,
+            ai_privacy_gateway_enabled=gateway,
+            ai_financial_context_enabled=context,
+        )
+        assert provider_context_allowed(settings) is (
+            external and gateway and context
+        )
