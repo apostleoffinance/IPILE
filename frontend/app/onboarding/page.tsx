@@ -231,6 +231,13 @@ export default function OnboardingPage() {
         <p className="mt-2 text-xs uppercase tracking-[0.18em] text-gold">~5 minutes to get started</p>
       ) : null}
       <div className="gold-rule mt-4 w-28" />
+      {step > 0 ? (
+        <div className="mt-5">
+          <Button type="button" variant="secondary" disabled={pending} onClick={() => { setError(null); setStep((value) => Math.max(0, value - 1)); }} aria-label="Go back to the previous onboarding step">
+            ← Back
+          </Button>
+        </div>
+      ) : null}
       {error ? (
         <div className="mt-4">
           <ErrorState message={error} />
