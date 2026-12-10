@@ -18,6 +18,17 @@ const foundations = [
   ["05", "Legacy", "Build financial habits, stability and a foundation that can support the next season of life."],
 ];
 
+const financialAreas = [
+  { number: "01", label: "Accounts", href: "/money/accounts", angle: -90, description: "See what you own and where your money lives." },
+  { number: "02", label: "Income", href: "/money/income", angle: -45, description: "Understand what comes in and when." },
+  { number: "03", label: "Spending", href: "/money/transactions", angle: 0, description: "See how money moves through everyday life." },
+  { number: "04", label: "Commitments", href: "/plan/obligations", angle: 45, description: "Keep track of what your money needs to do." },
+  { number: "05", label: "Savings", href: "/plan/funds", angle: 90, description: "Set money aside for what matters." },
+  { number: "06", label: "Investments", href: "/wealth/investments", angle: 135, description: "Grow and understand your assets." },
+  { number: "07", label: "Family", href: "/family", angle: 180, description: "Bring shared responsibilities into view." },
+  { number: "08", label: "Goals", href: "/wealth/goals", angle: 225, description: "Connect today's choices to tomorrow's plans." },
+];
+
 const responsibilities = [
   "You and your personal finances",
   "Partners and shared responsibilities",
@@ -125,31 +136,35 @@ export function LandingMockup() {
           <div><SectionLabel>The whole picture</SectionLabel><h2>Your financial life is connected.<br />Your money shouldn&apos;t feel scattered.</h2></div>
 
         </div>
-        <div className="ipile-marketing-features" id="whole-picture" aria-label="Explore IPÌLẸ̀ financial areas">
-          {[
-            { label: "Accounts", href: "/money/accounts" },
-            { label: "Income", href: "/money/income" },
-            { label: "Spending", href: "/money/transactions" },
-            { label: "Commitments", href: "/plan/obligations" },
-            { label: "Savings", href: "/plan/funds" },
-            { label: "Investments", href: "/wealth/investments" },
-            { label: "Family", href: "/family" },
-            { label: "Goals", href: "/wealth/goals" },
-          ].map((item, index) => (
-            <article key={item.href}>
+        <div className="ipile-financial-orbit" id="whole-picture" aria-label="Eight connected areas of your financial life">
+          <div className="ipile-orbit-stage">
+            <svg className="ipile-orbit-lines" viewBox="0 0 800 620" role="img" aria-label="Eight financial areas connected around one central financial life">
+              <circle className="ipile-orbit-track" cx="400" cy="310" r="226" />
+              <circle className="ipile-orbit-pulse" cx="400" cy="310" r="226" />
+              <g className="ipile-orbit-spokes">
+                <path d="M400 310 L400 84 M400 310 L560 150 M400 310 L626 310 M400 310 L560 470 M400 310 L400 536 M400 310 L240 470 M400 310 L174 310 M400 310 L240 150" />
+              </g>
+            </svg>
+            <div className="ipile-orbit-core">
+              <span>IPÌLẸ̀</span>
+              <strong>Your financial<br />life.</strong>
+              <small>One connected picture</small>
+            </div>
+            {financialAreas.map((item, index) => (
               <Link
+                key={item.number}
                 href={item.href}
-                aria-label={`Explore ${item.label} in IPÌLẸ̀`}
-                className="group block rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#003d35]"
+                className="ipile-orbit-node"
+                style={{ "--node-x": ["50%","70%","78.25%","70%","50%","30%","21.75%","30%"][index], "--node-y": ["13.55%","24.2%","50%","75.8%","86.45%","75.8%","50%","24.2%"][index] } as React.CSSProperties}
+                aria-label={`Explore ${item.label}: ${item.description}`}
               >
-                <span>0{index + 1}</span>
-                <h3 className="flex items-center justify-between gap-3 transition-colors group-hover:text-[#003d35]">
-                  {item.label}
-                  <ArrowUpRight size={16} className="shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" aria-hidden="true" />
-                </h3>
+                <span className="ipile-orbit-node-number">{item.number}</span>
+                <span className="ipile-orbit-node-label">{item.label}</span>
+                <span className="ipile-orbit-node-description">{item.description}</span>
               </Link>
-            </article>
-          ))}
+            ))}
+          </div>
+          <p className="ipile-orbit-caption">Eight areas. One financial life. Start anywhere.</p>
         </div>
       </section>
 
