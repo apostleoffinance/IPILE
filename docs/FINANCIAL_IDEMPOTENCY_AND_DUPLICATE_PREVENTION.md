@@ -24,22 +24,11 @@ The endpoints require a key to prevent unprotected legacy clients from silently 
 
 ## Imported transaction de-duplication
 
-Imported transactions already carry provider/statement `external_id` values. Migration `0029_financial_idempotency` adds a partial unique index on active `(household_id, external_id)` pairs. The database is the final authority when two imports race after their preflight lookups.
+Imported transactions already carry provider/statement `external_id` values. The repository's existing migration `0012_imports` created the unique partial index `uq_transactions_household_external_id` on `(household_id, external_id)` whenever `external_id` is non-null. The database is therefore already the final authority when two imports race after their preflight lookups; this change aligns SQLAlchemy metadata with that existing index and handles a uniqueness race as a skipped duplicate rather than a failed row.
 
-When a concurrent import loses the uniqueness race, that row is classified as skipped/duplicate rather than a failed row. Soft-deleted transactions do not block a later legitimate re-import of the same external reference.
+The existing index includes soft-deleted rows. An external reference remains reserved after soft deletion so that replaying the same statement cannot silently recreate a previously deleted ledger event. A reviewed correction should use the existing transaction restoration/reconciliation process rather than re-importing the same provider reference.
 
-The migration deliberately does not delete, merge, or reverse historical duplicate ledger rows. Before creating the unique index it checks for existing active duplicate references and aborts with example household/reference pairs if any exist. Resolve such records with a reviewed, auditable reconciliation before retrying the migration.
-
-Preflight query:
-
-```sql
-SELECT household_id, external_id, COUNT(*) AS record_count
-FROM transactions
-WHERE external_id IS NOT NULL AND deleted_at IS NULL
-GROUP BY household_id, external_id
-HAVING COUNT(*) > 1
-ORDER BY record_count DESC;
-```
+No new import uniqueness index is created by migration `0029_financial_idempotency`; that migration adds only the idempotency receipt table. This avoids duplicating the index that migration 0012 already owns.
 
 ## What this does not do
 
