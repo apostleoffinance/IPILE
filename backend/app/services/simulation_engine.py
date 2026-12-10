@@ -400,7 +400,23 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             else working.expected_income
         )
         total_income = quantize_money(month_income + contributions)
-        allocation = allocate(total_income, list(working.rules))
+        expense_monthly_rate = params.annual_expense_inflation_rate / Decimal("12")
+        expense_factor = (Decimal("1") + expense_monthly_rate) ** (index - 1)
+        obligation_destinations = {
+            str(value)
+            for row in working.obligations
+            for value in (row.id, row.fund_id)
+            if value is not None
+        }
+        monthly_rules = [
+            replace(rule, amount=quantize_money(rule.amount * expense_factor))
+            if rule.amount is not None
+            and rule.destination_id is not None
+            and str(rule.destination_id) in obligation_destinations
+            else rule
+            for rule in working.rules
+        ]
+        allocation = allocate(total_income, monthly_rules)
         debt_month = (
             debt_result.schedule[index - 1]
             if index <= len(debt_result.schedule)
