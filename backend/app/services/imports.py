@@ -37,7 +37,6 @@ def _existing(db: Session, household_id: UUID, external_id: str) -> Transaction 
         .filter(
             Transaction.household_id == household_id,
             Transaction.external_id == external_id,
-            Transaction.deleted_at.is_(None),
         )
         .first()
     )
