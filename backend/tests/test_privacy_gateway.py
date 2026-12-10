@@ -89,7 +89,6 @@ def test_external_provider_requires_both_privacy_switches():
     )
 
 
-
 def test_configured_ai_model_stays_disabled_until_all_gates_are_enabled():
     from app.services.ai_providers import configured_ai_model
 
@@ -99,6 +98,7 @@ def test_configured_ai_model_stays_disabled_until_all_gates_are_enabled():
         ai_financial_context_enabled=False,
     )
     assert configured_ai_model(settings) is None
+
 
 def _seed_owner_context():
     db = TestingSessionLocal()
@@ -141,7 +141,12 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
             ctx,
             intent="financial_question",
             sections={
-                "summary", "budgets", "obligations", "savings_goals", "allocations", "accounts"
+                "summary",
+                "budgets",
+                "obligations",
+                "savings_goals",
+                "allocations",
+                "accounts",
             },
             today=date(2026, 12, 10),
         )
@@ -150,7 +155,9 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
         assert safe["scope"] == "household"
         assert safe["currency"] == ctx.household.base_currency
         assert safe["policy"]["writes_allowed"] is False
-        assert safe["facts"]["summary"]["cash_total"]["source"] == "visible_account_balances"
+        assert (
+            safe["facts"]["summary"]["cash_total"]["source"] == "visible_account_balances"
+        )
         assert safe["facts"]["summary"]["cash_total"]["as_of"] == "2026-12-10"
         assert "Private personal account" in [
             row["name"] for row in safe["facts"]["accounts"]
@@ -218,7 +225,6 @@ def test_viewer_context_excludes_personal_accounts(client):
         assert set(minimal["facts"]) == {"accounts"}
     finally:
         db.close()
-
 
 
 def test_member_context_includes_only_own_and_shared_accounts(client):
