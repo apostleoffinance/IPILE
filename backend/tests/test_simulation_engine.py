@@ -410,3 +410,32 @@ def test_long_range_scenario_rates_are_bounded_and_horizon_is_capped() -> None:
         SimulationIn(annual_expense_inflation_rate="-1.01")
     with pytest.raises(ValidationError):
         SimulationIn(annual_investment_return_rate="NaN")
+
+
+def test_one_off_shock_is_applied_only_in_selected_projection_month() -> None:
+    state = replace(
+        _seed_state(),
+        cash=Decimal("1000.00"),
+        expected_income=Decimal("0.00"),
+        first_month_income=Decimal("0.00"),
+        expected_contributions=Decimal("0.00"),
+        first_month_contributions=Decimal("0.00"),
+        minimum_buffer=Decimal("0.00"),
+        essentials=Decimal("0.00"),
+        first_month_essentials=Decimal("0.00"),
+        rules=(),
+        obligations=(),
+        debts=(),
+    )
+    result = project(
+        state,
+        SimParams(
+            unexpected_expense=Decimal("250.00"),
+            unexpected_expense_month=3,
+            horizon_months=4,
+        ),
+    )
+    assert result.months[0].cash == Decimal("1000.00")
+    assert result.months[1].cash == Decimal("1000.00")
+    assert result.months[2].cash == Decimal("750.00")
+    assert result.months[3].cash == Decimal("750.00")
