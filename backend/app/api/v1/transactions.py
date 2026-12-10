@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -134,25 +134,12 @@ def list_transactions(
     return query.order_by(Transaction.date.desc(), Transaction.created_at.desc()).limit(limit).all()
 
 
-@router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
-def create_transaction(
+def _create_transaction(
     payload: TransactionCreate,
-    ctx: HouseholdContext = Depends(get_household_context),
-    db: Session = Depends(get_db),
-    request: Request | None = None,
-    idempotency_key: str | None = Header(
-        default=None, alias="Idempotency-Key", min_length=8, max_length=128
-    ),
+    ctx: HouseholdContext,
+    db: Session,
+    idempotency_key: str | None = None,
 ):
-    # This function is also called by domain workflows (funds, goals, recurring
-    # transactions, etc.). FastAPI's Header default is not a string when such
-    # Python calls bypass dependency injection, so enforce the header only at
-    # the HTTP boundary and keep internal calls independent of FastAPI objects.
-    if request is not None and not idempotency_key:
-        raise HTTPException(
-            status_code=400,
-            detail="Idempotency-Key header is required for transaction writes.",
-        )
     idempotency_record = None
     if idempotency_key:
         idempotency_record, replay_body, replay_status = claim_idempotency(
@@ -367,6 +354,23 @@ def create_transaction(
     db.commit()
     db.refresh(transaction)
     return transaction
+
+
+# Domain workflows call the plain service function directly; HTTP requests use
+# the route wrapper below so FastAPI dependencies never leak into Python calls.
+create_transaction = _create_transaction
+
+
+@router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
+def post_transaction(
+    payload: TransactionCreate,
+    ctx: HouseholdContext = Depends(get_household_context),
+    db: Session = Depends(get_db),
+    idempotency_key: str = Header(
+        ..., alias="Idempotency-Key", min_length=8, max_length=128
+    ),
+):
+    return _create_transaction(payload, ctx, db, idempotency_key=idempotency_key)
 
 
 @router.get("/{transaction_id}", response_model=TransactionOut)
