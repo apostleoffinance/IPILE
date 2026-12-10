@@ -13,6 +13,8 @@ type Period = "monthly" | "yearly";
 type Comparison = "compare" | "scenario" | "baseline";
 type Point = { label: string; scenario: SimulationMonth; baseline: SimulationMonth };
 
+function lastOf<T>(values: T[]): T | undefined { return values[values.length - 1]; }
+
 function amount(value: string | number) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -34,12 +36,12 @@ function checkpoints(result: SimulationRun): Point[] {
     .map((row) => ({
       label: `Year ${Math.ceil(row.month_index / 12)}`,
       scenario: row,
-      baseline: baseline.get(row.month_index) ?? result.baseline_months.at(-1) ?? row,
+      baseline: baseline.get(row.month_index) ?? lastOf(result.baseline_months) ?? row,
     }));
 }
 
 function aggregateYear(rows: SimulationMonth[], label: string, baseline: SimulationMonth[]) {
-  const last = rows.at(-1)!;
+  const last = rows[rows.length - 1];
   const base = baseline.find((row) => row.month_index === last.month_index) ?? baseline.at(-1) ?? last;
   const sum = (key: "income" | "expenses" | "surplus" | "contributions" | "debt_payments" | "debt_interest") =>
     rows.reduce((total, row) => total + amount(row[key]), 0);
@@ -73,7 +75,7 @@ function yearlyPoints(result: SimulationRun): Point[] {
     );
     const scenario = aggregateYear(rows, `Year ${Math.ceil(rows.at(-1)!.month_index / 12)}`, result.baseline_months);
     const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label, result.baseline_months);
-    const baselineEnd = baseline.get(rows.at(-1)!.month_index) ?? result.baseline_months.at(-1) ?? rows.at(-1)!;
+    const baselineEnd = baseline.get(rows.at(-1)!.month_index) ?? lastOf(result.baseline_months) ?? rows.at(-1)!;
     points.push({
       label: scenario.label,
       scenario: scenario.scenario,
@@ -139,11 +141,11 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     series: comparison === "compare"
       ? [seriesFor("net_worth", "Scenario", "scenario", palette.gold), seriesFor("net_worth", "Baseline", "baseline", palette.muted)]
       : [seriesFor("net_worth", comparison === "scenario" ? "Scenario" : "Baseline", comparison, palette.gold)],
-  }), [labels.join("|"), comparison, palette, currency, period]);
+  }), [visible, comparison, palette, currency, period]);
   const cashflowOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     xAxis: { ...baseOption.xAxis, boundaryGap: true },
-    series: visible.flatMap((point, index) => point.rows.flatMap((entry) => [
+    series: visible[0].rows.flatMap((entry) => [
       {
         name: `${entry.label} income`,
         type: "bar" as const,
@@ -158,7 +160,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         itemStyle: { color: entry.key === "scenario" ? palette.gold : palette.warning, opacity: entry.key === "scenario" ? 0.9 : 0.45 },
         data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.expenses)),
       },
-    ]).filter((_, seriesIndex) => index === 0 || seriesIndex < 0)),
+    ]),
   }), [labels.join("|"), comparison, palette, currency, period]);
   const compositionOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
@@ -190,7 +192,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   const last = result.summary;
   const finalNetWorth = amount(last.net_worth);
   const baselineNetWorth = amount(result.baseline_summary.net_worth);
-  const finalYear = yearlyPoints(result).at(-1);
+  const finalYear = lastOf(yearlyPoints(result));
   const finalSurplus = finalYear ? amount(finalYear.scenario.surplus) : amount(last.surplus) * 12;
   const change = finalNetWorth - baselineNetWorth;
   const hasMovement = result.months.some((row, index) => index > 0 && (
