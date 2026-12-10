@@ -111,7 +111,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       : [{ key: comparison, label: comparison === "scenario" ? "Scenario" : "Baseline", row: point[comparison] }],
   })), [points, comparison]);
   const labels = visible.map((point) => point.label);
-  const seriesFor = (field: keyof SimulationMonth, name: string, key: string, color: string) => ({
+  const seriesFor = (field: keyof SimulationMonth, name: string, key: string, color: string): import("echarts").LineSeriesOption => ({
     name,
     type: "line" as const,
     smooth: 0.28,
@@ -193,7 +193,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   const surplusOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     xAxis: { ...baseOption.xAxis, boundaryGap: true },
-    series: visible[0].rows.map((entry) => ({
+    series: visible[0].rows.map((entry): import("echarts").BarSeriesOption => ({
       name: entry.label,
       type: "bar" as const,
       barMaxWidth: 28,
