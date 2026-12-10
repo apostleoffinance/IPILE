@@ -42,7 +42,7 @@ function checkpoints(result: SimulationRun): Point[] {
 
 function aggregateYear(rows: SimulationMonth[], label: string, baseline: SimulationMonth[]) {
   const last = rows[rows.length - 1];
-  const base = baseline.find((row) => row.month_index === last.month_index) ?? baseline.at(-1) ?? last;
+  const base = baseline.find((row) => row.month_index === last.month_index) ?? lastOf(baseline) ?? last;
   const sum = (key: "income" | "expenses" | "surplus" | "contributions" | "debt_payments" | "debt_interest") =>
     rows.reduce((total, row) => total + amount(row[key]), 0);
   return {
@@ -71,9 +71,9 @@ function yearlyPoints(result: SimulationRun): Point[] {
   for (let start = 0; start < result.months.length; start += 12) {
     const rows = result.months.slice(start, start + 12);
     const baseRows = result.baseline_months.filter(
-      (row) => row.month_index >= rows[0].month_index && row.month_index <= rows.at(-1)!.month_index,
+      (row) => row.month_index >= rows[0].month_index && row.month_index <= rows[rows.length - 1].month_index,
     );
-    const scenario = aggregateYear(rows, `Year ${Math.ceil(rows.at(-1)!.month_index / 12)}`, result.baseline_months);
+    const scenario = aggregateYear(rows, `Year ${Math.ceil(rows[rows.length - 1].month_index / 12)}`, result.baseline_months);
     const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label, result.baseline_months);
     const baselineEnd = baseline.get(rows.at(-1)!.month_index) ?? lastOf(result.baseline_months) ?? rows.at(-1)!;
     points.push({
@@ -161,7 +161,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.expenses)),
       },
     ]),
-  }), [labels.join("|"), comparison, palette, currency, period]);
+  }), [visible, comparison, palette, currency, period]);
   const compositionOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     series: [
