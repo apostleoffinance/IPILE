@@ -150,9 +150,9 @@ def build_financial_context(
     )
     scope = decision.scope
     requested = decision.allowed_sections
-    facts: dict[str, Any] = {
-        "summary": _visible_financial_summary(db, ctx, today, scope)
-    }
+    facts: dict[str, Any] = {}
+    if "summary" in requested:
+        facts["summary"] = _visible_financial_summary(db, ctx, today, scope)
 
     if scope == "household" and "summary" in requested:
         sts = compute_safe_to_spend(db, household, today=today)
