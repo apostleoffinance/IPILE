@@ -40,7 +40,8 @@ UUID_RE = re.compile(
 )
 LONG_DIGIT_RE = re.compile(r"(?<!\d)\d{10,18}(?!\d)")
 PHONE_RE = re.compile(
-    r"(?<!\w)(?:\+\d{1,3}(?:[\s().-]*\d){7,14}|0\d{2,3}(?:[\s().-]*\d{3,4}){2,3})(?!\w)"
+    r"(?<!\w)(?:\+\d{1,3}(?:[\s().-]*\d){7,14}"
+    r"|0\d{2,3}(?:[\s().-]*\d{3,4}){2,3})(?!\w)"
 )
 BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 
