@@ -183,3 +183,59 @@ def test_viewer_context_excludes_personal_accounts(client):
         assert safe["policy"]["read_only"] is True
     finally:
         db.close()
+
+
+
+def test_member_context_includes_only_own_and_shared_accounts(client):
+    db, owner_ctx = _seed_owner_context()
+    try:
+        partner = (
+            db.query(HouseholdMember)
+            .filter(
+                HouseholdMember.household_id == owner_ctx.household.id,
+                HouseholdMember.role == "partner",
+            )
+            .first()
+        )
+        own_account = Account(
+            household_id=owner_ctx.household.id,
+            name="Member visible personal account",
+            type="bank",
+            currency="NGN",
+            owner_member_id=owner_ctx.member.id,
+            access_scope="personal",
+            current_balance=2500,
+            available_balance=2500,
+            status="active",
+        )
+        other_account = Account(
+            household_id=owner_ctx.household.id,
+            name="Partner private account",
+            type="bank",
+            currency="NGN",
+            owner_member_id=partner.id,
+            access_scope="personal",
+            current_balance=7500,
+            available_balance=7500,
+            status="active",
+        )
+        db.add_all([own_account, other_account])
+        db.commit()
+        member_ctx = HouseholdContext(
+            user=owner_ctx.user,
+            household=owner_ctx.household,
+            member=owner_ctx.member,
+            role="member",
+        )
+        context = build_financial_context(
+            db, member_ctx, sections={"summary", "accounts"}, today=date(2026, 12, 10)
+        )
+        safe = build_provider_context(context)
+        names = [row["name"] for row in safe["facts"]["accounts"]]
+
+        assert "Member visible personal account" in names
+        assert "Partner private account" not in names
+        assert safe["scope"] == "member_visible"
+        assert safe["policy"]["read_only"] is True
+    finally:
+        db.close()
