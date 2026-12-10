@@ -1,9 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { DecisionCard } from "@/components/financial/DecisionCard";
-import { MoneyAmount } from "@/components/financial/MoneyAmount";
-import { MoneyChange } from "@/components/financial/MoneyChange";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { SectionHeader } from "@/components/layouts/SectionHeader";
@@ -16,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useHouseholdCurrency } from "@/hooks/useHouseholdCurrency";
 import { api, runSimulation, type Category, type Obligation, type SimulationRun } from "@/lib/api";
+import { SimulationResults } from "@/components/simulations/SimulationResults";
 
 export default function SimulatePage() {
   const currency = useHouseholdCurrency();
@@ -210,87 +208,9 @@ export default function SimulatePage() {
         </form>
         {error ? <ErrorState message={error} /> : null}
         {pending && !result ? <LoadingState /> : null}
-        {result ? (
-          <section className="space-y-6">
-            <SectionHeader title="Scenario outcome" description={result.name} />
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="border border-line bg-surface p-4">
-                <p className="text-xs uppercase tracking-wide text-muted">Projected net worth</p>
-                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.net_worth} currency={currency ?? "NGN"} /></p>
-                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.net_worth} currency={currency ?? "NGN"} /></p>
-              </div>
-              <div className="border border-line bg-surface p-4">
-                <p className="text-xs uppercase tracking-wide text-muted">Scenario cash</p>
-                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.cash} currency={currency ?? "NGN"} /></p>
-                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.cash} currency={currency ?? "NGN"} /></p>
-              </div>
-              <div className="border border-line bg-surface p-4">
-                <p className="text-xs uppercase tracking-wide text-muted">Scenario investments</p>
-                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.investments} currency={currency ?? "NGN"} /></p>
-                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.investments} currency={currency ?? "NGN"} /></p>
-              </div>
-              <Status label="Cash flow" value={result.summary.cash_flow} />
-              <Status label="Obligations" value={result.summary.obligations} />
-              <Status label="Emergency" value={result.summary.emergency_fund} />
-              <Status label="Investments" value={result.summary.investments_status} />
-              <Status label="Safe to Spend" value={result.summary.safe_to_spend} />
-              <div className="border border-line bg-surface p-4">
-                <p className="text-xs uppercase tracking-wide text-muted">Net worth delta</p>
-                <p className="mt-2">
-                  <MoneyChange amount={result.summary.net_worth_delta} currency={currency ?? "NGN"} />
-                </p>
-              </div>
-            </div>
-            {(result.summary.cash_flow === "critical" ||
-              result.summary.obligations === "unfunded" ||
-              result.summary.safe_to_spend === "critical") && (
-              <DecisionCard
-                title="This scenario stresses the household"
-                body="Review obligations and Safe to Spend before acting on a similar change in real life."
-                href="/overview"
-                severity="warning"
-              />
-            )}
-            <SectionHeader title="Year-by-year projection" description="Year-end checkpoints from the monthly simulation. Values are nominal and depend on the assumptions above." />
-            <div className="space-y-2">
-              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => {
-                const baselineRow = result.baseline_months.find((item) => item.month_index === row.month_index);
-                return (
-                <div
-                  key={row.month_index}
-                  className="flex flex-wrap justify-between gap-2 border border-line bg-surface px-4 py-3 text-sm"
-                >
-                  <span>Year {Math.ceil(row.month_index / 12)}</span>
-                  <span className="tabular">
-                    Net worth <MoneyAmount amount={row.net_worth} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.net_worth} currency={currency ?? "NGN"} /> : "—"}) · Cash <MoneyAmount amount={row.cash} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.cash} currency={currency ?? "NGN"} /> : "—"}) · Investments <MoneyAmount amount={row.investments} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.investments} currency={currency ?? "NGN"} /> : "—"}) · Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
-                    <MoneyAmount amount={row.contributions} currency={currency ?? "NGN"} />) · debt{" "}
-                    <MoneyAmount amount={row.debt_payments} currency={currency ?? "NGN"} /> (interest{" "}
-                    <MoneyAmount amount={row.debt_interest} currency={currency ?? "NGN"} />) · surplus{" "}
-                    <MoneyAmount amount={row.surplus} currency={currency ?? "NGN"} /> · {row.cash_flow}
-                  </span>
-                </div>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted">Illustrative projection, not a guarantee or investment return forecast. Actual outcomes will differ as income, prices, obligations, taxes, fees and market returns change. Investment returns are assumptions, not promises. All scenario calculations use a copy of the household baseline; live balances are not modified.</p>
-          </section>
-        ) : null}
+        {result ? <SimulationResults result={result} currency={currency ?? "NGN"} /> : null}
       </ContentContainer>
     </AppShell>
   );
 }
 
-function Status({ label, value }: { label: string; value: string }) {
-  const tone =
-    value === "critical" || value === "unfunded" || value === "paused"
-      ? "text-critical"
-      : value === "warning" || value === "at risk" || value === "reduced"
-        ? "text-warning"
-        : "text-healthy";
-  return (
-    <div className="border border-line bg-surface p-4">
-      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-2 capitalize ${tone}`}>{value.replaceAll("_", " ")}</p>
-    </div>
-  );
-}
