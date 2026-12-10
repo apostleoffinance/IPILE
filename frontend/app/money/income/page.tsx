@@ -81,7 +81,7 @@ export default function IncomePage() {
     try {
       await api.recordIncome(body, incomeIdempotency.current.key);
       incomeIdempotency.current = null;
-      sessionStorage.removeItem("${storageKey}");
+      sessionStorage.removeItem("ipile:income-idempotency");
       setAmount("");
       try {
         await refresh();
