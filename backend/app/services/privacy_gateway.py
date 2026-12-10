@@ -31,6 +31,7 @@ SENSITIVE_KEYS = frozenset({
     "token", "user_id", "destination_id", "income_source_id", "credential",
     "authorization", "api_key", "access_token", "refresh_token", "session_token",
     "csrf_token", "bank_account", "phone_number", "iban", "routing_number",
+    "password_hash", "cookie", "auth",
 })
 EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 UUID_RE = re.compile(
@@ -92,7 +93,10 @@ def sanitize_provider_context(value: Any) -> Any:
             normalized = str(key).strip().lower()
             if (
                 normalized in SENSITIVE_KEYS
-                or normalized.endswith(("_secret", "_key", "_token", "_credential"))
+                or normalized == "id"
+                or normalized.endswith(
+                    ("_id", "_secret", "_key", "_token", "_credential")
+                )
             ):
                 continue
             cleaned[str(key)] = sanitize_provider_context(child)
