@@ -75,7 +75,7 @@ function yearlyPoints(result: SimulationRun): Point[] {
     );
     const scenario = aggregateYear(rows, `Year ${Math.ceil(rows[rows.length - 1].month_index / 12)}`, result.baseline_months);
     const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label, result.baseline_months);
-    const baselineEnd = baseline.get(rows.at(-1)!.month_index) ?? lastOf(result.baseline_months) ?? rows.at(-1)!;
+    const baselineEnd = baseline.get(rows[rows.length - 1].month_index) ?? lastOf(result.baseline_months) ?? rows[rows.length - 1];
     points.push({
       label: scenario.label,
       scenario: scenario.scenario,
