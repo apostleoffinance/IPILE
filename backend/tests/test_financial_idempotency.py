@@ -57,7 +57,8 @@ def test_idempotency_key_cannot_be_reused_for_a_different_request(client: TestCl
     assert "different request" in changed.json()["detail"]
     assert len(client.get("/api/v1/income").json()) == 1
     refreshed = client.get("/api/v1/accounts").json()
-    assert next(row for row in refreshed if row["id"] == account["id"])["current_balance"] == "150000.00"
+    refreshed_account = next(row for row in refreshed if row["id"] == account["id"])
+    assert refreshed_account["current_balance"] == "150000.00"
 
 
 def test_distinct_keys_allow_legitimate_identical_income_entries(client: TestClient) -> None:
