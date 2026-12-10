@@ -26,7 +26,10 @@ class SimulationIn(BaseModel):
 
     @model_validator(mode="after")
     def shock_month_must_fit_horizon(self):
-        if self.unexpected_expense is not None and self.unexpected_expense_month > self.horizon_months:
+        if (
+            self.unexpected_expense is not None
+            and self.unexpected_expense_month > self.horizon_months
+        ):
             raise ValueError("Unexpected expense month must be within the projection horizon.")
         return self
 
