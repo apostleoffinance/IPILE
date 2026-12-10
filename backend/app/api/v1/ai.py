@@ -14,7 +14,7 @@ def post_ai_explain(
     db: Session = Depends(get_db),
 ):
     try:
-        payload = explain_household(db, ctx.household)
+        payload = explain_household(db, ctx.household, ctx=ctx)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except AIProviderError as exc:
