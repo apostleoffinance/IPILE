@@ -41,7 +41,13 @@ class SimulationIn(BaseModel):
             raise ValueError("Scenario amounts cannot be negative.")
         return value
 
-    @field_validator(\n        "income_change_rate",\n        "contribution_change_rate",\n        "annual_income_growth_rate",\n        "annual_expense_inflation_rate",\n        "annual_investment_return_rate",\n    )
+    @field_validator(
+        "income_change_rate",
+        "contribution_change_rate",
+        "annual_income_growth_rate",
+        "annual_expense_inflation_rate",
+        "annual_investment_return_rate",
+    )
     @classmethod
     def validate_income_change_rates(cls, value):
         try:
