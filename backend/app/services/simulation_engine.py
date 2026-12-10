@@ -97,6 +97,9 @@ class SimParams:
     investment_override: Decimal | None = None
     unexpected_expense: Decimal | None = None
     contribution_change_rate: Decimal = Decimal("0")
+    annual_income_growth_rate: Decimal = Decimal("0")
+    annual_expense_inflation_rate: Decimal = Decimal("0")
+    annual_investment_return_rate: Decimal = Decimal("0")
     debt_strategy: str = "avalanche"
     debt_extra_payment: Decimal = Decimal("0.00")
     horizon_months: int = 12
@@ -440,7 +443,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             if working.essentials <= 0
             else quantize_money(emergency / working.essentials)
         )
-        month_obligations = _projected_obligations(working.obligations, index)
+        inflated_obligations = tuple(\n            replace(row, amount=quantize_money(row.amount * expense_factor))\n            for row in working.obligations\n        )\n        month_obligations = _projected_obligations(inflated_obligations, index)
         forecast = forecast_safe_to_spend(
             cash,
             sum(
@@ -455,7 +458,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         # Earmarked account, fund, obligation, and goal allocations remain
         # household assets. They reduce spendable cash but are not consumption.
         internal_transfers = _allocated_internal_transfers(allocation.lines)
-        net_worth_delta = quantize_money(surplus + debt_principal + internal_transfers)
+        net_worth_delta = quantize_money(\n            surplus + debt_principal + internal_transfers + investment_growth\n        )
         net_worth = quantize_money(net_worth + net_worth_delta)
         month = MonthProjection(
             month_index=index,
