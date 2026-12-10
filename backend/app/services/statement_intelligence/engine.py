@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.import_adapters import ImportRow, _make_row, get_adapter
+from app.services.import_adapters import get_adapter, ImportRow, _make_row
 from app.services.statement_intelligence.schema import (
     ExtractionIssue as LegacyIssue,
     ExtractionResult as LegacyResult,
