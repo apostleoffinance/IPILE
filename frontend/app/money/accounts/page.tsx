@@ -133,7 +133,7 @@ export default function AccountsPage() {
         <PageHeader
           eyebrow="Money"
           title="Accounts"
-          description="Where does cash live? Protected accounts stay out of Safe to Spend."
+          description="Track balances and protected funds."
         />
         {error ? <ErrorState message={error} /> : null}
         {currentMember && ["owner", "partner", "member"].includes(currentMember.role) ? (

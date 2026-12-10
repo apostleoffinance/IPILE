@@ -82,25 +82,64 @@ export function LandingMockup() {
           <div><SectionLabel>The whole picture</SectionLabel><h2>Your financial life is connected.<br />Your money shouldn&apos;t feel scattered.</h2></div>
 
         </div>
-        <div className="ipile-marketing-features" id="whole-picture">
-          {["Accounts", "Income", "Spending", "Commitments", "Savings", "Investments", "Family", "Goals"].map((item, index) => <article key={item}><span>0{index + 1}</span><h3>{item}</h3></article>)}
+        <div className="ipile-marketing-features" id="whole-picture" aria-label="Explore IPÌLẸ̀ financial areas">
+          {[
+            { label: "Accounts", href: "/money/accounts" },
+            { label: "Income", href: "/money/income" },
+            { label: "Spending", href: "/money/transactions" },
+            { label: "Commitments", href: "/plan/obligations" },
+            { label: "Savings", href: "/plan/funds" },
+            { label: "Investments", href: "/wealth/investments" },
+            { label: "Family", href: "/family" },
+            { label: "Goals", href: "/wealth/goals" },
+          ].map((item, index) => (
+            <article key={item.href}>
+              <Link
+                href={item.href}
+                aria-label={`Explore ${item.label} in IPÌLẸ̀`}
+                className="group block rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#003d35]"
+              >
+                <span>0{index + 1}</span>
+                <h3 className="flex items-center justify-between gap-3 transition-colors group-hover:text-[#003d35]">
+                  {item.label}
+                  <ArrowUpRight size={16} className="shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" aria-hidden="true" />
+                </h3>
+              </Link>
+            </article>
+          ))}
         </div>
       </section>
 
       <section className="px-6 py-20 md:px-12 md:py-28" id="foundation">
         <div className="mx-auto max-w-7xl">
-          <SectionHeading label="One financial foundation" title="Everything you need to understand, plan and build your financial future." />
-          <div className="mt-14 grid gap-px border border-[#dcded8] bg-[#dcded8] md:grid-cols-2">
+          <SectionHeading
+            label="Three connected areas"
+            title="Know your money. Plan what matters. Build your wealth."
+            body="These areas work together, but they are not steps you have to complete in order. Start wherever you need to."
+          />
+          <div className="mt-12 grid gap-4 md:grid-cols-3">
             {[
-              ["01", "Know your money", "Accounts, income, transactions and cash flow. Understand where your money lives, where it goes and how it moves."],
-              ["02", "Plan what matters", "Budgets, bills, recurring expenses, obligations and sinking funds. Prepare for commitments before they become urgent."],
-              ["03", "Build your wealth", "Savings, investments, financial goals, assets and net worth. Track your progress and build towards the future you want."],
-              ["04", "Make better decisions", "Safe to Spend, financial simulations, insights and reports. Understand the consequences of financial decisions using your financial picture."],
-            ].map(([number, title, body]) => <article key={number} className="bg-[#f7f6f2] p-7 md:p-10">
-              <span className="text-xs font-semibold tracking-[.2em] text-[#b28c4b]">{number}</span><h3 className="mt-5 font-display text-3xl text-[#050807]">{title}</h3><p className="mt-4 max-w-md text-sm leading-7 text-[#737973]">{body}</p>
-            </article>)}
+              { number: "01", title: "Know your money", body: "Accounts, income, transactions and cash flow.", href: "/money", action: "Explore Money" },
+              { number: "02", title: "Plan what matters", body: "Budgets, bills, commitments and savings plans.", href: "/plan", action: "Explore Plan" },
+              { number: "03", title: "Build your wealth", body: "Savings goals, investments, assets and net worth.", href: "/wealth", action: "Explore Wealth" },
+            ].map((pillar) => (
+              <article key={pillar.href} className="group border border-[#dcded8] bg-[#f7f6f2] p-7 transition-colors hover:border-[#003d35] md:p-8">
+                <Link
+                  href={pillar.href}
+                  aria-label={`${pillar.action}: ${pillar.title}`}
+                  className="flex h-full flex-col rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#003d35]"
+                >
+                  <span className="text-xs font-semibold tracking-[.2em] text-[#b28c4b]">{pillar.number}</span>
+                  <h3 className="mt-6 font-display text-2xl text-[#050807] transition-colors group-hover:text-[#003d35]">{pillar.title}</h3>
+                  <p className="mt-3 max-w-md text-sm leading-6 text-[#737973]">{pillar.body}</p>
+                  <span className="mt-8 inline-flex items-center gap-2 text-xs font-semibold text-[#003d35]">
+                    {pillar.action}
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </span>
+                </Link>
+              </article>
+            ))}
           </div>
-          <div className="mt-9"><PrimaryLink>Explore the platform</PrimaryLink></div>
         </div>
       </section>
 

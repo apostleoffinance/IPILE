@@ -38,7 +38,7 @@ export default function GetStartedPage() {
       }
       setHouseholdId(me.households[0].id);
       window.localStorage.setItem("ffos_household_id", me.households[0].id);
-      router.replace("/onboarding?continue=1");
+      router.replace("/overview");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to continue.");
     } finally {

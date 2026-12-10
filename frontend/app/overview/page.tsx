@@ -85,9 +85,9 @@ export default function OverviewPage() {
     }
     if (data.foundation && data.foundation.completed < data.foundation.total) {
       items.push({
-        title: `Your foundation is ${Math.round((data.foundation.completed / data.foundation.total) * 100)}% complete`,
-        body: "Continue setup: accounts, income, obligations, money plan, and goals.",
-        href: "/onboarding?continue=1",
+        title: `Your financial setup is ${Math.round((data.foundation.completed / data.foundation.total) * 100)}% complete`,
+        body: "Add the essentials as you go. Start with an account, then record income and plan upcoming commitments.",
+        href: "/money/accounts",
         severity: "info",
       });
     }
@@ -229,15 +229,22 @@ export default function OverviewPage() {
               <ul className="mt-4 grid gap-2 text-sm md:grid-cols-3">
                 {(
                   [
-                    ["accounts", "Accounts"],
-                    ["income", "Income"],
-                    ["obligations", "Obligations"],
-                    ["budget", "Money plan"],
-                    ["goals", "Goals"],
+                    ["accounts", "Accounts", "/money/accounts"],
+                    ["income", "Income", "/money/income"],
+                    ["obligations", "Obligations", "/plan/obligations"],
+                    ["budget", "Money plan", "/plan/allocation"],
+                    ["goals", "Goals", "/wealth/goals"],
                   ] as const
-                ).map(([key, label]) => (
-                  <li key={key} className={data.foundation?.[key] ? "text-accent" : "text-muted"}>
-                    {data.foundation?.[key] ? "✓" : "○"} {label}
+                ).map(([key, label, href]) => (
+                  <li key={key}>
+                    <Link
+                      href={href}
+                      className={data.foundation?.[key] ? "inline-flex items-center gap-2 text-accent hover:underline" : "inline-flex items-center gap-2 text-muted underline decoration-dotted underline-offset-4 hover:text-ink"}
+                    >
+                      <span aria-hidden="true">{data.foundation?.[key] ? "✓" : "○"}</span>
+                      {label}
+                      <span className="sr-only">{data.foundation?.[key] ? "completed" : "not completed"}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
