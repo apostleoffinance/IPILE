@@ -85,7 +85,7 @@ def _result(
         status = ExtractionStatus.NEEDS_REVIEW
     elif any(issue.severity == "error" for issue in extra_issues):
         status = ExtractionStatus.INCOMPLETE
-    elif extra_issues and status == ExtractionStatus.VERIFIED:
+    elif any(issue.severity == "warning" for issue in extra_issues) and status == ExtractionStatus.VERIFIED:
         status = ExtractionStatus.NEEDS_REVIEW
     return ExtractionResult(
         method=method,
