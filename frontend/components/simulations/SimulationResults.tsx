@@ -176,16 +176,18 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     };
   }, [visible, comparison, palette, currency, period]);
   const compositionOption = useMemo<EChartsOption>(() => {
-    const compositionSeries = visible[0].rows.flatMap((entry): EChartsOption["series"] extends (infer T)[] | undefined ? T[] : never => {
-        const suffix = entry.key === "scenario" ? " · Scenario" : " · Baseline";
-        const opacity = entry.key === "scenario" ? 1 : 0.45;
-        return [
-          { name: `Cash${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.accent }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.cash)) },
-          { name: `Emergency${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, type: "dashed" as const, color: palette.warning }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.emergency)) },
-          { name: `Investments${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.gold }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.investments)) },
-          { name: `Debt${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.critical }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.debt_balance)) },
-        ];
-    });
+    const entries = visible[0].rows;
+    const compositionSeries: NonNullable<EChartsOption["series"]> = [];
+    for (const entry of entries) {
+      const suffix = entry.key === "scenario" ? " · Scenario" : " · Baseline";
+      const opacity = entry.key === "scenario" ? 1 : 0.45;
+      compositionSeries.push(
+        { name: `Cash${suffix}`, type: "line", smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.accent }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.cash)) },
+        { name: `Emergency${suffix}`, type: "line", smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, type: "dashed", color: palette.warning }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.emergency)) },
+        { name: `Investments${suffix}`, type: "line", smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.gold }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.investments)) },
+        { name: `Debt${suffix}`, type: "line", smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.critical }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.debt_balance)) },
+      );
+    }
     return { ...baseOption, series: compositionSeries };
   }, [visible, comparison, palette, currency, period]);
   const surplusOption = useMemo<EChartsOption>(() => ({
