@@ -233,7 +233,7 @@ export default function OnboardingPage() {
       <div className="gold-rule mt-4 w-28" />
       {step > 0 ? (
         <div className="mt-5">
-          <Button type="button" variant="secondary" disabled={pending} onClick={() => { setError(null); setStep((value) => Math.max(0, value - 1)); }} aria-label="Go back to the previous onboarding step">
+          <Button type="button" variant="outline" disabled={pending} onClick={() => { setError(null); setStep((value) => Math.max(0, value - 1)); }} aria-label="Go back to the previous onboarding step">
             ← Back
           </Button>
         </div>
