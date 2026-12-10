@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -108,7 +108,7 @@ def delete_income_source(
     # Keep historical transactions linked to their original source for audit/history.
     # Soft deletion removes it from active source pickers without destroying history.
     source.is_active = False
-    source.deleted_at = datetime.now(timezone.utc)
+    source.deleted_at = datetime.now(UTC)
     db.add(source)
     write_audit(
         db,

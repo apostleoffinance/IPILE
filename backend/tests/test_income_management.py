@@ -28,7 +28,10 @@ def test_delete_income_source_hides_it_but_preserves_historical_entry(client: Te
 
     deleted = client.delete(f"/api/v1/income/sources/{source.json()['id']}")
     assert deleted.status_code == 204, deleted.text
-    assert all(row["id"] != source.json()["id"] for row in client.get("/api/v1/income/sources").json())
+    assert all(
+        row["id"] != source.json()["id"]
+        for row in client.get("/api/v1/income/sources").json()
+    )
     history = client.get("/api/v1/income").json()
     assert any(row["id"] == entry.json()["id"] for row in history)
     assert client.delete(f"/api/v1/income/sources/{source.json()['id']}").status_code == 404
@@ -51,12 +54,18 @@ def test_delete_income_entry_reverses_account_balance_and_hides_entry(client: Te
     )
     assert entry.status_code == 201, entry.text
     after_create = client.get("/api/v1/accounts").json()
-    assert next(row for row in after_create if row["id"] == account.json()["id"])["current_balance"] == "150000.00"
+    created_account = next(
+        row for row in after_create if row["id"] == account.json()["id"]
+    )
+    assert created_account["current_balance"] == "150000.00"
 
     deleted = client.delete(f"/api/v1/income/{entry.json()['id']}")
     assert deleted.status_code == 204, deleted.text
     after_delete = client.get("/api/v1/accounts").json()
-    assert next(row for row in after_delete if row["id"] == account.json()["id"])["current_balance"] == "100000.00"
+    deleted_account = next(
+        row for row in after_delete if row["id"] == account.json()["id"]
+    )
+    assert deleted_account["current_balance"] == "100000.00"
     assert all(row["id"] != entry.json()["id"] for row in client.get("/api/v1/income").json())
     assert client.delete(f"/api/v1/income/{entry.json()['id']}").status_code == 404
 

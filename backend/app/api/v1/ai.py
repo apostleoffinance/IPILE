@@ -20,6 +20,9 @@ def post_ai_explain(
     except AIProviderError as exc:
         # Do not silently return a template answer after a configured provider
         # fails; surface a retryable service error without leaking provider data.
-        raise HTTPException(status_code=503, detail="AI service is temporarily unavailable.") from exc
+        raise HTTPException(
+            status_code=503,
+            detail="AI service is temporarily unavailable.",
+        ) from exc
     db.commit()
     return payload
