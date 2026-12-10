@@ -78,6 +78,8 @@ class MonthOut(BaseModel):
     contributions: MoneySigned
     debt_payments: MoneySigned
     debt_interest: MoneySigned
+    expenses: MoneySigned
+    debt_balance: MoneySigned
     surplus: MoneySigned
     cash: MoneySigned
     emergency: MoneySigned
