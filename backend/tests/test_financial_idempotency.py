@@ -115,3 +115,17 @@ def test_invalid_idempotency_key_is_rejected(client: TestClient) -> None:
         headers={"Idempotency-Key": "invalid key!!"},
     )
     assert response.status_code == 400
+
+
+def test_income_source_creation_replays_original_source(client: TestClient) -> None:
+    register(client, "idempotent-income-source@example.com", "Income Owner")
+    payload = {"name": "Salary", "expected_amount": "250000.00"}
+    headers = {"Idempotency-Key": "income-source-double-tap-01"}
+    first = client.post("/api/v1/income/sources", json=payload, headers=headers)
+    replay = client.post("/api/v1/income/sources", json=payload, headers=headers)
+
+    assert first.status_code == 201, first.text
+    assert replay.status_code == 201, replay.text
+    assert replay.headers.get("Idempotency-Replayed") == "true"
+    assert replay.json()["id"] == first.json()["id"]
+    assert len(client.get("/api/v1/income/sources").json()) == 1
