@@ -737,6 +737,8 @@ export type SimulationMonth = {
   contributions: string;
   debt_payments: string;
   debt_interest: string;
+  expenses: string;
+  debt_balance: string;
   surplus: string;
   cash: string;
   emergency: string;

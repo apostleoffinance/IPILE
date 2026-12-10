@@ -103,5 +103,9 @@ def test_ten_year_projection_returns_monthly_path_and_baseline(client: TestClien
     assert len(payload["baseline_months"]) == 120
     assert payload["months"][-1]["month_index"] == 120
     assert payload["baseline_summary"]["net_worth"]
+    assert "expenses" in payload["months"][0]
+    assert "debt_balance" in payload["months"][0]
+    assert Decimal(payload["months"][0]["expenses"]) >= Decimal("0.00")
+    assert Decimal(payload["months"][0]["debt_balance"]) >= Decimal("0.00")
     after = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
     assert after == before
