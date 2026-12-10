@@ -211,6 +211,7 @@ export default function IncomePage() {
                 <Label htmlFor="rec-account">Account</Label>
                 <Select
                   id="rec-account"
+                  disabled={savingIncome}
                   className="mt-1"
                   value={accountId}
                   onChange={(event) => setAccountId(event.target.value)}
@@ -226,6 +227,7 @@ export default function IncomePage() {
                 <Label htmlFor="rec-source">Source</Label>
                 <Select
                   id="rec-source"
+                  disabled={savingIncome}
                   className="mt-1"
                   value={sourceId}
                   onChange={(event) => setSourceId(event.target.value)}
@@ -246,14 +248,15 @@ export default function IncomePage() {
                   className="mt-1 tabular"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
-                disabled={savingIncome}
-                  />
+                  disabled={savingIncome}
+                />
               </div>
               <div>
                 <Label htmlFor="rec-date">Date</Label>
                 <Input
                   id="rec-date"
                   type="date"
+                  disabled={savingIncome}
                   required
                   className="mt-1"
                   value={date}
