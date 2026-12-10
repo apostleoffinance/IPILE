@@ -15,11 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useHouseholdCurrency } from "@/hooks/useHouseholdCurrency";
-import { api, runSimulation, type Obligation, type SimulationRun } from "@/lib/api";
+import { api, runSimulation, type Category, type Obligation, type SimulationRun } from "@/lib/api";
 
 export default function SimulatePage() {
   const currency = useHouseholdCurrency();
-  const [obligations, setObligations] = useState<Obligation[]>([]);
+  const [obligations, setObligations] = useState<Obligation[]>([]);\n  const [categories, setCategories] = useState<Category[]>([]);\n  const [expenseCategoryId, setExpenseCategoryId] = useState("");\n  const [expenseCategoryRate, setExpenseCategoryRate] = useState("0.10");\n  const [shockMonth, setShockMonth] = useState("1");
   const [incomeRate, setIncomeRate] = useState("-0.20");
   const [contributionRate, setContributionRate] = useState("0");\n  const [incomeGrowth, setIncomeGrowth] = useState("0.05");\n  const [expenseInflation, setExpenseInflation] = useState("0.08");\n  const [investmentReturn, setInvestmentReturn] = useState("0.07");
   const [debtStrategy, setDebtStrategy] = useState<"avalanche" | "snowball">("avalanche");
@@ -127,6 +127,21 @@ export default function SimulatePage() {
               value={unexpected}
               onChange={(event) => setUnexpected(event.target.value)}
             />
+          </div>
+          <div>
+            <Label htmlFor="sim-shock-month">One-off expense occurs in month</Label>
+            <Input id="sim-shock-month" className="mt-1" type="number" min="1" max={horizon} value={shockMonth} onChange={(event) => setShockMonth(event.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="sim-expense-category">Expense category to stress-test</Label>
+            <Select id="sim-expense-category" className="mt-1" value={expenseCategoryId} onChange={(event) => setExpenseCategoryId(event.target.value)}>
+              <option value="">No category change</option>
+              {categories.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="sim-expense-category-rate">Selected category change (e.g. 0.10 = +10%)</Label>
+            <Input id="sim-expense-category-rate" className="mt-1" value={expenseCategoryRate} onChange={(event) => setExpenseCategoryRate(event.target.value)} />
           </div>
           <div>
             <Label htmlFor="sim-obligation">Obligation</Label>
