@@ -319,13 +319,15 @@ def build_financial_context(
                 row.id for row in visible_obligations_query.all()
             }
             funds_query = funds_query.filter(
-                or_(
-                    and_(
+                and_(
+                    or_(
                         SinkingFund.account_id.is_(None),
-                        SinkingFund.obligation_id.is_(None),
+                        SinkingFund.account_id.in_(visible_account_ids),
                     ),
-                    SinkingFund.account_id.in_(visible_account_ids),
-                    SinkingFund.obligation_id.in_(visible_obligation_ids),
+                    or_(
+                        SinkingFund.obligation_id.is_(None),
+                        SinkingFund.obligation_id.in_(visible_obligation_ids),
+                    ),
                 )
             )
         funds = funds_query.order_by(SinkingFund.name).limit(MAX_CONTEXT_ITEMS).all()
@@ -336,13 +338,15 @@ def build_financial_context(
         )
         if scope != "household":
             goals_query = goals_query.filter(
-                or_(
-                    and_(
+                and_(
+                    or_(
                         Goal.account_id.is_(None),
-                        Goal.funding_source_account_id.is_(None),
+                        Goal.account_id.in_(visible_account_ids),
                     ),
-                    Goal.account_id.in_(visible_account_ids),
-                    Goal.funding_source_account_id.in_(visible_account_ids),
+                    or_(
+                        Goal.funding_source_account_id.is_(None),
+                        Goal.funding_source_account_id.in_(visible_account_ids),
+                    ),
                 )
             )
         goals = goals_query.order_by(Goal.priority, Goal.name).limit(MAX_CONTEXT_ITEMS).all()
