@@ -130,7 +130,7 @@ def sanitize_provider_context(value: Any) -> Any:
                 continue
             cleaned[str(key)] = sanitize_provider_context(child)
         return cleaned
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list | tuple):
         return [sanitize_provider_context(item) for item in value]
     if isinstance(value, str):
         text = EMAIL_RE.sub("[redacted-email]", value)
@@ -138,7 +138,7 @@ def sanitize_provider_context(value: Any) -> Any:
         text = PHONE_RE.sub("[redacted-phone]", text)
         text = LONG_DIGIT_RE.sub("[redacted-number]", text)
         return BEARER_RE.sub("Bearer [redacted]", text)
-    if value is None or isinstance(value, (bool, int, float)):
+    if value is None or isinstance(value, bool | int | float):
         return value
     # Decimal/date/UUID values should be explicitly serialised by the context
     # engine. Unknown objects are excluded rather than stringified.
