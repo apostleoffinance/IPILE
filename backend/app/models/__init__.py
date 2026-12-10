@@ -1,7 +1,7 @@
 from app.models.account import Account, AccountBalance
 from app.models.alert import Alert
-from app.models.analytics import FinancialScore, FinancialSnapshot, Report
 from app.models.allocation import AllocationLine, AllocationRule, AllocationRun
+from app.models.analytics import FinancialScore, FinancialSnapshot, Report
 from app.models.audit import AuditLog
 from app.models.automation import Notification, SchedulerTick
 from app.models.banking import (
