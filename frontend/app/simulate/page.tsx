@@ -24,15 +24,15 @@ export default function SimulatePage() {
   const [expenseCategoryId, setExpenseCategoryId] = useState("");
   const [expenseCategoryRate, setExpenseCategoryRate] = useState("0.10");
   const [shockMonth, setShockMonth] = useState("1");
-  const [incomeRate, setIncomeRate] = useState("-0.20");
+  const [incomeRate, setIncomeRate] = useState("0");
   const [contributionRate, setContributionRate] = useState("0");
   const [incomeGrowth, setIncomeGrowth] = useState("0.05");
   const [expenseInflation, setExpenseInflation] = useState("0.08");
   const [investmentReturn, setInvestmentReturn] = useState("0.07");
   const [debtStrategy, setDebtStrategy] = useState<"avalanche" | "snowball">("avalanche");
   const [debtExtraPayment, setDebtExtraPayment] = useState("0.00");
-  const [unexpected, setUnexpected] = useState("300000.00");
-  const [feeRate, setFeeRate] = useState("0.15");
+  const [unexpected, setUnexpected] = useState("");
+  const [feeRate, setFeeRate] = useState("0");
   const [feeId, setFeeId] = useState("");
   const [horizon, setHorizon] = useState("120");
   const [result, setResult] = useState<SimulationRun | null>(null);
@@ -91,10 +91,10 @@ export default function SimulatePage() {
           title="Simulator"
           description="Explore how income, living costs, obligations and investment assumptions could shape your household finances over the next ten years. Scenarios never change live balances."
         />
-        <SectionHeader title="Scenario" />
+        <SectionHeader title="Scenario" description="Rates are entered as decimals: 0.05 means 5%. The starting growth, inflation and return values are editable assumptions, not forecasts." />
         <form onSubmit={onSubmit} className="grid gap-4 border border-line bg-surface p-5 md:grid-cols-2">
           <div>
-            <Label htmlFor="sim-income">Income change rate</Label>
+            <Label htmlFor="sim-income">Immediate income change (e.g. -0.20 = -20%)</Label>
             <Input
               id="sim-income"
               className="mt-1"
@@ -173,7 +173,7 @@ export default function SimulatePage() {
             </Select>
           </div>
           <div>
-            <Label htmlFor="sim-fee">Obligation change rate</Label>
+            <Label htmlFor="sim-fee">Obligation change (e.g. 0.15 = +15%)</Label>
             <Input
               id="sim-fee"
               className="mt-1"
@@ -195,7 +195,7 @@ export default function SimulatePage() {
           </div>
           <div>
             <Label htmlFor="sim-horizon">Projection horizon</Label>
-            <Select id="sim-horizon" className="mt-1" value={horizon} onChange={(event) => setHorizon(event.target.value)}>
+            <Select id="sim-horizon" className="mt-1" value={horizon} onChange={(event) => { setHorizon(event.target.value); setShockMonth((current) => String(Math.min(Number(current), Number(event.target.value)))); }}>
               <option value="12">1 year</option>
               <option value="36">3 years</option>
               <option value="60">5 years</option>
