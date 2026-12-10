@@ -99,6 +99,7 @@ def test_ten_year_projection_returns_monthly_path_and_baseline(client: TestClien
     assert response.status_code == 201, response.text
     payload = response.json()
     assert len(payload["months"]) == 120
+    assert len(payload["baseline_months"]) == 120
     assert payload["months"][-1]["month_index"] == 120
     assert payload["baseline_summary"]["net_worth"]
     after = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
