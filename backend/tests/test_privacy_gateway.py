@@ -1,0 +1,184 @@
+from datetime import date
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from app.api.deps import HouseholdContext
+from app.models.account import Account
+from app.models.member import HouseholdMember
+from app.models.user import User
+from app.services.financial_context import build_financial_context, build_provider_context
+from app.services.privacy_gateway import (
+    PrivacyPolicyError,
+    authorize_context,
+    provider_context_allowed,
+    sanitize_provider_context,
+)
+from app.services.seed import SEED_OWNER_EMAIL, seed_household
+from tests.conftest import TestingSessionLocal
+
+
+def test_privacy_policy_limits_roles_and_intents():
+    owner = authorize_context(role="owner", intent="financial_question")
+    member = authorize_context(
+        role="member", intent="transaction_draft", requested_sections={"summary", "accounts"}
+    )
+    viewer = authorize_context(role="viewer", intent="financial_question")
+
+    assert owner.scope == "household"
+    assert owner.read_only is False
+    assert member.scope == "member_visible"
+    assert member.read_only is True
+    assert viewer.scope == "shared_only"
+    assert viewer.read_only is True
+
+    with pytest.raises(PrivacyPolicyError):
+        authorize_context(role="unknown", intent="financial_question")
+    with pytest.raises(PrivacyPolicyError):
+        authorize_context(role="owner", intent="execute_arbitrary_tool")
+    with pytest.raises(PrivacyPolicyError):
+        authorize_context(role="owner", intent="financial_question", requested_sections={"sql"})
+
+
+def test_provider_context_redacts_identifiers_secrets_and_pii():
+    context = {
+        "email": "owner@example.com",
+        "safe": "Verified balance 1500000.00 NGN",
+        "account_id": str(uuid4()),
+        "notes": "Contact owner@example.com or call 08012345678",
+        "credential": "Bearer abc.def.ghi",
+        "nested": {"api_secret": "do-not-send", "currency": "NGN"},
+    }
+    cleaned = sanitize_provider_context(context)
+
+    assert "email" not in cleaned
+    assert "account_id" not in cleaned
+    assert "api_secret" not in cleaned["nested"]
+    assert "owner@example.com" not in str(cleaned)
+    assert "08012345678" not in str(cleaned)
+    assert "abc.def.ghi" not in str(cleaned)
+    assert cleaned["safe"] == "Verified balance 1500000.00 NGN"
+    assert cleaned["nested"]["currency"] == "NGN"
+
+
+def test_external_provider_requires_both_privacy_switches():
+    assert not provider_context_allowed(
+        SimpleNamespace(
+            ai_external_provider_enabled=True,
+            ai_privacy_gateway_enabled=False,
+            ai_financial_context_enabled=True,
+        )
+    )
+    assert not provider_context_allowed(
+        SimpleNamespace(
+            ai_external_provider_enabled=True,
+            ai_privacy_gateway_enabled=True,
+            ai_financial_context_enabled=False,
+        )
+    )
+    assert provider_context_allowed(
+        SimpleNamespace(
+            ai_external_provider_enabled=True,
+            ai_privacy_gateway_enabled=True,
+            ai_financial_context_enabled=True,
+        )
+    )
+
+
+def _seed_owner_context():
+    db = TestingSessionLocal()
+    household = seed_household(db)
+    db.commit()
+    owner = db.query(User).filter(User.email == SEED_OWNER_EMAIL).first()
+    member = (
+        db.query(HouseholdMember)
+        .filter(
+            HouseholdMember.household_id == household.id,
+            HouseholdMember.user_id == owner.id,
+        )
+        .first()
+    )
+    return db, HouseholdContext(user=owner, household=household, member=member, role="owner")
+
+
+def test_financial_context_is_provenanced_minimised_and_read_only(client):
+    db, ctx = _seed_owner_context()
+    try:
+        personal = Account(
+            household_id=ctx.household.id,
+            name="Private personal account",
+            type="bank",
+            currency="NGN",
+            owner_member_id=ctx.member.id,
+            access_scope="personal",
+            current_balance=12345,
+            available_balance=12345,
+            status="active",
+        )
+        db.add(personal)
+        db.commit()
+        before_accounts = db.query(Account).filter(
+            Account.household_id == ctx.household.id
+        ).count()
+
+        context = build_financial_context(
+            db,
+            ctx,
+            intent="financial_question",
+            sections={
+                "summary", "budgets", "obligations", "savings_goals", "allocations", "accounts"
+            },
+            today=date(2026, 12, 10),
+        )
+        safe = build_provider_context(context)
+
+        assert safe["scope"] == "household"
+        assert safe["currency"] == ctx.household.base_currency
+        assert safe["policy"]["writes_allowed"] is False
+        assert safe["facts"]["summary"]["cash_total"]["source"] == "visible_account_balances"
+        assert safe["facts"]["summary"]["cash_total"]["as_of"] == "2026-12-10"
+        assert "Private personal account" in [
+            row["name"] for row in safe["facts"]["accounts"]
+        ]
+        assert str(ctx.household.id) not in str(safe)
+        assert str(ctx.member.id) not in str(safe)
+        assert db.query(Account).filter(
+            Account.household_id == ctx.household.id
+        ).count() == before_accounts
+    finally:
+        db.close()
+
+
+def test_viewer_context_excludes_personal_accounts(client):
+    db, owner_ctx = _seed_owner_context()
+    try:
+        db.add(Account(
+            household_id=owner_ctx.household.id,
+            name="Private account must not appear",
+            type="bank",
+            currency="NGN",
+            owner_member_id=owner_ctx.member.id,
+            access_scope="personal",
+            current_balance=1000,
+            available_balance=1000,
+            status="active",
+        ))
+        db.commit()
+        viewer_ctx = HouseholdContext(
+            user=owner_ctx.user,
+            household=owner_ctx.household,
+            member=owner_ctx.member,
+            role="viewer",
+        )
+        context = build_financial_context(
+            db, viewer_ctx, sections={"summary", "accounts"}, today=date(2026, 12, 10)
+        )
+        safe = build_provider_context(context)
+        names = [row["name"] for row in safe["facts"]["accounts"]]
+
+        assert "Private account must not appear" not in names
+        assert safe["scope"] == "shared_only"
+        assert safe["policy"]["read_only"] is True
+    finally:
+        db.close()
