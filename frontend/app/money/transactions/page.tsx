@@ -133,9 +133,9 @@ export default function TransactionsPage() {
     if (!createRequest.current || createRequest.current.fingerprint !== fingerprint) {
       createRequest.current = { fingerprint, key: crypto.randomUUID() };
     }
+    const idempotencyKey = createRequest.current.key;
     try {
-      const idempotencyKey = createRequest.current.key;
-    sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
+      sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
     } catch {
       // The in-memory key still protects retries while this page remains open.
     }
