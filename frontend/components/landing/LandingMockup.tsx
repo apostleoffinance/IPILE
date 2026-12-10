@@ -172,7 +172,6 @@ export function LandingMockup() {
         <div className="ipile-pillars-heading">
           <SectionLabel>Three connected areas</SectionLabel>
           <h2>Know your money. Plan what matters.<br />Build your wealth.</h2>
-          <p>These areas work together to give you a complete financial picture, and you can explore each one independently based on your needs.</p>
         </div>
 
         <div className="ipile-architecture" aria-label="Money, Plan and Wealth are three independent, connected areas of IPÌLẸ̀">
