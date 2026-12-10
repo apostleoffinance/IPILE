@@ -28,6 +28,9 @@ export default function IncomePage() {
   const [expected, setExpected] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [savingIncome, setSavingIncome] = useState(false);
+  const [savingSource, setSavingSource] = useState(false);
+  const sourceSubmissionLock = useRef(false);
+  const sourceIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
   const incomeSubmissionLock = useRef(false);
   const incomeIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -137,12 +140,46 @@ export default function IncomePage() {
       setFormError("Enter a valid expected amount like 150000.00.");
       return;
     }
+    if (sourceSubmissionLock.current) return;
+    const body = { name: sourceName.trim(), expected_amount: expected };
+    const fingerprint = JSON.stringify(body);
+    if (!sourceIdempotency.current) {
+      try {
+        const saved = sessionStorage.getItem("ipile:income-source-idempotency");
+        if (saved) sourceIdempotency.current = JSON.parse(saved) as { fingerprint: string; key: string };
+      } catch {
+        sourceIdempotency.current = null;
+      }
+    }
+    if (!sourceIdempotency.current || sourceIdempotency.current.fingerprint !== fingerprint) {
+      sourceIdempotency.current = { fingerprint, key: crypto.randomUUID() };
+    }
     try {
-      await api.createIncomeSource({ name: sourceName, expected_amount: expected });
+      sessionStorage.setItem("ipile:income-source-idempotency", JSON.stringify(sourceIdempotency.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
+    sourceSubmissionLock.current = true;
+    setSavingSource(true);
+    try {
+      await api.createIncomeSource(body, sourceIdempotency.current.key);
+      sourceIdempotency.current = null;
+      try {
+        sessionStorage.removeItem("ipile:income-source-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
       setSourceName("");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setError("The income source was saved, but the list could not refresh.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create source.");
+    } finally {
+      sourceSubmissionLock.current = false;
+      setSavingSource(false);
     }
   }
 
@@ -180,6 +217,7 @@ export default function IncomePage() {
             <Label htmlFor="income-source">New source</Label>
             <Input
               id="income-source"
+              disabled={savingSource}
               required
               className="mt-1"
               value={sourceName}
@@ -190,6 +228,7 @@ export default function IncomePage() {
             <Label htmlFor="income-expected">Expected amount</Label>
             <Input
               id="income-expected"
+              disabled={savingSource}
               required
               className="mt-1 tabular"
               value={expected}
@@ -197,7 +236,7 @@ export default function IncomePage() {
             />
           </div>
           <div className="flex items-end">
-            <Button type="submit">Add source</Button>
+            <Button type="submit" disabled={savingSource}>{savingSource ? "Saving source…" : "Add source"}</Button>
           </div>
         </form>
 
