@@ -253,7 +253,7 @@ export default function SimulatePage() {
             )}
             <SectionHeader title="Year-by-year projection" description="Year-end checkpoints from the monthly simulation. Values are nominal and depend on the assumptions above." />
             <div className="space-y-2">
-              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => (
+              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => {\n                const baselineRow = result.baseline_months.find((item) => item.month_index === row.month_index);\n                return (
                 <div
                   key={row.month_index}
                   className="flex flex-wrap justify-between gap-2 border border-line bg-surface px-4 py-3 text-sm"
