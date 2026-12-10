@@ -70,7 +70,7 @@ def _visible_financial_summary(
                 db, household, Decimal(str(account.available_balance)),
                 account.currency, today,
             )
-    start, end = period_bounds(household, today)
+    start, _end = period_bounds(household, today)
     tx_query = db.query(Transaction).filter(
         Transaction.household_id == household.id,
         Transaction.deleted_at.is_(None),
