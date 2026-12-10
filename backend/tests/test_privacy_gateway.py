@@ -341,7 +341,21 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
                 target_amount=50000,
                 status="active",
             ),
+            Goal(
+                household_id=owner_ctx.household.id,
+                name="Unlinked unclassified goal",
+                type="savings",
+                target_amount=15000,
+                status="active",
+            ),
         ])
+        db.add(SinkingFund(
+            household_id=owner_ctx.household.id,
+            name="Unlinked unclassified fund",
+            target_amount=10000,
+            current_amount=1000,
+            status="active",
+        ))
         db.commit()
         member_ctx = HouseholdContext(
             user=member_user,
@@ -363,9 +377,13 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
             db, member_ctx, sections={"savings_goals"}, today=date(2026, 12, 10)
         )
         savings = build_provider_context(goals_context)["facts"]["savings_goals"]
-        assert "Partner private fund" not in [row["name"] for row in savings["funds"]]
-        assert "Partner private goal" not in [row["name"] for row in savings["goals"]]
-        assert "Shared household goal" in [row["name"] for row in savings["goals"]]
+        fund_names = [row["name"] for row in savings["funds"]]
+        goal_names = [row["name"] for row in savings["goals"]]
+        assert "Partner private fund" not in fund_names
+        assert "Unlinked unclassified fund" not in fund_names
+        assert "Partner private goal" not in goal_names
+        assert "Unlinked unclassified goal" not in goal_names
+        assert "Shared household goal" in goal_names
     finally:
         db.close()
 
