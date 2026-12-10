@@ -95,14 +95,13 @@ export default function OnboardingPage() {
     if (!incomeAmount.trim()) return;
     const sources = await api.incomeSources();
     if (sources.length) return sources[0];
-    if (!incomeSourceIdempotencyKey.current) {
-      incomeSourceIdempotencyKey.current = crypto.randomUUID();
-    }
+    const idempotencyKey = incomeSourceIdempotencyKey.current ?? crypto.randomUUID();
+    incomeSourceIdempotencyKey.current = idempotencyKey;
     const source = await api.createIncomeSource({
       name: incomeHint.charAt(0).toUpperCase() + incomeHint.slice(1),
       expected_amount: incomeAmount,
       type: incomeHint,
-    }, incomeSourceIdempotencyKey.current);
+    }, idempotencyKey);
     incomeSourceIdempotencyKey.current = null;
     return source;
   }
