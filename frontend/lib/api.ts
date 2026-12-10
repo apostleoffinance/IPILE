@@ -1654,8 +1654,8 @@ export const api = {
   income: () => request<Transaction[]>("/api/v1/income"),
   deleteIncome: (id: string) =>
     request<void>(`/api/v1/income/${id}`, { method: "DELETE" }),
-  recordIncome: (body: { account_id: string; amount: string; date: string; income_source_id?: string; description?: string }) =>
-    request<Transaction>("/api/v1/income", { method: "POST", body: JSON.stringify(body) }),
+  recordIncome: (body: { account_id: string; amount: string; date: string; income_source_id?: string; description?: string }, idempotencyKey?: string) =>
+    request<Transaction>("/api/v1/income", { method: "POST", body: JSON.stringify(body), headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined }),
   transactions: (query = "") => request<Transaction[]>(`/api/v1/transactions${query}`),
   createTransaction: (body: {
     account_id: string;
@@ -1668,7 +1668,7 @@ export const api = {
     access_scope?: "shared" | "personal";
     description?: string;
     merchant?: string;
-  }) => request<Transaction>("/api/v1/transactions", { method: "POST", body: JSON.stringify(body) }),
+  }, idempotencyKey?: string) => request<Transaction>("/api/v1/transactions", { method: "POST", body: JSON.stringify(body), headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined }),
   updateTransaction: (
     id: string,
     body: { merchant?: string | null; description?: string | null; category_id?: string | null; date?: string; member_id?: string | null },
