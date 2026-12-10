@@ -43,6 +43,12 @@ def test_privacy_policy_limits_roles_and_intents():
         authorize_context(role="owner", intent="execute_arbitrary_tool")
     with pytest.raises(PrivacyPolicyError):
         authorize_context(role="owner", intent="financial_question", requested_sections={"sql"})
+    with pytest.raises(PrivacyPolicyError):
+        authorize_context(
+            role="owner",
+            intent="transaction_draft",
+            requested_sections={"allocations"},
+        )
 
 
 def test_provider_context_redacts_identifiers_secrets_and_pii():
@@ -74,7 +80,7 @@ def test_provider_context_redacts_identifiers_secrets_and_pii():
     assert cleaned["nested"]["currency"] == "NGN"
 
 
-def test_external_provider_requires_both_privacy_switches():
+def test_external_provider_requires_all_privacy_switches():
     assert not provider_context_allowed(
         SimpleNamespace(
             ai_external_provider_enabled=True,
