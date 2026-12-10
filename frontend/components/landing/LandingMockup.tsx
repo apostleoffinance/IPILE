@@ -8,7 +8,6 @@ const audiences = [
   {
     title: "Individuals",
     tagline: "Your money. Your decisions.",
-    description: "Track income, spending, savings and personal financial goals.",
     href: "/get-started",
     image: "https://images.pexels.com/photos/5198239/pexels-photo-5198239.jpeg?auto=compress&cs=tinysrgb&w=1200",
     imageAlt: "An individual reviewing personal finances on a laptop at home",
@@ -19,7 +18,6 @@ const audiences = [
   {
     title: "Households",
     tagline: "Shared money. Shared clarity.",
-    description: "Coordinate shared expenses, contributions, bills and financial plans.",
     href: "/get-started",
     image: "https://images.pexels.com/photos/6963026/pexels-photo-6963026.jpeg?auto=compress&cs=tinysrgb&w=1200",
     imageAlt: "A couple reviewing their household finances together on a laptop",
@@ -30,7 +28,6 @@ const audiences = [
   {
     title: "Families",
     tagline: "More responsibilities. One picture.",
-    description: "Manage dependants, family obligations, education and long-term goals.",
     href: "/get-started",
     image: "https://images.pexels.com/photos/4260753/pexels-photo-4260753.jpeg?auto=compress&cs=tinysrgb&w=1200",
     imageAlt: "A family gathered together at home planning around a laptop",
@@ -263,7 +260,6 @@ export function LandingMockup() {
         <div className="ipile-audience-heading">
           <SectionLabel>Built for real life</SectionLabel>
           <h2>Built for the way you live.</h2>
-          <p>Whether you manage money on your own, share finances with a partner,<br className="hidden md:block"/> or support a family, IPÌLẸ̀ helps bring everything together.</p>
         </div>
         <div className="ipile-audience-grid">
           {audiences.map((item) => {
@@ -303,7 +299,6 @@ export function LandingMockup() {
                   <span className="ipile-audience-icon"><AudienceIcon size={21} strokeWidth={1.8} aria-hidden="true" /></span>
                   <h3>{item.title}</h3>
                   <p>{item.tagline}</p>
-                  <div className="ipile-audience-description">{item.description}</div>
                   <Link href={item.href} className="ipile-audience-link">Explore {item.title} <ArrowUpRight size={17} aria-hidden="true" /></Link>
                 </div>
               </article>
