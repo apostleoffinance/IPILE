@@ -102,6 +102,6 @@ def test_invalid_idempotency_key_is_rejected(client: TestClient) -> None:
     response = client.post(
         "/api/v1/income",
         json=_income_payload(account["id"]),
-        headers={"Idempotency-Key": "bad"},
+        headers={"Idempotency-Key": "invalid key!!"},
     )
     assert response.status_code == 400
