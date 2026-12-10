@@ -9,11 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext
 from app.models.account import Account
-from app.models.allocation import AllocationRule
 from app.models.budget import Budget
 from app.models.fund import SinkingFund
 from app.models.goal import Goal
-from app.models.household import Household
 from app.models.obligation import Obligation
 from app.models.transaction import Transaction
 from app.money import format_money, quantize_money
@@ -21,9 +19,7 @@ from app.services.allocations import active_rules, period_bounds, recognized_inc
 from app.services.budgets import serialize_budget
 from app.services.currencies import amount_in_base_currency, transaction_amount_in_base
 from app.services.finance_access import account_visibility, transaction_visibility
-from app.services.obligations import serialize_obligation
 from app.services.safe_to_spend import compute_safe_to_spend
-from app.services.funds import serialize_fund
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
     authorize_context,
@@ -215,24 +211,42 @@ def build_financial_context(
         ]
 
     if "savings_goals" in requested:
-        funds = (
-            db.query(SinkingFund)
-            .filter(
+        visible_account_ids = {
+            row.id for row in account_visibility(
+                db.query(Account).filter(
+                    Account.household_id == household.id,
+                    Account.deleted_at.is_(None),
+                    Account.status == "active",
+                ), Account, ctx
+            ).all()
+        }
+        funds_query = db.query(SinkingFund).filter(
                 SinkingFund.household_id == household.id,
                 SinkingFund.deleted_at.is_(None),
                 SinkingFund.status == "active",
             )
+        if scope != "household":
+            funds_query = funds_query.filter(
+                (SinkingFund.account_id.is_(None))
+                | (SinkingFund.account_id.in_(visible_account_ids))
+            )
+        funds = (
+            funds_query
             .order_by(SinkingFund.name)
             .limit(MAX_CONTEXT_ITEMS)
             .all()
         )
-        goals = (
-            db.query(Goal)
-            .filter(
+        goals_query = db.query(Goal).filter(
                 Goal.household_id == household.id,
                 Goal.deleted_at.is_(None),
                 Goal.status == "active",
             )
+        if scope != "household":
+            goals_query = goals_query.filter(
+                (Goal.account_id.is_(None)) | (Goal.account_id.in_(visible_account_ids))
+            )
+        goals = (
+            goals_query
             .order_by(Goal.priority, Goal.name)
             .limit(MAX_CONTEXT_ITEMS)
             .all()
