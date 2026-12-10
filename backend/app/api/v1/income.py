@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
@@ -121,6 +121,7 @@ def record_income(
     payload: IncomeCreate,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     if payload.income_source_id:
         source = (
@@ -149,6 +150,7 @@ def record_income(
         ),
         ctx,
         db,
+        idempotency_key=idempotency_key,
     )
 
 
