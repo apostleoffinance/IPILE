@@ -66,11 +66,27 @@ function yearlyPoints(result: SimulationRun): Point[] {
     );
     const scenario = aggregateYear(rows, `Year ${Math.ceil(rows[rows.length - 1].month_index / 12)}`);
     const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label);
-    const baselineEnd = baseline.get(rows[rows.length - 1].month_index) ?? lastOf(result.baseline_months) ?? rows[rows.length - 1];
+    const baselineEnd = baseline.get(rows[rows.length - 1].month_index)
+      ?? lastOf(result.baseline_months)
+      ?? rows[rows.length - 1];
     points.push({
       label: scenario.label,
       scenario,
-      baseline: { ...baselineAggregate, cash: baselineEnd.cash, emergency: baselineEnd.emergency, investments: baselineEnd.investments, net_worth: baselineEnd.net_worth, debt_balance: baselineEnd.debt_balance, forecast_sts: baselineEnd.forecast_sts, cash_flow: baselineEnd.cash_flow, obligations: baselineEnd.obligations, emergency_fund: baselineEnd.emergency_fund, investments_status: baselineEnd.investments_status, safe_to_spend: baselineEnd.safe_to_spend, net_worth_delta: baselineEnd.net_worth_delta },
+      baseline: {
+        ...baselineAggregate,
+        cash: baselineEnd.cash,
+        emergency: baselineEnd.emergency,
+        investments: baselineEnd.investments,
+        net_worth: baselineEnd.net_worth,
+        debt_balance: baselineEnd.debt_balance,
+        forecast_sts: baselineEnd.forecast_sts,
+        cash_flow: baselineEnd.cash_flow,
+        obligations: baselineEnd.obligations,
+        emergency_fund: baselineEnd.emergency_fund,
+        investments_status: baselineEnd.investments_status,
+        safe_to_spend: baselineEnd.safe_to_spend,
+        net_worth_delta: baselineEnd.net_worth_delta,
+      },
     });
   }
   return points;
