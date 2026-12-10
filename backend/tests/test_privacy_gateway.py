@@ -7,6 +7,7 @@ import pytest
 from app.api.deps import HouseholdContext
 from app.models.account import Account
 from app.models.member import HouseholdMember
+from app.models.household import Household
 from app.models.user import User
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.privacy_gateway import (
@@ -167,10 +168,28 @@ def test_viewer_context_excludes_personal_accounts(client):
             status="active",
         ))
         db.commit()
+        viewer_user = User(
+            email="privacy-viewer@example.com",
+            password_hash="test-hash",
+            display_name="Privacy Viewer",
+            status="active",
+        )
+        db.add(viewer_user)
+        db.flush()
+        viewer_member = HouseholdMember(
+            household_id=owner_ctx.household.id,
+            user_id=viewer_user.id,
+            display_name="Privacy Viewer",
+            role="viewer",
+            relationship="other",
+            member_type="adult",
+        )
+        db.add(viewer_member)
+        db.commit()
         viewer_ctx = HouseholdContext(
-            user=owner_ctx.user,
+            user=viewer_user,
             household=owner_ctx.household,
-            member=owner_ctx.member,
+            member=viewer_member,
             role="viewer",
         )
         context = build_financial_context(
@@ -222,10 +241,32 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
         )
         db.add_all([own_account, other_account])
         db.commit()
+        member_user = User(
+            email="privacy-member@example.com",
+            password_hash="test-hash",
+            display_name="Privacy Member",
+            status="active",
+        )
+        db.add(member_user)
+        db.flush()
+        member_record = HouseholdMember(
+            household_id=owner_ctx.household.id,
+            user_id=member_user.id,
+            display_name="Privacy Member",
+            role="member",
+            relationship="other",
+            member_type="adult",
+        )
+        db.add(member_record)
+        db.commit()
+        own_account.owner_member_id = member_record.id
+        other_account.owner_member_id = partner.id
+        db.add(own_account)
+        db.commit()
         member_ctx = HouseholdContext(
-            user=owner_ctx.user,
+            user=member_user,
             household=owner_ctx.household,
-            member=owner_ctx.member,
+            member=member_record,
             role="member",
         )
         context = build_financial_context(
@@ -238,5 +279,23 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
         assert "Partner private account" not in names
         assert safe["scope"] == "member_visible"
         assert safe["policy"]["read_only"] is True
+    finally:
+        db.close()
+
+
+def test_financial_context_rejects_cross_household_membership(client):
+    db, owner_ctx = _seed_owner_context()
+    try:
+        other_household = Household(name="Unrelated household", slug="privacy-other-household")
+        db.add(other_household)
+        db.commit()
+        mismatched = HouseholdContext(
+            user=owner_ctx.user,
+            household=other_household,
+            member=owner_ctx.member,
+            role=owner_ctx.member.role,
+        )
+        with pytest.raises(PrivacyPolicyError, match="membership"):
+            build_financial_context(db, mismatched, today=date(2026, 12, 10))
     finally:
         db.close()
