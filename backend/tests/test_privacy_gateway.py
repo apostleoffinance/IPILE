@@ -444,7 +444,9 @@ def test_financial_context_rejects_cross_household_membership(client):
 def test_provider_context_redacts_sensitive_keys_with_format_variants():
     context = {
         "API-KEY": "api-key-value",
+        "APIKey": "acronym-api-key-value",
         "clientSecret": "client-secret-value",
+        "sessionToken": "camel-session-token-value",
         "session-token": "session-token-value",
         "transactionDescription": "private transaction narration",
         "nested": {
@@ -458,7 +460,9 @@ def test_provider_context_redacts_sensitive_keys_with_format_variants():
     cleaned = sanitize_provider_context(context)
 
     assert "API-KEY" not in cleaned
+    assert "APIKey" not in cleaned
     assert "clientSecret" not in cleaned
+    assert "sessionToken" not in cleaned
     assert "session-token" not in cleaned
     assert "transactionDescription" not in cleaned
     assert "privateKey" not in cleaned["nested"]
