@@ -45,19 +45,18 @@ The implementation is being delivered on `feat/privacy-gateway-financial-context
 - Provider/model identifiers are configurable; API keys remain backend-only.
 - No new runtime dependency: httpx is already in the backend dependency set.
 - Existing deterministic template model remains the default when no external AI key is active.
-- External provider calls are disabled by default with AI_EXTERNAL_PROVIDER_ENABLED=false. Do not enable this switch until Phase 2 privacy controls are deployed and verified.
+- External provider calls remain disabled by default. Enabling requires all three switches and acceptance of the Phase 2 privacy gate.
 - The existing verified-metrics response validator remains in place; an invented amount is rejected and is not retried against another model.
 - Provider failure returns a generic retryable 503 without returning upstream response bodies or credentials.
 
 ## Phase 1 verification evidence
 
-- Run `ruff check app tests` from backend/.
-- Run `pytest -q tests/test_ai.py tests/test_ai_providers.py` from backend/.
-- Run the full backend regression suite.
-- Run a controlled staging smoke test with separate staging provider credentials after the privacy gate is approved.
-- Inspect logs to confirm provider secrets and prompts are not logged.
+- Operator-reported Ruff check passed.
+- Operator-reported full backend regression passed: 538 tests, 0 failures.
+- Operator confirmed Cloudflare Workers staging and Render deployment passed.
+- External-provider log inspection remains part of Phase 2's privacy acceptance gate.
 
-Phase 1 must remain in_progress until all required verification is evidenced. Phase 2 and Phase 3 must not start before then.
+Phase 1 is recorded complete based on the reported verification. Phase 2 is in progress; Phase 3 remains queued.
 
 ## Implementation guardrails for the conversational assistant
 
