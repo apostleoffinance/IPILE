@@ -147,18 +147,6 @@ def record_income(
     db: Session = Depends(get_db),
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
 ):
-    if payload.income_source_id:
-        source = (
-            db.query(IncomeSource)
-            .filter(
-                IncomeSource.id == payload.income_source_id,
-                IncomeSource.household_id == ctx.household.id,
-                IncomeSource.deleted_at.is_(None),
-            )
-            .first()
-        )
-        if source is None:
-            raise HTTPException(status_code=404, detail="Income source not found.")
     return create_transaction(
         TransactionCreate(
             account_id=payload.account_id,
