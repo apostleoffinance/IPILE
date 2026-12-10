@@ -39,6 +39,9 @@ UUID_RE = re.compile(
     r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b"
 )
 LONG_DIGIT_RE = re.compile(r"(?<!\d)\d{10,18}(?!\d)")
+PHONE_RE = re.compile(
+    r"(?<!\w)(?:\+\d{1,3}(?:[\s().-]*\d){7,14}|0\d{2,3}(?:[\s().-]*\d{3,4}){2,3})(?!\w)"
+)
 BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 
 
@@ -107,6 +110,7 @@ def sanitize_provider_context(value: Any) -> Any:
     if isinstance(value, str):
         text = EMAIL_RE.sub("[redacted-email]", value)
         text = UUID_RE.sub("[redacted-id]", text)
+        text = PHONE_RE.sub("[redacted-phone]", text)
         text = LONG_DIGIT_RE.sub("[redacted-number]", text)
         return BEARER_RE.sub("Bearer [redacted]", text)
     if value is None or isinstance(value, (bool, int, float)):
