@@ -147,7 +147,7 @@ def create_transaction(
         user_id=ctx.user.id,
         key=idempotency_key,
         method="POST",
-        path="/api/v1/transactions",
+        path=("/api/v1/income" if payload.type == "income" else "/api/v1/transactions"),
         payload=payload.model_dump(mode="json"),
     )
     if replay_body is not None:
