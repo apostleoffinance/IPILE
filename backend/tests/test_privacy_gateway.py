@@ -147,6 +147,7 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
                 "savings_goals",
                 "allocations",
                 "accounts",
+                "categories",
             },
             today=date(2026, 12, 10),
         )
@@ -162,6 +163,7 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
         assert "Private personal account" in [
             row["name"] for row in safe["facts"]["accounts"]
         ]
+        assert "categories" in safe["facts"]
         assert str(ctx.household.id) not in str(safe)
         assert str(ctx.member.id) not in str(safe)
         assert not db.new
