@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { MoneyAmount } from "@/components/financial/MoneyAmount";
 import { IncomeSummary } from "@/components/financial/NetWorthSummary";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
@@ -13,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { TransactionTable } from "@/components/transactions/TransactionTable";
 import { api, type Account, type IncomeSource, type Transaction } from "@/lib/api";
 import { moneyString } from "@/lib/forms";
 
