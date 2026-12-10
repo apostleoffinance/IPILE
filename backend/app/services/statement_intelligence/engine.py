@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from app.services.import_adapters import ImportRow, _make_row, get_adapter
 from app.services.statement_intelligence.schema import (
     ExtractionIssue as LegacyIssue,
@@ -43,9 +45,7 @@ def _adapt_document_extraction(result) -> LegacyResult:
         # ImportRow normally stores unsigned magnitudes. The document-engine
         # contract preserves cash-flow sign so debit rows remain negative.
         if is_debit:
-            row = ImportRow(
-                **{**row.__dict__, "amount": -amount}
-            )
+            row = replace(row, amount=-amount)
         rows.append(row)
 
     metadata = LegacyMetadata(
