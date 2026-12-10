@@ -2,6 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.account import Account
@@ -111,6 +112,14 @@ def apply_import_rows(
                 db.flush()
             created += 1
             created_income = created_income or tx.type == "income"
+        except IntegrityError as exc:
+            # A competing import may have inserted the same provider/reference
+            # after our preflight lookup. The database uniqueness constraint is
+            # authoritative; classify that race as a duplicate, not a failed row.
+            if _existing(db, household.id, row.external_id):
+                skipped += 1
+                continue
+            errors.append(f"{row.external_id}: {exc}")
         except Exception as exc:  # noqa: BLE001 — collect row errors into job result
             errors.append(f"{row.external_id}: {exc}")
     evaluate_budget_alerts(db, household.id)
