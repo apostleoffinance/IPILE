@@ -1,4 +1,4 @@
-"""Add durable idempotency and external transaction de-duplication.
+"""Add durable financial request idempotency.
 
 Revision ID: 0029_financial_idempotency
 Revises: 0028_gmail_sync_diagnostics
@@ -20,8 +20,18 @@ def upgrade() -> None:
     op.create_table(
         "idempotency_records",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("household_id", sa.Uuid(), sa.ForeignKey("households.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "household_id",
+            sa.Uuid(),
+            sa.ForeignKey("households.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "user_id",
+            sa.Uuid(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("key", sa.String(128), nullable=False),
         sa.Column("request_hash", sa.String(64), nullable=False),
         sa.Column("method", sa.String(10), nullable=False),
@@ -29,9 +39,17 @@ def upgrade() -> None:
         sa.Column("status", sa.String(20), nullable=False, server_default="processing"),
         sa.Column("response_status", sa.Integer(), nullable=True),
         sa.Column("response_body", sa.JSON(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("household_id", "user_id", "key", name="uq_idempotency_household_user_key"),
+        sa.UniqueConstraint(
+            "household_id", "user_id", "key",
+            name="uq_idempotency_household_user_key",
+        ),
     )
     op.create_index("ix_idempotency_records_household_id", "idempotency_records", ["household_id"])
     op.create_index("ix_idempotency_records_user_id", "idempotency_records", ["user_id"])
