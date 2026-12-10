@@ -129,7 +129,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     grid: { left: 12, right: 18, top: 28, bottom: 28, containLabel: true },
     tooltip: {
       trigger: "axis" as const,
-      valueFormatter: (value: string | number | (string | number | null | undefined)[] | null | undefined) => {
+      valueFormatter: (value: import("echarts").OptionDataValue | import("echarts").OptionDataValue[], _dataIndex: number) => {
         const scalar = Array.isArray(value) ? value[0] : value;
         const numeric = Number(scalar ?? 0);
         return money(Number.isFinite(numeric) ? numeric : 0, currency);
