@@ -261,8 +261,7 @@ export default function IncomePage() {
                   className="mt-1"
                   value={date}
                   onChange={(event) => setDate(event.target.value)}
-                disabled={savingIncome}
-                  />
+                />
               </div>
               <div className="md:col-span-2">
                 <Button type="submit" disabled={savingIncome || !accountId}>{savingIncome ? "Saving income…" : "Recognize income"}</Button>
