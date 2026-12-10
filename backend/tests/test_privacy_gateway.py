@@ -47,7 +47,7 @@ def test_provider_context_redacts_identifiers_secrets_and_pii():
         "email": "owner@example.com",
         "safe": "Verified balance 1500000.00 NGN",
         "account_id": str(uuid4()),
-        "notes": "Contact owner@example.com or call 08012345678",
+        "notes": "Contact owner@example.com or call 08012345678 or +234 801 234 5678",
         "credential": "Bearer abc.def.ghi",
         "openai_api_key": "provider-secret-value",
         "nested": {"api_secret": "do-not-send", "currency": "NGN"},
@@ -60,6 +60,7 @@ def test_provider_context_redacts_identifiers_secrets_and_pii():
     assert "api_secret" not in cleaned["nested"]
     assert "owner@example.com" not in str(cleaned)
     assert "08012345678" not in str(cleaned)
+    assert "+234 801 234 5678" not in str(cleaned)
     assert "abc.def.ghi" not in str(cleaned)
     assert cleaned["safe"] == "Verified balance 1500000.00 NGN"
     assert cleaned["nested"]["currency"] == "NGN"
