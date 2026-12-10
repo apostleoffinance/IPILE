@@ -253,21 +253,24 @@ export default function SimulatePage() {
             )}
             <SectionHeader title="Year-by-year projection" description="Year-end checkpoints from the monthly simulation. Values are nominal and depend on the assumptions above." />
             <div className="space-y-2">
-              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => {\n                const baselineRow = result.baseline_months.find((item) => item.month_index === row.month_index);\n                return (
+              {result.months.filter((row) => row.month_index % 12 === 0 || row.month_index === result.months.length).map((row) => {
+                const baselineRow = result.baseline_months.find((item) => item.month_index === row.month_index);
+                return (
                 <div
                   key={row.month_index}
                   className="flex flex-wrap justify-between gap-2 border border-line bg-surface px-4 py-3 text-sm"
                 >
                   <span>Year {Math.ceil(row.month_index / 12)}</span>
                   <span className="tabular">
-                    Net worth <MoneyAmount amount={row.net_worth} currency={currency ?? "NGN"} /> · Cash <MoneyAmount amount={row.cash} currency={currency ?? "NGN"} /> · Investments <MoneyAmount amount={row.investments} currency={currency ?? "NGN"} /> · Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
+                    Net worth <MoneyAmount amount={row.net_worth} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.net_worth} currency={currency ?? "NGN"} /> : "—"}) · Cash <MoneyAmount amount={row.cash} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.cash} currency={currency ?? "NGN"} /> : "—"}) · Investments <MoneyAmount amount={row.investments} currency={currency ?? "NGN"} /> (baseline {baselineRow ? <MoneyAmount amount={baselineRow.investments} currency={currency ?? "NGN"} /> : "—"}) · Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
                     <MoneyAmount amount={row.contributions} currency={currency ?? "NGN"} />) · debt{" "}
                     <MoneyAmount amount={row.debt_payments} currency={currency ?? "NGN"} /> (interest{" "}
                     <MoneyAmount amount={row.debt_interest} currency={currency ?? "NGN"} />) · surplus{" "}
                     <MoneyAmount amount={row.surplus} currency={currency ?? "NGN"} /> · {row.cash_flow}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
             <p className="text-xs text-muted">Illustrative projection, not a guarantee or investment return forecast. Actual outcomes will differ as income, prices, obligations, taxes, fees and market returns change. Investment returns are assumptions, not promises. All scenario calculations use a copy of the household baseline; live balances are not modified.</p>
           </section>
