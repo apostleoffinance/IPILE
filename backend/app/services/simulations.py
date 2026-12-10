@@ -355,5 +355,6 @@ def serialize_run(db: Session, run: SimulationRun) -> dict:
         "parameters": run.parameters,
         "status": run.status,
         "months": payload.get("months", []),
-        "summary": payload.get("summary"),\n        "baseline_summary": payload.get("baseline_summary", payload.get("summary")),
+        "summary": payload.get("summary"),
+        "baseline_summary": payload.get("baseline_summary", payload.get("summary")),
     }
