@@ -41,6 +41,7 @@ from app.models import (  # noqa: F401
     HouseholdMember,
     ImportJob,
     IncomeSource,
+    IdempotencyRecord,
     Investment,
     InvestmentTransaction,
     Liability,
