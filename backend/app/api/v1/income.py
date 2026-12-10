@@ -121,7 +121,7 @@ def record_income(
     payload: IncomeCreate,
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
 ):
     if payload.income_source_id:
         source = (
