@@ -82,8 +82,31 @@ export function LandingMockup() {
           <div><SectionLabel>The whole picture</SectionLabel><h2>Your financial life is connected.<br />Your money shouldn&apos;t feel scattered.</h2></div>
 
         </div>
-        <div className="ipile-marketing-features" id="whole-picture">
-          {["Accounts", "Income", "Spending", "Commitments", "Savings", "Investments", "Family", "Goals"].map((item, index) => <article key={item}><span>0{index + 1}</span><h3>{item}</h3></article>)}
+        <div className="ipile-marketing-features" id="whole-picture" aria-label="Explore IPÌLẸ̀ financial areas">
+          {[
+            { label: "Accounts", href: "/money/accounts" },
+            { label: "Income", href: "/money/income" },
+            { label: "Spending", href: "/money/transactions" },
+            { label: "Commitments", href: "/plan/obligations" },
+            { label: "Savings", href: "/plan/funds" },
+            { label: "Investments", href: "/wealth/investments" },
+            { label: "Family", href: "/family" },
+            { label: "Goals", href: "/wealth/goals" },
+          ].map((item, index) => (
+            <article key={item.href}>
+              <Link
+                href={item.href}
+                aria-label={`Explore ${item.label} in IPÌLẸ̀`}
+                className="group block rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#003d35]"
+              >
+                <span>0{index + 1}</span>
+                <h3 className="flex items-center justify-between gap-3 transition-colors group-hover:text-[#003d35]">
+                  {item.label}
+                  <ArrowUpRight size={16} className="shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" aria-hidden="true" />
+                </h3>
+              </Link>
+            </article>
+          ))}
         </div>
       </section>
 
