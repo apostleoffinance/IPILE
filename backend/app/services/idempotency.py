@@ -38,18 +38,15 @@ def claim_idempotency(
     *,
     household_id: UUID,
     user_id: UUID,
-    key: str | None,
+    key: str,
     method: str,
     path: str,
     payload: Any,
 ) -> tuple[IdempotencyRecord | None, dict | None, int | None]:
     """Claim a key, or return the completed response to replay.
 
-    No key means legacy/non-idempotent behavior. Callers must still use a
-    client-generated key for any retryable financial action.
+    The API requires a client-generated key for every manual ledger write.
     """
-    if key is None:
-        return None, None, None
     key = key.strip()
     if not _KEY_PATTERN.fullmatch(key):
         raise HTTPException(
