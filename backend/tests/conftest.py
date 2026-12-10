@@ -79,7 +79,11 @@ class CsrfTestClient(TestClient):
 
     def request(self, method: str, url: str, **kwargs):  # type: ignore[override]
         upper = method.upper()
-        if upper == "POST" and url.split("?", 1)[0] in {"/api/v1/income", "/api/v1/income/sources", "/api/v1/transactions"}:
+        if upper == "POST" and url.split("?", 1)[0] in {
+            "/api/v1/income",
+            "/api/v1/income/sources",
+            "/api/v1/transactions",
+        }:
             headers = dict(kwargs.get("headers") or {})
             if not any(key.lower() == "idempotency-key" for key in headers):
                 headers["Idempotency-Key"] = str(uuid4())
