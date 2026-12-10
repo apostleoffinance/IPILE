@@ -84,13 +84,19 @@ def claim_idempotency(
         if existing is None:
             raise HTTPException(
                 status_code=409,
-                detail="This request is already being processed. Retry with the same Idempotency-Key.",
+                detail=(
+                    "This request is already being processed. "
+                    "Retry with the same Idempotency-Key."
+                ),
                 headers={"Retry-After": "1"},
             )
         if existing.request_hash != digest:
             raise HTTPException(
                 status_code=409,
-                detail="This Idempotency-Key was already used for a different request. Start a new request with a new key.",
+                detail=(
+                    "This Idempotency-Key was already used for a different request. "
+                    "Start a new request with a new key."
+                ),
             )
         if existing.status != "completed" or existing.response_body is None:
             raise HTTPException(
