@@ -42,7 +42,7 @@ def test_simulation_does_not_change_production_balances(client: TestClient) -> N
     assert first["obligations"] == "unfunded"
     assert first["emergency_fund"] == "critical"
     assert body["summary"]["cash_flow"] in {"healthy", "warning", "critical"}
-    assert body["summary"]["obligations"] in {"funded", "at risk", "unfunded"}
+    assert body["summary"]["obligations"] in {"funded", "at risk", "unfunded"}\n    assert body["baseline_summary"]["net_worth"]
     assert len(body["months"]) == 6
     after = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
     assert after == before
@@ -71,3 +71,35 @@ def test_new_household_simulation_persists_run(client: TestClient) -> None:
     assert posted.status_code == 201, posted.text
     assert posted.json()["months"][0]["cash_flow"] == "critical"
     assert client.get("/api/v1/accounts").json()[0]["current_balance"] == before
+
+
+def test_ten_year_projection_returns_monthly_path_and_baseline(client: TestClient) -> None:
+    db = TestingSessionLocal()
+    try:
+        seed_household(db)
+        db.commit()
+    finally:
+        db.close()
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": SEED_OWNER_EMAIL, "password": SEED_OWNER_PASSWORD},
+    )
+    assert login.status_code == 200
+    before = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
+    response = client.post(
+        "/api/v1/simulations",
+        json={
+            "name": "Ten-year household outlook",
+            "annual_income_growth_rate": "0.05",
+            "annual_expense_inflation_rate": "0.08",
+            "annual_investment_return_rate": "0.07",
+            "horizon_months": 120,
+        },
+    )
+    assert response.status_code == 201, response.text
+    payload = response.json()
+    assert len(payload["months"]) == 120
+    assert payload["months"][-1]["month_index"] == 120
+    assert payload["baseline_summary"]["net_worth"]
+    after = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
+    assert after == before
