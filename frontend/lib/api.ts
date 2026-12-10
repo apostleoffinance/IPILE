@@ -1647,15 +1647,35 @@ export const api = {
   }) => request<Account>(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => request<Category[]>("/api/v1/categories"),
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
-  createIncomeSource: (body: { name: string; expected_amount: string; type?: string }, idempotencyKey: string) =>
-    request<IncomeSource>("/api/v1/income/sources", { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": idempotencyKey } }),
+  createIncomeSource: (
+    body: { name: string; expected_amount: string; type?: string },
+    idempotencyKey: string,
+  ) =>
+    request<IncomeSource>("/api/v1/income/sources", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
   deleteIncomeSource: (id: string) =>
     request<void>(`/api/v1/income/sources/${id}`, { method: "DELETE" }),
   income: () => request<Transaction[]>("/api/v1/income"),
   deleteIncome: (id: string) =>
     request<void>(`/api/v1/income/${id}`, { method: "DELETE" }),
-  recordIncome: (body: { account_id: string; amount: string; date: string; income_source_id?: string; description?: string }, idempotencyKey: string) =>
-    request<Transaction>("/api/v1/income", { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": idempotencyKey } }),
+  recordIncome: (
+    body: {
+      account_id: string;
+      amount: string;
+      date: string;
+      income_source_id?: string;
+      description?: string;
+    },
+    idempotencyKey: string,
+  ) =>
+    request<Transaction>("/api/v1/income", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
   transactions: (query = "") => request<Transaction[]>(`/api/v1/transactions${query}`),
   createTransaction: (body: {
     account_id: string;
@@ -1668,7 +1688,12 @@ export const api = {
     access_scope?: "shared" | "personal";
     description?: string;
     merchant?: string;
-  }, idempotencyKey: string) => request<Transaction>("/api/v1/transactions", { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": idempotencyKey } }),
+  }, idempotencyKey: string) =>
+    request<Transaction>("/api/v1/transactions", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
   updateTransaction: (
     id: string,
     body: { merchant?: string | null; description?: string | null; category_id?: string | null; date?: string; member_id?: string | null },
