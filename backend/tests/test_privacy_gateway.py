@@ -154,8 +154,11 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
         )
         safe = build_provider_context(context)
 
+        assert safe["schema_version"] == "1"
         assert safe["scope"] == "household"
         assert safe["currency"] == ctx.household.base_currency
+        assert safe["provenance"]["context_engine"] == "financial_context_v1"
+        assert safe["facts"]["allocations"]["source"] == "allocation_rules_and_latest_run"
         assert safe["policy"]["writes_allowed"] is False
         assert (
             safe["facts"]["summary"]["cash_total"]["source"] == "visible_account_balances"
