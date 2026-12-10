@@ -1233,3 +1233,35 @@ button, a, input, select, textarea { transition-duration: 220ms; }
 @media(prefers-reduced-motion:reduce){
  .ipile-audience-card,.ipile-audience-media>img,.ipile-audience-link{transition:none}
 }
+
+
+/* Audience-card financial previews matching the approved concept */
+.ipile-audience-mini{width:min(66%,235px);padding:14px 15px;gap:8px}
+.ipile-preview-personal>strong{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:clamp(14px,1.3vw,19px);white-space:nowrap}
+.ipile-preview-personal>strong em{font-style:normal;font-size:10px;padding:4px 6px;border-radius:6px;background:#e4efdf;color:#176342}
+.ipile-preview-personal svg{display:block;width:100%;height:54px;margin-top:1px}
+.ipile-preview-budget{width:min(70%,250px)}
+.ipile-budget-preview-body{display:flex;align-items:center;gap:12px}
+.ipile-budget-donut{width:68px;height:68px;flex:0 0 68px;border-radius:50%;background:conic-gradient(#08775b 0 40%,#91b88b 40% 65%,#d9b75d 65% 100%);position:relative}
+.ipile-budget-donut:after{content:"";position:absolute;inset:13px;border-radius:50%;background:#fffdf7}
+.ipile-budget-preview-body ul{display:grid;gap:6px;flex:1;list-style:none;margin:0;padding:0;font-size:10px;color:#263d33}
+.ipile-budget-preview-body li{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:5px}
+.ipile-budget-preview-body li i{width:7px;height:7px;border-radius:50%;background:#08775b}
+.ipile-budget-preview-body li:nth-child(2) i{background:#91b88b}
+.ipile-budget-preview-body li:nth-child(3) i{background:#d9b75d}
+.ipile-budget-preview-body li b{font-weight:650}
+.ipile-preview-goals{width:min(68%,235px);gap:9px}
+.ipile-preview-goals>span{font-size:13px;font-weight:700;color:#172e25}
+.ipile-goal-row{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:10px;color:#263d33}
+.ipile-goal-row strong{font-size:10px}
+.ipile-goal-row>i{grid-column:1/-1;display:block;height:8px;border-radius:99px;background:#e6e9df;overflow:hidden}
+.ipile-goal-row>i span{display:block;height:100%;border-radius:inherit;background:#13815d}
+.ipile-goal-row:nth-of-type(3)>i span{background:#d0a743}
+.ipile-audience-description{margin-top:12px;max-width:36ch;font-size:clamp(13px,1.08vw,16px);line-height:1.55;color:#505750}
+.ipile-audience-link{margin-top:23px}
+@media(max-width:900px){
+ .ipile-audience-mini{width:min(70%,220px)}
+}
+@media(max-width:640px){
+ .ipile-audience-mini{width:min(68%,235px)}
+}
