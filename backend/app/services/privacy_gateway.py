@@ -26,6 +26,13 @@ ALLOWED_SECTIONS = frozenset({
     "accounts",
     "categories",
 })
+INTENT_SECTIONS = {
+    "financial_question": ALLOWED_SECTIONS,
+    "transaction_draft": frozenset({"summary", "accounts", "categories", "budgets", "obligations"}),
+    "allocation_preview": frozenset(
+        {"summary", "budgets", "obligations", "savings_goals", "allocations"}
+    ),
+}
 SENSITIVE_KEYS = frozenset({
     "account_id", "account_number", "beneficiary_name", "description", "email",
     "household_id", "member_id", "merchant", "password", "phone", "secret",
@@ -71,6 +78,9 @@ def authorize_context(
     unknown = requested - ALLOWED_SECTIONS
     if unknown:
         raise PrivacyPolicyError("One or more requested context sections are not supported.")
+    disallowed = requested - INTENT_SECTIONS[intent]
+    if disallowed:
+        raise PrivacyPolicyError("One or more context sections are not allowed for this intent.")
     # Members receive only records visible through the existing account/transaction
     # visibility rules. Viewer/advisor contexts are shared-only and always read-only.
     scope = "household" if role in {"owner", "partner"} else (
