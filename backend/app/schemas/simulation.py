@@ -12,13 +12,16 @@ class SimulationIn(BaseModel):
     monthly_income: MoneySigned | None = None
     income_change_rate: str = "0"
     contribution_change_rate: str = "0"
+    annual_income_growth_rate: str = "0"
+    annual_expense_inflation_rate: str = "0"
+    annual_investment_return_rate: str = "0"
     debt_strategy: Literal["snowball", "avalanche"] = "avalanche"
     debt_extra_payment: MoneySigned = Decimal("0.00")
     expense_category_deltas: dict[str, str] = Field(default_factory=dict)
     obligation_deltas: dict[str, str] = Field(default_factory=dict)
     investment_override: MoneySigned | None = None
     unexpected_expense: MoneySigned | None = None
-    horizon_months: int = Field(default=12, ge=1, le=60)
+    horizon_months: int = Field(default=12, ge=1, le=120)
 
     @field_validator(
         "monthly_income",
@@ -32,7 +35,7 @@ class SimulationIn(BaseModel):
             raise ValueError("Scenario amounts cannot be negative.")
         return value
 
-    @field_validator("income_change_rate", "contribution_change_rate")
+    @field_validator(\n        "income_change_rate",\n        "contribution_change_rate",\n        "annual_income_growth_rate",\n        "annual_expense_inflation_rate",\n        "annual_investment_return_rate",\n    )
     @classmethod
     def validate_income_change_rates(cls, value):
         try:
