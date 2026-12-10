@@ -178,7 +178,6 @@ export function LandingMockup() {
             <div className="ipile-orbit-core">
               <span>IPÌLẸ̀</span>
               <strong>Your financial<br />life.</strong>
-              <small>One connected picture</small>
             </div>
             {financialAreas.map((item, index) => (
               <Link
@@ -186,15 +185,12 @@ export function LandingMockup() {
                 href={item.href}
                 className="ipile-orbit-node"
                 style={{ "--node-x": ["50%","70%","78.25%","70%","50%","30%","21.75%","30%"][index], "--node-y": ["13.55%","24.2%","50%","75.8%","86.45%","75.8%","50%","24.2%"][index] } as React.CSSProperties}
-                aria-label={`Explore ${item.label}: ${item.description}`}
+                aria-label={`Explore ${item.label}`}
               >
-                <span className="ipile-orbit-node-number">{item.number}</span>
                 <span className="ipile-orbit-node-label">{item.label}</span>
-                <span className="ipile-orbit-node-description">{item.description}</span>
               </Link>
             ))}
           </div>
-          <p className="ipile-orbit-caption">Eight areas. One financial life. Start anywhere.</p>
         </div>
       </section>
 
