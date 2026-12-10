@@ -116,8 +116,9 @@ export default function IncomePage() {
 
         <SectionHeader title="Sources" />
         {sources.length ? (
-          <IncomeSummary sources={sources} />
-          <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface" aria-label="Manage income sources">
+          <>
+            <IncomeSummary sources={sources} />
+            <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface" aria-label="Manage income sources">
             {sources.map((source) => (
               <li key={source.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
@@ -129,7 +130,8 @@ export default function IncomePage() {
                 </Button>
               </li>
             ))}
-          </ul>
+            </ul>
+          </>
         ) : (
           <EmptyState title="No income sources" body="Add an expected source so allocation has a baseline." />
         )}
