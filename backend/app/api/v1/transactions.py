@@ -139,7 +139,7 @@ def create_transaction(
     payload: TransactionCreate,
     ctx: HouseholdContext = Depends(get_household_context),
     db: Session = Depends(get_db),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
 ):
     idempotency_record, replay_body, replay_status = claim_idempotency(
         db,
