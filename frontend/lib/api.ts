@@ -757,7 +757,9 @@ export type SimulationRun = {
   status: string;
   parameters: Record<string, unknown>;
   months: SimulationMonth[];
+  baseline_months: SimulationMonth[];
   summary: SimulationMonth;
+  baseline_summary: SimulationMonth;
 };
 
 export function runSimulation(body: {
@@ -765,12 +767,16 @@ export function runSimulation(body: {
   monthly_income?: string;
   income_change_rate?: string;
   contribution_change_rate?: string;
+  annual_income_growth_rate?: string;
+  annual_expense_inflation_rate?: string;
+  annual_investment_return_rate?: string;
   debt_strategy?: "snowball" | "avalanche";
   debt_extra_payment?: string;
   expense_category_deltas?: Record<string, string>;
   obligation_deltas?: Record<string, string>;
   investment_override?: string;
   unexpected_expense?: string;
+  unexpected_expense_month?: number;
   horizon_months?: number;
 }) {
   return request<SimulationRun>("/api/v1/simulations", {

@@ -96,7 +96,11 @@ class SimParams:
     obligation_deltas: dict[str, Decimal] | None = None
     investment_override: Decimal | None = None
     unexpected_expense: Decimal | None = None
+    unexpected_expense_month: int = 1
     contribution_change_rate: Decimal = Decimal("0")
+    annual_income_growth_rate: Decimal = Decimal("0")
+    annual_expense_inflation_rate: Decimal = Decimal("0")
+    annual_investment_return_rate: Decimal = Decimal("0")
     debt_strategy: str = "avalanche"
     debt_extra_payment: Decimal = Decimal("0.00")
     horizon_months: int = 12
@@ -384,7 +388,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
     )
     for index in range(1, max(1, params.horizon_months) + 1):
         unexpected = Decimal("0.00")
-        if index == 1 and params.unexpected_expense:
+        if index == params.unexpected_expense_month and params.unexpected_expense:
             unexpected = quantize_money(params.unexpected_expense)
         contributions = (
             working.first_month_contributions
@@ -396,8 +400,28 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             if index == 1 and working.first_month_income is not None
             else working.expected_income
         )
+        income_monthly_rate = params.annual_income_growth_rate / Decimal("12")
+        income_factor = (Decimal("1") + income_monthly_rate) ** (index - 1)
+        if index > 1:
+            month_income = quantize_money(month_income * income_factor)
         total_income = quantize_money(month_income + contributions)
-        allocation = allocate(total_income, list(working.rules))
+        expense_monthly_rate = params.annual_expense_inflation_rate / Decimal("12")
+        expense_factor = (Decimal("1") + expense_monthly_rate) ** (index - 1)
+        obligation_destinations = {
+            str(value)
+            for row in working.obligations
+            for value in (row.id, row.fund_id)
+            if value is not None
+        }
+        monthly_rules = [
+            replace(rule, amount=quantize_money(rule.amount * expense_factor))
+            if rule.amount is not None
+            and rule.destination_id is not None
+            and str(rule.destination_id) in obligation_destinations
+            else rule
+            for rule in working.rules
+        ]
+        allocation = allocate(total_income, monthly_rules)
         debt_month = (
             debt_result.schedule[index - 1]
             if index <= len(debt_result.schedule)
@@ -421,6 +445,8 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             if index == 1 and working.first_month_essentials is not None
             else working.essentials
         )
+        if index > 1:
+            month_essentials = quantize_money(month_essentials * expense_factor)
         # Replace planned budget allocations with the actual remaining budget
         # for month one; later months use the full monthly budget run rate.
         surplus = quantize_money(
@@ -430,23 +456,28 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         if unexpected:
             cash = quantize_money(cash)  # already in surplus
         invested = _allocated_investment(allocation.lines, working.planned_investment)
+        investment_monthly_rate = params.annual_investment_return_rate / Decimal("12")
+        investment_growth = quantize_money(investments * investment_monthly_rate)
         emergency_added = _allocated_emergency(allocation.lines)
-        if invested:
-            investments = quantize_money(investments + invested)
+        investments = quantize_money(investments + invested + investment_growth)
         if emergency_added:
             emergency = quantize_money(emergency + emergency_added)
         months_emergency = (
             Decimal("0.00")
-            if working.essentials <= 0
-            else quantize_money(emergency / working.essentials)
+            if month_essentials <= 0
+            else quantize_money(emergency / month_essentials)
         )
-        month_obligations = _projected_obligations(working.obligations, index)
+        inflated_obligations = tuple(
+            replace(row, amount=quantize_money(row.amount * expense_factor))
+            for row in working.obligations
+        )
+        month_obligations = _projected_obligations(inflated_obligations, index)
         forecast = forecast_safe_to_spend(
             cash,
             sum(
                 (
                     _monthly_obligation_commitment(row, index)
-                    for row in working.obligations
+                    for row in inflated_obligations
                 ),
                 Decimal("0.00"),
             ),
@@ -455,7 +486,9 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         # Earmarked account, fund, obligation, and goal allocations remain
         # household assets. They reduce spendable cash but are not consumption.
         internal_transfers = _allocated_internal_transfers(allocation.lines)
-        net_worth_delta = quantize_money(surplus + debt_principal + internal_transfers)
+        net_worth_delta = quantize_money(
+            surplus + debt_principal + internal_transfers + investment_growth
+        )
         net_worth = quantize_money(net_worth + net_worth_delta)
         month = MonthProjection(
             month_index=index,

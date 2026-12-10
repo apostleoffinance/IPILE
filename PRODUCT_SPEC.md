@@ -1,8 +1,8 @@
 # IPÌLẸ̀ — Product Specification
 
 **Status:** Source of truth  
-**Version:** 1.2.0  
-**Date:** 2026-09-18  
+**Version:** 1.2.1  
+**Date:** 2026-12-10  
 **Product name:** IPÌLẸ̀  
 **Tagline:** The financial foundation for households everywhere.  
 **Code / module name (legacy):** Family Finance OS
@@ -869,9 +869,15 @@ Snapshot net worth at period close for the net-worth-over-time chart.
 | obligation_deltas | map | e.g. school fees `+0.15` |
 | investment_override | decimal? | |
 | unexpected_expense | decimal? | One-time shock |
-| horizon_months | int | Default 12 |
+| unexpected_expense_month | int | Projection month for the one-time shock; defaults to month 1 |
+| annual_income_growth_rate | decimal | Annual nominal income growth assumption; default 0 |
+| annual_expense_inflation_rate | decimal | Annual expense inflation assumption; default 0 |
+| annual_investment_return_rate | decimal | Annual nominal investment return assumption; default 0; may be negative |
+| horizon_months | int | Default 12; maximum 120 months (10 years) |
 
 The engine copies the household's current state and applies deltas. It does not mutate production balances.
+
+Long-range projections may run for up to 120 monthly periods. Annual income growth, expense inflation, and investment return are explicit scenario assumptions and are applied as monthly compounded rates (annual rate / 12). Scenario output includes a same-horizon baseline so users can compare the changed assumptions against an unchanged household path. A projection is an illustrative deterministic scenario, not a guarantee, market forecast, or promise of future returns. Taxes, fees, changing market prices, and unmodelled life events must be called out as limitations rather than silently estimated.
 
 ### 13.2 Outputs
 
