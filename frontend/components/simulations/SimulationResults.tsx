@@ -236,6 +236,13 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         <Metric label="Annual surplus · final year" value={String(finalSurplus)} currency={currency} detail={<>Debt remaining <MoneyAmount amount={last.debt_balance} currency={currency} /></>} />
       </div>
 
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <Status label="Cash flow" value={last.cash_flow} />
+        <Status label="Obligations" value={last.obligations} />
+        <Status label="Emergency fund" value={last.emergency_fund} />
+        <Status label="Safe to Spend" value={last.safe_to_spend} />
+      </div>
+
       {(last.cash_flow === "critical" || last.obligations === "unfunded" || last.safe_to_spend === "critical") ? (
         <DecisionCard title="This scenario stresses the household" body="Review obligations and Safe to Spend before acting on a similar change in real life." href="/overview" severity="warning" />
       ) : null}
@@ -268,7 +275,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         <div className="overflow-x-auto border border-line bg-surface">
           <table className="min-w-full text-left text-sm">
             <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <tr>{["Year", "Net worth", "Cash", "Investments", "Debt", "Income", "Expenses", "Surplus", "Cash flow"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 font-medium">{heading}</th>)}</tr>
+              <tr>{["Year", "Net worth", "Cash", "Investments", "Debt", "Monthly income", "Monthly expenses", "Monthly surplus", "Cash flow"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody>
               {checkpointRows.map((point) => (
@@ -300,4 +307,18 @@ function Metric({ label, value, currency, detail }: { label: string; value: stri
 
 function ChartHeading({ title, description }: { title: string; description: string }) {
   return <div><h3 className="text-base font-semibold">{title}</h3><p className="mt-1 text-sm text-muted">{description}</p></div>;
+}
+
+function Status({ label, value }: { label: string; value: string }) {
+  const tone = ["critical", "unfunded", "paused"].includes(value)
+    ? "text-critical"
+    : ["warning", "at risk", "reduced"].includes(value)
+      ? "text-warning"
+      : "text-healthy";
+  return (
+    <div className="border border-line bg-surface px-4 py-3">
+      <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+      <p className={`mt-1 text-sm font-medium capitalize ${tone}`}>{value.replaceAll("_", " ")}</p>
+    </div>
+  );
 }
