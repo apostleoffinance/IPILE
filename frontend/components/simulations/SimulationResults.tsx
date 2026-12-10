@@ -219,13 +219,13 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="inline-flex rounded-lg border border-line p-1" aria-label="Chart time interval">
-            <Button size="sm" type="button" variant={period === "monthly" ? "default" : "ghost"} onClick={() => setPeriod("monthly")}>Monthly</Button>
-            <Button size="sm" type="button" variant={period === "yearly" ? "default" : "ghost"} onClick={() => setPeriod("yearly")}>Yearly</Button>
+            <Button size="sm" type="button" variant={period === "monthly" ? "default" : "ghost"} onClick={() => setPeriod("monthly")} aria-pressed={period === "monthly"}>Monthly</Button>
+            <Button size="sm" type="button" variant={period === "yearly" ? "default" : "ghost"} onClick={() => setPeriod("yearly")} aria-pressed={period === "yearly"}>Yearly</Button>
           </div>
           <div className="inline-flex rounded-lg border border-line p-1" aria-label="Projection comparison">
-            <Button size="sm" type="button" variant={comparison === "compare" ? "default" : "ghost"} onClick={() => setComparison("compare")}>Compare</Button>
-            <Button size="sm" type="button" variant={comparison === "scenario" ? "default" : "ghost"} onClick={() => setComparison("scenario")}>Scenario</Button>
-            <Button size="sm" type="button" variant={comparison === "baseline" ? "default" : "ghost"} onClick={() => setComparison("baseline")}>Baseline</Button>
+            <Button size="sm" type="button" variant={comparison === "compare" ? "default" : "ghost"} onClick={() => setComparison("compare")} aria-pressed={comparison === "compare"}>Compare</Button>
+            <Button size="sm" type="button" variant={comparison === "scenario" ? "default" : "ghost"} onClick={() => setComparison("scenario")} aria-pressed={comparison === "scenario"}>Scenario</Button>
+            <Button size="sm" type="button" variant={comparison === "baseline" ? "default" : "ghost"} onClick={() => setComparison("baseline")} aria-pressed={comparison === "baseline"}>Baseline</Button>
           </div>
         </div>
       </div>
@@ -251,7 +251,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         <Status label="Safe to Spend" value={last.safe_to_spend} />
       </div>
 
-      {(last.cash_flow === "critical" || last.obligations === "unfunded" || last.safe_to_spend === "critical") ? (
+      {(["critical", "warning"].includes(last.cash_flow) || ["unfunded", "at risk"].includes(last.obligations) || ["critical", "warning"].includes(last.safe_to_spend) || last.emergency_fund === "warning") ? (
         <DecisionCard title="This scenario stresses the household" body="Review obligations and Safe to Spend before acting on a similar change in real life." href="/overview" severity="warning" />
       ) : null}
 
