@@ -134,6 +134,8 @@ class MonthProjection:
     contributions: Decimal
     debt_payments: Decimal
     debt_interest: Decimal
+    expenses: Decimal
+    debt_balance: Decimal
     surplus: Decimal
     cash: Decimal
     emergency: Decimal
@@ -429,6 +431,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         )
         debt_payments = debt_month.total_payment if debt_month else Decimal("0.00")
         debt_interest = debt_month.total_interest if debt_month else Decimal("0.00")
+        debt_balance = debt_month.remaining_balance if debt_month else Decimal("0.00")
         debt_principal = quantize_money(debt_payments - debt_interest)
         budget_allocated = quantize_money(
             sum(
@@ -449,8 +452,9 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             month_essentials = quantize_money(month_essentials * expense_factor)
         # Replace planned budget allocations with the actual remaining budget
         # for month one; later months use the full monthly budget run rate.
+        expenses = quantize_money(month_essentials + unexpected + debt_payments)
         surplus = quantize_money(
-            allocation.surplus + budget_allocated - month_essentials - unexpected - debt_payments
+            allocation.surplus + budget_allocated - expenses
         )
         cash = quantize_money(cash + surplus)
         if unexpected:
@@ -496,6 +500,8 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             contributions=contributions,
             debt_payments=debt_payments,
             debt_interest=debt_interest,
+            expenses=expenses,
+            debt_balance=debt_balance,
             surplus=surplus,
             cash=cash,
             emergency=emergency,
