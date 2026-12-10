@@ -320,6 +320,12 @@ def build_financial_context(
             }
             funds_query = funds_query.filter(
                 and_(
+                    # A record with no ownership link cannot be proven shared.
+                    # Require at least one visible account/obligation link.
+                    or_(
+                        SinkingFund.account_id.in_(visible_account_ids),
+                        SinkingFund.obligation_id.in_(visible_obligation_ids),
+                    ),
                     or_(
                         SinkingFund.account_id.is_(None),
                         SinkingFund.account_id.in_(visible_account_ids),
@@ -339,6 +345,12 @@ def build_financial_context(
         if scope != "household":
             goals_query = goals_query.filter(
                 and_(
+                    # A record with no ownership link cannot be proven shared.
+                    # Require at least one account link visible to this member.
+                    or_(
+                        Goal.account_id.in_(visible_account_ids),
+                        Goal.funding_source_account_id.in_(visible_account_ids),
+                    ),
                     or_(
                         Goal.account_id.is_(None),
                         Goal.account_id.in_(visible_account_ids),
