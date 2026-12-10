@@ -10,6 +10,7 @@ from app.models.household import Household
 from app.models.obligation import Obligation
 from app.money import format_money
 from app.services.ai_engine import explain
+from app.services.ai_providers import configured_ai_model
 from app.services.budgets import serialize_budget
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.funds import serialize_fund
@@ -121,7 +122,11 @@ def explain_household(
             today=today,
         )
         safe_context = build_provider_context(context)
-        text = explain(payload, prompt_payload=safe_context)
+        provider_model = configured_ai_model(settings)
+        if provider_model is None:
+            text = explain(payload)
+        else:
+            text = explain(payload, model=provider_model, prompt_payload=safe_context)
     else:
         text = explain(payload)
     return {"explanation": text, "payload": payload, "source": "verified_engines"}
