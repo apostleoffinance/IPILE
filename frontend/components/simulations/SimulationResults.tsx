@@ -148,26 +148,33 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       ? [seriesFor("net_worth", "Scenario", "scenario", palette.gold), seriesFor("net_worth", "Baseline", "baseline", palette.muted)]
       : [seriesFor("net_worth", comparison === "scenario" ? "Scenario" : "Baseline", comparison, palette.gold)],
   }), [visible, comparison, palette, currency, period]);
-  const cashflowOption = useMemo<EChartsOption>(() => ({
-    ...baseOption,
-    xAxis: { ...baseOption.xAxis, boundaryGap: true },
-    series: visible[0].rows.flatMap((entry) => [
-      {
-        name: `${entry.label} inflows`,
-        type: "bar" as const,
-        barMaxWidth: 18,
-        itemStyle: { color: entry.key === "scenario" ? palette.accent : palette.muted, opacity: entry.key === "scenario" ? 0.9 : 0.45 },
-        data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.income)),
+  const cashflowOption = useMemo<EChartsOption>(() => {
+    const inflowSeries = visible[0].rows.map((entry) => ({
+      name: `${entry.label} inflows`,
+      type: "bar" as const,
+      barMaxWidth: 18,
+      itemStyle: {
+        color: entry.key === "scenario" ? palette.accent : palette.muted,
+        opacity: entry.key === "scenario" ? 0.9 : 0.45,
       },
-      {
-        name: `${entry.label} expenses`,
-        type: "bar" as const,
-        barMaxWidth: 18,
-        itemStyle: { color: entry.key === "scenario" ? palette.gold : palette.warning, opacity: entry.key === "scenario" ? 0.9 : 0.45 },
-        data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.expenses)),
+      data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.income)),
+    }));
+    const expenseSeries = visible[0].rows.map((entry) => ({
+      name: `${entry.label} expenses`,
+      type: "bar" as const,
+      barMaxWidth: 18,
+      itemStyle: {
+        color: entry.key === "scenario" ? palette.gold : palette.warning,
+        opacity: entry.key === "scenario" ? 0.9 : 0.45,
       },
-    ]),
-  }), [visible, comparison, palette, currency, period]);
+      data: visible.map((item) => amount(item.rows.find((row) => row.key === entry.key)!.row.expenses)),
+    }));
+    return {
+      ...baseOption,
+      xAxis: { ...baseOption.xAxis, boundaryGap: true },
+      series: [...inflowSeries, ...expenseSeries],
+    };
+  }, [visible, comparison, palette, currency, period]);
   const compositionOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     series: [
