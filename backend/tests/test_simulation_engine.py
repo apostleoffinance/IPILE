@@ -354,3 +354,59 @@ def test_simulation_projects_emergency_and_investment_transfers_into_net_worth()
     assert month.investments == Decimal("200.00")
     assert month.net_worth_delta == Decimal("1000.00")
     assert month.net_worth == Decimal("2000.00")
+
+
+def test_long_range_assumptions_compound_without_mutating_baseline_state() -> None:
+    state = replace(
+        _seed_state(),
+        cash=Decimal("1000000.00"),
+        emergency=Decimal("100000.00"),
+        investments=Decimal("500000.00"),
+        net_worth=Decimal("1600000.00"),
+        expected_income=Decimal("2000000.00"),
+        first_month_income=Decimal("2000000.00"),
+        essentials=Decimal("670000.00"),
+        first_month_essentials=Decimal("670000.00"),
+    )
+    original_cash = state.cash
+    original_investments = state.investments
+    params = SimParams(
+        annual_income_growth_rate=Decimal("0.12"),
+        annual_expense_inflation_rate=Decimal("0.12"),
+        annual_investment_return_rate=Decimal("0.12"),
+        horizon_months=120,
+    )
+    result = project(state, params)
+    baseline = project(state, SimParams(horizon_months=120))
+
+    assert len(result.months) == 120
+    assert result.months[0].income == Decimal("2000000.00")
+    assert result.months[12].income > result.months[11].income
+    assert result.months[119].income > result.months[12].income
+    assert result.months[119].investments > baseline.months[119].investments
+    assert result.months[119].net_worth != baseline.months[119].net_worth
+    assert state.cash == original_cash
+    assert state.investments == original_investments
+
+
+def test_long_range_scenario_rates_are_bounded_and_horizon_is_capped() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from app.schemas.simulation import SimulationIn
+
+    valid = SimulationIn(
+        horizon_months=120,
+        annual_income_growth_rate="0.05",
+        annual_expense_inflation_rate="0.08",
+        annual_investment_return_rate="0.07",
+    )
+    assert valid.horizon_months == 120
+    with pytest.raises(ValidationError):
+        SimulationIn(horizon_months=121)
+    with pytest.raises(ValidationError):
+        SimulationIn(annual_income_growth_rate="1.01")
+    with pytest.raises(ValidationError):
+        SimulationIn(annual_expense_inflation_rate="-1.01")
+    with pytest.raises(ValidationError):
+        SimulationIn(annual_investment_return_rate="NaN")
