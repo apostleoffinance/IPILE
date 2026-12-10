@@ -476,3 +476,16 @@ def test_projection_exposes_expenses_and_remaining_debt_for_charting() -> None:
     assert result.months[1].expenses == Decimal("350.00")
     assert result.months[0].debt_balance == Decimal("910.00")
     assert result.months[1].debt_balance < result.months[0].debt_balance
+
+
+def test_projection_keeps_debt_visible_when_no_amortization_schedule_can_run() -> None:
+    debt = DebtInput(
+        id=uuid4(),
+        name="Unscheduled debt",
+        balance=Decimal("2500.00"),
+        interest_rate=Decimal("0.12"),
+        min_payment=Decimal("0.00"),
+    )
+    state = replace(_seed_state(), debts=(debt,))
+    month = project(state, SimParams(horizon_months=1)).months[0]
+    assert month.debt_balance == Decimal("2500.00")
