@@ -99,6 +99,7 @@ class SimulationRunOut(BaseModel):
     parameters: dict
     status: str
     months: list[MonthOut]
+    baseline_months: list[MonthOut]
     summary: MonthOut
     baseline_summary: MonthOut
 
