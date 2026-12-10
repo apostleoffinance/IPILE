@@ -56,6 +56,9 @@ export default function OnboardingPage() {
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
   const [inviteTokenOut, setInviteTokenOut] = useState<string | null>(null);
+  const [inviteCreated, setInviteCreated] = useState(false);
+  const [obligationCreated, setObligationCreated] = useState(false);
+  const [goalCreated, setGoalCreated] = useState(false);
 
   useEffect(() => {
     api
@@ -107,10 +110,11 @@ export default function OnboardingPage() {
       if (step === 0) {
         await ensureHousehold();
       }
-      if (step === 1 && partnerEmail.trim()) {
+      if (step === 1 && partnerEmail.trim() && !inviteCreated) {
         await ensureHousehold();
         const invite = await createInvite({ email: partnerEmail.trim(), role: "partner" });
         setInviteTokenOut(invite.token);
+        setInviteCreated(true);
       }
       if (step === 2) {
         await ensureHousehold();
@@ -141,7 +145,7 @@ export default function OnboardingPage() {
           });
         }
       }
-      if (step === 5 && obligationName.trim() && obligationAmount.trim()) {
+      if (step === 5 && obligationName.trim() && obligationAmount.trim() && !obligationCreated) {
         if (!moneyString.safeParse(obligationAmount).success) throw new Error("Enter a valid obligation amount.");
         await ensureHousehold();
         const due = new Date();
@@ -153,8 +157,9 @@ export default function OnboardingPage() {
           next_due_date: due.toISOString().slice(0, 10),
           priority: "high",
         });
+        setObligationCreated(true);
       }
-      if (step === 6 && goalName.trim() && goalTarget.trim()) {
+      if (step === 6 && goalName.trim() && goalTarget.trim() && !goalCreated) {
         if (!moneyString.safeParse(goalTarget).success) throw new Error("Enter a valid goal target.");
         await ensureHousehold();
         const deadline = new Date();
@@ -166,6 +171,7 @@ export default function OnboardingPage() {
           current_amount: "0.00",
           deadline: deadline.toISOString().slice(0, 10),
         });
+        setGoalCreated(true);
       }
       if (step >= STEPS.length - 1) {
         router.replace("/overview");
@@ -231,6 +237,13 @@ export default function OnboardingPage() {
         <p className="mt-2 text-xs uppercase tracking-[0.18em] text-gold">~5 minutes to get started</p>
       ) : null}
       <div className="gold-rule mt-4 w-28" />
+      {step > 0 ? (
+        <div className="mt-5">
+          <Button type="button" variant="outline" disabled={pending} onClick={() => { setError(null); setStep((value) => Math.max(0, value - 1)); }} aria-label="Go back to the previous onboarding step">
+            ← Back
+          </Button>
+        </div>
+      ) : null}
       {error ? (
         <div className="mt-4">
           <ErrorState message={error} />

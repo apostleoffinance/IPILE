@@ -1647,7 +1647,11 @@ export const api = {
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
   createIncomeSource: (body: { name: string; expected_amount: string; type?: string }) =>
     request<IncomeSource>("/api/v1/income/sources", { method: "POST", body: JSON.stringify(body) }),
+  deleteIncomeSource: (id: string) =>
+    request<void>(`/api/v1/income/sources/${id}`, { method: "DELETE" }),
   income: () => request<Transaction[]>("/api/v1/income"),
+  deleteIncome: (id: string) =>
+    request<void>(`/api/v1/income/${id}`, { method: "DELETE" }),
   recordIncome: (body: { account_id: string; amount: string; date: string; income_source_id?: string; description?: string }) =>
     request<Transaction>("/api/v1/income", { method: "POST", body: JSON.stringify(body) }),
   transactions: (query = "") => request<Transaction[]>(`/api/v1/transactions${query}`),
