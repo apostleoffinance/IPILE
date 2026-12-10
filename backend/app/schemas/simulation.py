@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.money import MoneySigned
 
@@ -22,6 +22,12 @@ class SimulationIn(BaseModel):
     investment_override: MoneySigned | None = None
     unexpected_expense: MoneySigned | None = None
     horizon_months: int = Field(default=12, ge=1, le=120)
+
+    @model_validator(mode="after")
+    def shock_month_must_fit_horizon(self):
+        if self.unexpected_expense is not None and self.unexpected_expense_month > self.horizon_months:
+            raise ValueError("Unexpected expense month must be within the projection horizon.")
+        return self
 
     @field_validator(
         "monthly_income",
