@@ -24,6 +24,7 @@ ALLOWED_SECTIONS = frozenset({
     "savings_goals",
     "allocations",
     "accounts",
+    "categories",
 })
 SENSITIVE_KEYS = frozenset({
     "account_id", "account_number", "beneficiary_name", "description", "email",
