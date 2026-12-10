@@ -32,7 +32,7 @@ The implementation is being delivered on `feat/privacy-gateway-financial-context
 ### Phase 2 acceptance still required
 
 - Ruff and the full backend test suite pass with the new privacy/context tests.
-- Add or verify integration coverage for member-owned personal records and cross-household denial through the authenticated API dependency.
+- New tests verify member-owned account visibility, viewer shared-only visibility, and rejection of mismatched household membership at the context boundary.
 - Review the resulting staging context with synthetic data and verify provider payloads contain no identifiers or unneeded personal information.
 - Inspect Render logs to confirm no raw context, prompts, credentials or sensitive payloads are emitted.
 - Keep all three external-AI switches false until the above evidence is accepted.
