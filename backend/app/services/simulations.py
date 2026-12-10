@@ -234,6 +234,9 @@ def serialize_result(
     baseline_summary = baseline.summary if baseline is not None else result.summary
     return {
         "months": months,
+        "baseline_months": [
+            _month_payload(row) for row in baseline.months
+        ] if baseline is not None else months,
         "summary": _month_payload(result.summary),
         "baseline_summary": _month_payload(baseline_summary),
     }
@@ -367,6 +370,7 @@ def serialize_run(db: Session, run: SimulationRun) -> dict:
         "parameters": run.parameters,
         "status": run.status,
         "months": payload.get("months", []),
+        "baseline_months": payload.get("baseline_months", payload.get("months", [])),
         "summary": payload.get("summary"),
         "baseline_summary": payload.get("baseline_summary", payload.get("summary")),
     }
