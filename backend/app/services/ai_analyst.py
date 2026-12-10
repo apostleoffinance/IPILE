@@ -2,16 +2,21 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.api.deps import HouseholdContext
+from app.core.config import get_settings
 from app.models.budget import Budget
 from app.models.fund import SinkingFund
 from app.models.household import Household
 from app.models.obligation import Obligation
 from app.money import format_money
-from app.services.ai_engine import ModelClient, explain
+from app.services.ai_engine import explain
+from app.services.ai_providers import configured_ai_model
 from app.services.budgets import serialize_budget
+from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.funds import serialize_fund
 from app.services.health import household_health
 from app.services.obligations import serialize_obligation
+from app.services.privacy_gateway import provider_context_allowed
 from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.wealth import household_net_worth
 
@@ -101,9 +106,27 @@ def explain_household(
     db: Session,
     household: Household,
     *,
-    model: ModelClient | None = None,
     today: date | None = None,
+    ctx: HouseholdContext | None = None,
 ) -> dict:
     payload = verified_payload(db, household, today)
-    text = explain(payload, model=model)
+    settings = get_settings()
+    if provider_context_allowed(settings):
+        if ctx is None or ctx.household.id != household.id:
+            raise ValueError("Authenticated household context is required for external AI.")
+        context = build_financial_context(
+            db,
+            ctx,
+            intent="financial_question",
+            sections={"summary", "budgets", "obligations", "savings_goals", "allocations"},
+            today=today,
+        )
+        safe_context = build_provider_context(context)
+        provider_model = configured_ai_model(settings)
+        if provider_model is None:
+            text = explain(payload)
+        else:
+            text = explain(payload, model=provider_model, prompt_payload=safe_context)
+    else:
+        text = explain(payload)
     return {"explanation": text, "payload": payload, "source": "verified_engines"}

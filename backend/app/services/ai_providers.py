@@ -11,6 +11,8 @@ from typing import Protocol
 
 import httpx
 
+from app.services.privacy_gateway import provider_context_allowed
+
 
 class AIProviderError(RuntimeError):
     """Raised when an external AI provider cannot complete a request."""
@@ -165,7 +167,7 @@ def build_provider_router(settings) -> AIProviderRouter:
 
 def configured_ai_model(settings):
     """Return a ModelClient-compatible adapter or None for local template mode."""
-    if not settings.ai_external_provider_enabled:
+    if not provider_context_allowed(settings):
         return None
     router = build_provider_router(settings)
     if router.primary is None:

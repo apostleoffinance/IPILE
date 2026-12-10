@@ -50,8 +50,10 @@ class Settings(BaseSettings):
     ai_primary_provider: str = "openai"
     ai_fallback_provider: str = "gemini"
     ai_provider_timeout_seconds: int = 25
-    # Keep external calls off until the Privacy Gateway phase is deployed.
+    # Keep external calls off until the privacy gateway and context engine are verified.
     ai_external_provider_enabled: bool = False
+    ai_privacy_gateway_enabled: bool = False
+    ai_financial_context_enabled: bool = False
 
     @property
     def gmail_connect_configured(self) -> bool:
@@ -109,6 +111,13 @@ class Settings(BaseSettings):
             problems.append("AI_PRIMARY_PROVIDER must be openai or gemini")
         if self.ai_fallback_provider.strip().lower() not in {"openai", "gemini"}:
             problems.append("AI_FALLBACK_PROVIDER must be openai or gemini")
+        if self.ai_external_provider_enabled and not (
+            self.ai_privacy_gateway_enabled and self.ai_financial_context_enabled
+        ):
+            problems.append(
+                "External AI requires AI_PRIVACY_GATEWAY_ENABLED and "
+                "AI_FINANCIAL_CONTEXT_ENABLED to be true"
+            )
         if self.ai_provider_timeout_seconds < 1 or self.ai_provider_timeout_seconds > 120:
             problems.append("AI_PROVIDER_TIMEOUT_SECONDS must be between 1 and 120")
         database_url = self.database_url.lower()
