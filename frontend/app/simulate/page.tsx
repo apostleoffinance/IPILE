@@ -21,13 +21,13 @@ export default function SimulatePage() {
   const currency = useHouseholdCurrency();
   const [obligations, setObligations] = useState<Obligation[]>([]);
   const [incomeRate, setIncomeRate] = useState("-0.20");
-  const [contributionRate, setContributionRate] = useState("0");
+  const [contributionRate, setContributionRate] = useState("0");\n  const [incomeGrowth, setIncomeGrowth] = useState("0.05");\n  const [expenseInflation, setExpenseInflation] = useState("0.08");\n  const [investmentReturn, setInvestmentReturn] = useState("0.07");
   const [debtStrategy, setDebtStrategy] = useState<"avalanche" | "snowball">("avalanche");
   const [debtExtraPayment, setDebtExtraPayment] = useState("0.00");
   const [unexpected, setUnexpected] = useState("300000.00");
   const [feeRate, setFeeRate] = useState("0.15");
   const [feeId, setFeeId] = useState("");
-  const [horizon, setHorizon] = useState("12");
+  const [horizon, setHorizon] = useState("120");
   const [result, setResult] = useState<SimulationRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -54,7 +54,7 @@ export default function SimulatePage() {
         await runSimulation({
           name: "What if",
           income_change_rate: incomeRate,
-          contribution_change_rate: contributionRate,
+          contribution_change_rate: contributionRate,\n          annual_income_growth_rate: incomeGrowth,\n          annual_expense_inflation_rate: expenseInflation,\n          annual_investment_return_rate: investmentReturn,
           debt_strategy: debtStrategy,
           debt_extra_payment: debtExtraPayment,
           unexpected_expense: unexpected || undefined,
@@ -75,7 +75,7 @@ export default function SimulatePage() {
         <PageHeader
           eyebrow="Intelligence"
           title="Simulator"
-          description="What happens if? Runs on a cloned household. Live balances do not move."
+          description="Explore how income, living costs, obligations and investment assumptions could shape your household finances over the next ten years. Scenarios never change live balances."
         />
         <SectionHeader title="Scenario" />
         <form onSubmit={onSubmit} className="grid gap-4 border border-line bg-surface p-5 md:grid-cols-2">
@@ -153,13 +153,25 @@ export default function SimulatePage() {
             />
           </div>
           <div>
-            <Label htmlFor="sim-horizon">Horizon (months)</Label>
-            <Input
-              id="sim-horizon"
-              className="mt-1"
-              value={horizon}
-              onChange={(event) => setHorizon(event.target.value)}
-            />
+            <Label htmlFor="sim-income-growth">Annual income growth (e.g. 0.05 = 5%)</Label>
+            <Input id="sim-income-growth" className="mt-1" value={incomeGrowth} onChange={(event) => setIncomeGrowth(event.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="sim-expense-inflation">Annual expense inflation (e.g. 0.08 = 8%)</Label>
+            <Input id="sim-expense-inflation" className="mt-1" value={expenseInflation} onChange={(event) => setExpenseInflation(event.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="sim-investment-return">Annual investment return assumption (e.g. 0.07 = 7%)</Label>
+            <Input id="sim-investment-return" className="mt-1" value={investmentReturn} onChange={(event) => setInvestmentReturn(event.target.value)} />
+          </div>
+          <div>
+            <Label htmlFor="sim-horizon">Projection horizon</Label>
+            <Select id="sim-horizon" className="mt-1" value={horizon} onChange={(event) => setHorizon(event.target.value)}>
+              <option value="12">1 year</option>
+              <option value="36">3 years</option>
+              <option value="60">5 years</option>
+              <option value="120">10 years</option>
+            </Select>
           </div>
           <div className="flex items-end">
             <Button type="submit" disabled={pending}>
@@ -171,8 +183,23 @@ export default function SimulatePage() {
         {pending && !result ? <LoadingState /> : null}
         {result ? (
           <section className="space-y-6">
-            <SectionHeader title="Outcome" description={result.name} />
+            <SectionHeader title="Scenario outcome" description={result.name} />
             <div className="grid gap-3 md:grid-cols-3">
+              <div className="border border-line bg-surface p-4">
+                <p className="text-xs uppercase tracking-wide text-muted">Projected net worth</p>
+                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.net_worth} currency={currency ?? "NGN"} /></p>
+                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.net_worth} currency={currency ?? "NGN"} /></p>
+              </div>
+              <div className="border border-line bg-surface p-4">
+                <p className="text-xs uppercase tracking-wide text-muted">Scenario cash</p>
+                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.cash} currency={currency ?? "NGN"} /></p>
+                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.cash} currency={currency ?? "NGN"} /></p>
+              </div>
+              <div className="border border-line bg-surface p-4">
+                <p className="text-xs uppercase tracking-wide text-muted">Scenario investments</p>
+                <p className="mt-2 text-xl"><MoneyAmount amount={result.summary.investments} currency={currency ?? "NGN"} /></p>
+                <p className="mt-1 text-xs text-muted">Baseline: <MoneyAmount amount={result.baseline_summary.investments} currency={currency ?? "NGN"} /></p>
+              </div>
               <Status label="Cash flow" value={result.summary.cash_flow} />
               <Status label="Obligations" value={result.summary.obligations} />
               <Status label="Emergency" value={result.summary.emergency_fund} />
@@ -202,7 +229,7 @@ export default function SimulatePage() {
                   key={row.month_index}
                   className="flex flex-wrap justify-between gap-2 border border-line bg-surface px-4 py-3 text-sm"
                 >
-                  <span>Month {row.month_index}</span>
+                  <span>Year {Math.ceil(row.month_index / 12)}</span>
                   <span className="tabular">
                     Income <MoneyAmount amount={row.income} currency={currency ?? "NGN"} /> (contributions{" "}
                     <MoneyAmount amount={row.contributions} currency={currency ?? "NGN"} />) · debt{" "}
