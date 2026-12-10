@@ -40,28 +40,19 @@ function checkpoints(result: SimulationRun): Point[] {
     }));
 }
 
-function aggregateYear(rows: SimulationMonth[], label: string, baseline: SimulationMonth[]) {
+function aggregateYear(rows: SimulationMonth[], label: string) {
   const last = rows[rows.length - 1];
-  const base = baseline.find((row) => row.month_index === last.month_index) ?? lastOf(baseline) ?? last;
   const sum = (key: "income" | "expenses" | "surplus" | "contributions" | "debt_payments" | "debt_interest") =>
     rows.reduce((total, row) => total + amount(row[key]), 0);
   return {
     label,
-    scenario: {
-      ...last,
-      income: String(sum("income")),
-      expenses: String(sum("expenses")),
-      surplus: String(sum("surplus")),
-      contributions: String(sum("contributions")),
-      debt_payments: String(sum("debt_payments")),
-      debt_interest: String(sum("debt_interest")),
-    },
-    baseline: {
-      ...base,
-      income: String(sum("income")),
-      expenses: String(sum("expenses")),
-      surplus: String(sum("surplus")),
-    },
+    ...last,
+    income: String(sum("income")),
+    expenses: String(sum("expenses")),
+    surplus: String(sum("surplus")),
+    contributions: String(sum("contributions")),
+    debt_payments: String(sum("debt_payments")),
+    debt_interest: String(sum("debt_interest")),
   };
 }
 
@@ -73,13 +64,13 @@ function yearlyPoints(result: SimulationRun): Point[] {
     const baseRows = result.baseline_months.filter(
       (row) => row.month_index >= rows[0].month_index && row.month_index <= rows[rows.length - 1].month_index,
     );
-    const scenario = aggregateYear(rows, `Year ${Math.ceil(rows[rows.length - 1].month_index / 12)}`, result.baseline_months);
-    const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label, result.baseline_months);
+    const scenario = aggregateYear(rows, `Year ${Math.ceil(rows[rows.length - 1].month_index / 12)}`);
+    const baselineAggregate = aggregateYear(baseRows.length ? baseRows : rows, scenario.label);
     const baselineEnd = baseline.get(rows[rows.length - 1].month_index) ?? lastOf(result.baseline_months) ?? rows[rows.length - 1];
     points.push({
       label: scenario.label,
-      scenario: scenario.scenario,
-      baseline: { ...baselineAggregate.scenario, cash: baselineEnd.cash, emergency: baselineEnd.emergency, investments: baselineEnd.investments, net_worth: baselineEnd.net_worth, debt_balance: baselineEnd.debt_balance, forecast_sts: baselineEnd.forecast_sts, cash_flow: baselineEnd.cash_flow, obligations: baselineEnd.obligations, emergency_fund: baselineEnd.emergency_fund, investments_status: baselineEnd.investments_status, safe_to_spend: baselineEnd.safe_to_spend, net_worth_delta: baselineEnd.net_worth_delta },
+      scenario,
+      baseline: { ...baselineAggregate, cash: baselineEnd.cash, emergency: baselineEnd.emergency, investments: baselineEnd.investments, net_worth: baselineEnd.net_worth, debt_balance: baselineEnd.debt_balance, forecast_sts: baselineEnd.forecast_sts, cash_flow: baselineEnd.cash_flow, obligations: baselineEnd.obligations, emergency_fund: baselineEnd.emergency_fund, investments_status: baselineEnd.investments_status, safe_to_spend: baselineEnd.safe_to_spend, net_worth_delta: baselineEnd.net_worth_delta },
     });
   }
   return points;
