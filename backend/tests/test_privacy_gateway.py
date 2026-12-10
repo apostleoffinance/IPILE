@@ -346,6 +346,18 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
             obligation_id=private_obligation.id,
             status="active",
         ))
+        shared_account = Account(
+            household_id=owner_ctx.household.id,
+            name="Shared household savings account",
+            type="savings",
+            currency="NGN",
+            access_scope="shared",
+            current_balance=0,
+            available_balance=0,
+            status="active",
+        )
+        db.add(shared_account)
+        db.flush()
         db.add_all([
             Goal(
                 household_id=owner_ctx.household.id,
@@ -360,6 +372,7 @@ def test_member_context_includes_only_own_and_shared_accounts(client):
                 name="Shared household goal",
                 type="savings",
                 target_amount=50000,
+                funding_source_account_id=shared_account.id,
                 status="active",
             ),
             Goal(
