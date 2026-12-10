@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext
@@ -299,9 +299,34 @@ def build_financial_context(
             SinkingFund.status == "active",
         )
         if scope != "household":
+            visible_obligations_query = db.query(Obligation).filter(
+                Obligation.household_id == household.id,
+                Obligation.deleted_at.is_(None),
+                Obligation.status == "active",
+            )
+            if ctx.role == "member":
+                visible_obligations_query = visible_obligations_query.filter(
+                    or_(
+                        Obligation.beneficiary_member_id.is_(None),
+                        Obligation.beneficiary_member_id == ctx.member.id,
+                    )
+                )
+            else:
+                visible_obligations_query = visible_obligations_query.filter(
+                    Obligation.beneficiary_member_id.is_(None)
+                )
+            visible_obligation_ids = {
+                row.id for row in visible_obligations_query.all()
+            }
             funds_query = funds_query.filter(
-                (SinkingFund.account_id.is_(None))
-                | (SinkingFund.account_id.in_(visible_account_ids))
+                or_(
+                    and_(
+                        SinkingFund.account_id.is_(None),
+                        SinkingFund.obligation_id.is_(None),
+                    ),
+                    SinkingFund.account_id.in_(visible_account_ids),
+                    SinkingFund.obligation_id.in_(visible_obligation_ids),
+                )
             )
         funds = funds_query.order_by(SinkingFund.name).limit(MAX_CONTEXT_ITEMS).all()
         goals_query = db.query(Goal).filter(
@@ -311,7 +336,14 @@ def build_financial_context(
         )
         if scope != "household":
             goals_query = goals_query.filter(
-                (Goal.account_id.is_(None)) | (Goal.account_id.in_(visible_account_ids))
+                or_(
+                    and_(
+                        Goal.account_id.is_(None),
+                        Goal.funding_source_account_id.is_(None),
+                    ),
+                    Goal.account_id.in_(visible_account_ids),
+                    Goal.funding_source_account_id.in_(visible_account_ids),
+                )
             )
         goals = goals_query.order_by(Goal.priority, Goal.name).limit(MAX_CONTEXT_ITEMS).all()
         facts["savings_goals"] = {
