@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import HouseholdContext
 from app.models.account import Account
 from app.models.budget import Budget
+from app.models.category import Category
 from app.models.fund import SinkingFund
 from app.models.goal import Goal
 from app.models.obligation import Obligation
@@ -369,6 +370,22 @@ def build_financial_context(
         facts["accounts"] = [
             {"name": row.name, "type": row.type, "currency": row.currency}
             for row in accounts[:MAX_CONTEXT_ITEMS]
+        ]
+
+    if "categories" in requested:
+        categories = (
+            db.query(Category)
+            .filter(
+                Category.household_id == household.id,
+                Category.deleted_at.is_(None),
+            )
+            .order_by(Category.sort_order, Category.name)
+            .limit(MAX_CONTEXT_ITEMS)
+            .all()
+        )
+        facts["categories"] = [
+            {"name": row.name, "kind": row.kind}
+            for row in categories
         ]
 
     return {
