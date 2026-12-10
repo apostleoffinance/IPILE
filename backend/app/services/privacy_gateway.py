@@ -100,7 +100,7 @@ def authorize_context(
 
 def _normalize_sensitive_key(key: Any) -> str:
     """Normalize snake_case, camelCase and punctuation variants before filtering."""
-    text = re.sub(r"([a-z0-9])([A-Z])", r"\\1_\\2", str(key))
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(key))
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
