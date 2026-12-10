@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,46 @@ MAX_CONTEXT_ITEMS = 12
 ACTIVE_TX = ("cleared", "reconciled")
 
 
+class FinancialFact(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    value: Any
+    currency: str | None
+    scope: Literal["household", "member_visible", "shared_only"]
+    as_of: date
+    source: str
+    value_type: Literal["actual", "expected", "forecast", "user_provided"] = "actual"
+
+
+class FinancialContextPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    read_only: Literal[True]
+    writes_allowed: Literal[False]
+    source_of_truth: Literal["IPILE_domain_services"]
+
+
+class FinancialContextProvenance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    context_engine: Literal["financial_context_v1"]
+    generated_at: date
+    sections: list[str]
+
+
+class FinancialContextEnvelope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["1"]
+    intent: Literal["financial_question", "transaction_draft", "allocation_preview"]
+    scope: Literal["household", "member_visible", "shared_only"]
+    currency: str
+    as_of: date
+    facts: dict[str, Any]
+    policy: FinancialContextPolicy
+    provenance: FinancialContextProvenance
+
+
 def _fact(
     value: Any,
     *,
@@ -47,14 +88,14 @@ def _fact(
     as_of: date,
     value_type: str = "actual",
 ) -> dict[str, Any]:
-    return {
-        "value": value,
-        "currency": currency,
-        "scope": scope,
-        "as_of": as_of.isoformat(),
-        "source": source,
-        "value_type": value_type,
-    }
+    return FinancialFact(
+        value=value,
+        currency=currency,
+        scope=scope,
+        as_of=as_of,
+        source=source,
+        value_type=value_type,
+    ).model_dump(mode="json")
 
 
 def _visible_financial_summary(
@@ -388,29 +429,31 @@ def build_financial_context(
             for row in categories
         ]
 
-    return {
-        "schema_version": "1",
-        "intent": intent,
-        "scope": scope,
-        "currency": household.base_currency,
-        "as_of": today.isoformat(),
-        "facts": facts,
-        "policy": {
-            "read_only": decision.read_only,
-            "writes_allowed": False,
-            "source_of_truth": "IPILE_domain_services",
-        },
-        "provenance": {
-            "context_engine": "financial_context_v1",
-            "generated_at": today.isoformat(),
-            "sections": sorted(requested),
-        },
-    }
+    envelope = FinancialContextEnvelope(
+        schema_version="1",
+        intent=intent,
+        scope=scope,
+        currency=household.base_currency,
+        as_of=today,
+        facts=facts,
+        policy=FinancialContextPolicy(
+            read_only=True,
+            writes_allowed=False,
+            source_of_truth="IPILE_domain_services",
+        ),
+        provenance=FinancialContextProvenance(
+            context_engine="financial_context_v1",
+            generated_at=today,
+            sections=sorted(requested),
+        ),
+    )
+    return envelope.model_dump(mode="json")
 
 
 def build_provider_context(context: dict[str, Any]) -> dict[str, Any]:
-    """Apply the final redaction pass immediately before provider serialization."""
-    safe = sanitize_provider_context(context)
+    """Validate the envelope and apply final redaction before provider serialization."""
+    validated = FinancialContextEnvelope.model_validate(context).model_dump(mode="json")
+    safe = sanitize_provider_context(validated)
     if not isinstance(safe, dict) or safe.get("policy", {}).get("writes_allowed") is not False:
         raise PrivacyPolicyError("Provider context failed privacy policy validation.")
     return safe
