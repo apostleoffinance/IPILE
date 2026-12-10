@@ -463,7 +463,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             emergency = quantize_money(emergency + emergency_added)
         months_emergency = (
             Decimal("0.00")
-            if working.essentials <= 0
+            if month_essentials <= 0
             else quantize_money(emergency / month_essentials)
         )
         inflated_obligations = tuple(
@@ -476,7 +476,7 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
             sum(
                 (
                     _monthly_obligation_commitment(row, index)
-                    for row in working.obligations
+                    for row in inflated_obligations
                 ),
                 Decimal("0.00"),
             ),
