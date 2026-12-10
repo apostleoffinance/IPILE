@@ -20,22 +20,36 @@ The Conversational Financial Assistant is intended to become the universal IPÌL
 
 ## Phase 2 implementation notes
 
-The implementation is being delivered on `feat/privacy-gateway-financial-context-engine`.
+The Phase 2 implementation is present on `main`; this hardening branch adds additional provider-boundary regression coverage. Code implementation and operational acceptance are tracked separately.
 
 - `app/services/privacy_gateway.py` defines the allowed assistant intents and context sections, role-derived data scopes, a fail-closed provider gate, and a final redaction pass for identifiers, credentials, email addresses, phone/account-like digit strings and UUIDs.
 - `app/services/financial_context.py` assembles bounded, read-only context from existing IPÌLẸ̀ services and models. It reuses account and transaction visibility rules, filters member/viewer budgets and obligations, limits personal funds/goals to visible accounts, and attaches currency, scope, as-of date, source and actual/expected/forecast metadata.
 - The provider-facing context excludes ORM objects, household/member/user IDs, account IDs, free-form transaction descriptions and credentials. The model receives only the minimised context, never a database session.
 - The existing `/ai/explain` path now passes external requests through the Privacy Gateway and Financial Context Engine. Model output is validated against the exact minimised context sent to the provider.
 - External provider execution now requires all three independent settings: `AI_EXTERNAL_PROVIDER_ENABLED`, `AI_PRIVACY_GATEWAY_ENABLED` and `AI_FINANCIAL_CONTEXT_ENABLED`. All remain false by default. No production provider switch should be enabled as part of this PR.
-- New tests cover role/intent policy, redaction, feature-gate combinations, context provenance, and exclusion of personal accounts from viewer context.
+- New tests cover role/intent policy, redaction, feature-gate combinations, context provenance, member-owned account visibility, viewer shared-only visibility, unlinked savings exclusion, and mismatched household membership rejection. The hardening branch additionally normalizes camelCase and punctuation variants of sensitive keys and excludes free-form description/memo/narration fields at the final provider boundary.
 
 ### Phase 2 acceptance still required
 
-- Ruff and the full backend test suite pass with the new privacy/context tests.
-- New tests verify member-owned account visibility, viewer shared-only visibility, and rejection of mismatched household membership at the context boundary.
-- Review the resulting staging context with synthetic data and verify provider payloads contain no identifiers or unneeded personal information.
-- Inspect Render logs to confirm no raw context, prompts, credentials or sensitive payloads are emitted.
-- Keep all three external-AI switches false until the above evidence is accepted.
+The code-level implementation is in place. Phase 2 remains **in progress** until the following verification evidence is recorded:
+
+- Run Ruff and the full backend test suite on the hardening branch; record the actual results.
+- Re-run the role-boundary automated tests, including member-owned account visibility, viewer shared-only visibility, unlinked savings exclusion, and mismatched household membership rejection.
+- Owner and partner staging dashboard checks passed on the current staging release.
+- Member and viewer live-login checks are deferred until production email authentication is available. Do not represent these manual checks as passed.
+- Review synthetic provider-bound context and confirm that identifiers, credentials, free-form transaction descriptions/memos/narrations and accidental PII are excluded or redacted.
+- Inspect Render logs for the deployed release and confirm no raw context, prompts, credentials or sensitive provider payloads are emitted. No logging of prompt/context payloads should be introduced.
+- Keep all three external-AI switches false until all operational and role-isolation acceptance evidence is reviewed and explicitly accepted.
+
+### Phase 2 deployment and operator evidence
+
+- Staging liveness endpoint returned HTTP 200.
+- Staging readiness endpoint returned HTTP 200 with database connected and migrations current.
+- Staging frontend returned HTTP 200.
+- Staging release SHA matched 8eecbad6472c0987bb6d8e7b7e55ca3757c8f3fb.
+- Owner and partner dashboard validation passed.
+- Member/viewer manual staging validation is deferred; production email authentication is a prerequisite for those user journeys.
+
 
 ## Phase 1 implementation notes
 
