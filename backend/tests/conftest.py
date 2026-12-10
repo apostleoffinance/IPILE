@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,6 +79,11 @@ class CsrfTestClient(TestClient):
 
     def request(self, method: str, url: str, **kwargs):  # type: ignore[override]
         upper = method.upper()
+        if upper == "POST" and url.split("?", 1)[0] in {"/api/v1/income", "/api/v1/transactions"}:
+            headers = dict(kwargs.get("headers") or {})
+            if not any(key.lower() == "idempotency-key" for key in headers):
+                headers["Idempotency-Key"] = str(uuid4())
+            kwargs["headers"] = headers
         if upper in {"POST", "PUT", "PATCH", "DELETE"}:
             headers = dict(kwargs.get("headers") or {})
             lowered = {k.lower() for k in headers}
