@@ -2,12 +2,17 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from app.api.deps import HouseholdContext
+from app.core.config import get_settings
+
 from app.models.budget import Budget
 from app.models.fund import SinkingFund
 from app.models.household import Household
 from app.models.obligation import Obligation
 from app.money import format_money
 from app.services.ai_engine import ModelClient, explain
+from app.services.financial_context import build_financial_context, build_provider_context
+from app.services.privacy_gateway import provider_context_allowed
 from app.services.budgets import serialize_budget
 from app.services.funds import serialize_fund
 from app.services.health import household_health
@@ -103,7 +108,23 @@ def explain_household(
     *,
     model: ModelClient | None = None,
     today: date | None = None,
+    ctx: HouseholdContext | None = None,
 ) -> dict:
     payload = verified_payload(db, household, today)
-    text = explain(payload, model=model)
+    settings = get_settings()
+    if provider_context_allowed(settings):
+        if ctx is None or ctx.household.id != household.id:
+            raise ValueError("Authenticated household context is required for external AI.")
+        context = build_financial_context(
+            db,
+            ctx,
+            intent="financial_question",
+            sections={"summary", "budgets", "obligations", "savings_goals", "allocations"},
+            today=today,
+        )
+        safe_context = build_provider_context(context)
+        selected_model = model or configured_ai_model(settings)
+        text = explain(payload, model=selected_model, prompt_payload=safe_context)
+    else:
+        text = explain(payload, model=model)
     return {"explanation": text, "payload": payload, "source": "verified_engines"}
