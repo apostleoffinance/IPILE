@@ -9,8 +9,8 @@ const audiences = [
     title: "Individuals",
     tagline: "Your money. Your decisions.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A calm, thoughtfully arranged personal workspace",
+    image: "https://images.pexels.com/photos/5198250/pexels-photo-5198250.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "An individual working on a laptop in a comfortable home workspace",
     metricTitle: "My finances",
     metricValue: "Your complete picture",
     metricNote: "Income · Spending · Savings",
@@ -21,8 +21,8 @@ const audiences = [
     title: "Households",
     tagline: "Shared money. Shared clarity.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A couple planning their life together",
+    image: "https://images.pexels.com/photos/30678594/pexels-photo-30678594.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "An African couple reviewing their finances together on a laptop",
     metricTitle: "Household budget",
     metricValue: "Shared priorities",
     metricNote: "Budgets · Bills · Contributions",
@@ -33,8 +33,8 @@ const audiences = [
     title: "Families",
     tagline: "More responsibilities. One picture.",
     href: "/get-started",
-    image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=1000&q=85",
-    imageAlt: "A family spending time together",
+    image: "https://images.pexels.com/photos/6994171/pexels-photo-6994171.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    imageAlt: "An African family gathered around a laptop at home",
     metricTitle: "Family goals",
     metricValue: "Plans that move together",
     metricNote: "Education · Care · Future",
@@ -266,7 +266,6 @@ export function LandingMockup() {
         <div className="ipile-audience-heading">
           <SectionLabel>Built for real life</SectionLabel>
           <h2>Built for the way you live.</h2>
-          <p>IPÌLẸ̀ brings clarity to the way you manage money, together or on your own.</p>
         </div>
         <div className="ipile-audience-grid">
           {audiences.map((item) => {
