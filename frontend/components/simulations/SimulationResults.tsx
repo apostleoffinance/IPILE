@@ -175,10 +175,8 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       series: [...inflowSeries, ...expenseSeries],
     };
   }, [visible, comparison, palette, currency, period]);
-  const compositionOption = useMemo<EChartsOption>(() => ({
-    ...baseOption,
-    series: [
-      ...visible[0].rows.flatMap((entry) => {
+  const compositionOption = useMemo<EChartsOption>(() => {
+    const compositionSeries = visible[0].rows.flatMap((entry): EChartsOption["series"] extends (infer T)[] | undefined ? T[] : never => {
         const suffix = entry.key === "scenario" ? " · Scenario" : " · Baseline";
         const opacity = entry.key === "scenario" ? 1 : 0.45;
         return [
@@ -187,9 +185,9 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
           { name: `Investments${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.gold }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.investments)) },
           { name: `Debt${suffix}`, type: "line" as const, smooth: true, showSymbol: false, lineStyle: { width: 2, opacity, color: palette.critical }, data: visible.map((point) => amount(point.rows.find((row) => row.key === entry.key)!.row.debt_balance)) },
         ];
-      }),
-    ],
-  }), [visible, comparison, palette, currency, period]);
+    });
+    return { ...baseOption, series: compositionSeries };
+  }, [visible, comparison, palette, currency, period]);
   const surplusOption = useMemo<EChartsOption>(() => ({
     ...baseOption,
     xAxis: { ...baseOption.xAxis, boundaryGap: true },
