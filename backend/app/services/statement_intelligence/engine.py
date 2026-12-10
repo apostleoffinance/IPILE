@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from app.services.import_adapters import ImportRow, _make_row, get_adapter
-from app.services.statement_intelligence.schema import (
-    ExtractionIssue as LegacyIssue,
-    ExtractionResult as LegacyResult,
-    StatementMetadata as LegacyMetadata,
-    StatementSummary as LegacySummary,
-)
+from app.services.statement_intelligence.schema import ExtractionIssue as LegacyIssue
+from app.services.statement_intelligence.schema import ExtractionResult as LegacyResult
+from app.services.statement_intelligence.schema import StatementMetadata as LegacyMetadata
+from app.services.statement_intelligence.schema import StatementSummary as LegacySummary
 from app.services.statement_intelligence.validation import validate_statement
 
 
@@ -28,7 +24,7 @@ def _adapt_document_extraction(result) -> LegacyResult:
         amount = abs(transaction.amount)
         row = _make_row(
             raw_date=transaction.transaction_date.isoformat(),
-            amount=amount if is_credit else -amount,
+            amount=amount,
             tx_type="income" if is_credit else "expense",
             description=transaction.description,
             external_id=transaction.reference,
@@ -42,10 +38,8 @@ def _adapt_document_extraction(result) -> LegacyResult:
             account_section=transaction.account_section,
             cash_direction="credit" if is_credit else "debit",
         )
-        # ImportRow normally stores unsigned magnitudes. The document-engine
-        # contract preserves cash-flow sign so debit rows remain negative.
-        if is_debit:
-            row = replace(row, amount=-amount)
+        # ImportRow stores an unsigned magnitude; direction is represented by
+        # the transaction type and cash_direction fields.
         rows.append(row)
 
     metadata = LegacyMetadata(
