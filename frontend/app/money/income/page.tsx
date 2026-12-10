@@ -69,6 +69,29 @@ export default function IncomePage() {
     }
   }
 
+  async function removeSource(source: IncomeSource) {
+    if (!window.confirm(`Delete the income source “${source.name}”? Past income entries will remain in your history.`)) return;
+    setError(null);
+    try {
+      await api.deleteIncomeSource(source.id);
+      if (sourceId === source.id) setSourceId("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete income source.");
+    }
+  }
+
+  async function removeIncome(entry: Transaction) {
+    if (!window.confirm(`Delete this income entry of ${entry.currency} ${entry.amount}? The account balance will be reversed.`)) return;
+    setError(null);
+    try {
+      await api.deleteIncome(entry.id);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete income entry.");
+    }
+  }
+
   async function addSource(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -96,6 +119,19 @@ export default function IncomePage() {
         <SectionHeader title="Sources" />
         {sources.length ? (
           <IncomeSummary sources={sources} />
+          <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface" aria-label="Manage income sources">
+            {sources.map((source) => (
+              <li key={source.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-ink">{source.name}</p>
+                  <p className="text-xs text-muted">{source.frequency} · {source.is_active ? "Active" : "Inactive"}</p>
+                </div>
+                <Button type="button" className="shrink-0" onClick={() => removeSource(source)} aria-label={`Delete ${source.name} income source`}>
+                  Delete source
+                </Button>
+              </li>
+            ))}
+          </ul>
         ) : (
           <EmptyState title="No income sources" body="Add an expected source so allocation has a baseline." />
         )}
@@ -195,7 +231,25 @@ export default function IncomePage() {
         {income.length === 0 ? (
           <EmptyState title="No recognized income" body="Record a cleared income transaction for this household." />
         ) : (
-          <TransactionTable transactions={income} accounts={accounts} />
+          <ul className="divide-y divide-line rounded-lg border border-line bg-surface" aria-label="Recognized income entries">
+            {income.map((entry) => {
+              const account = accounts.find((item) => item.id === entry.account_id);
+              return (
+                <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink">{entry.description || "Income received"}</p>
+                    <p className="text-xs text-muted">{entry.date} · {account?.name || "Account"} · {entry.status}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="tabular text-sm font-semibold text-ink">{entry.currency} {entry.amount}</span>
+                    <Button type="button" className="shrink-0" onClick={() => removeIncome(entry)} aria-label={`Delete income entry ${entry.amount} on ${entry.date}`}>
+                      Delete
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </ContentContainer>
     </AppShell>
