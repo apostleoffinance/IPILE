@@ -37,10 +37,11 @@ def test_income_idempotency_replays_original_transaction_and_balance(client: Tes
     assert replay.json()["id"] == first.json()["id"]
     assert len(client.get("/api/v1/income").json()) == 1
     refreshed = client.get("/api/v1/accounts").json()
-    assert next(row for row in refreshed if row["id"] == account["id"])["current_balance"] == "150000.00"
+    refreshed_account = next(row for row in refreshed if row["id"] == account["id"])
+    assert refreshed_account["current_balance"] == "150000.00"
 
 
-def test_idempotency_key_cannot_be_reused_for_a_different_financial_request(client: TestClient) -> None:
+def test_idempotency_key_cannot_be_reused_for_a_different_request(client: TestClient) -> None:
     register(client, "idempotency-payload-mismatch@example.com", "Income Owner")
     account = _account(client)
     headers = {"Idempotency-Key": "income-save-reused-key-001"}
@@ -59,19 +60,26 @@ def test_idempotency_key_cannot_be_reused_for_a_different_financial_request(clie
     assert next(row for row in refreshed if row["id"] == account["id"])["current_balance"] == "150000.00"
 
 
-def test_distinct_idempotency_keys_allow_legitimate_identical_income_entries(client: TestClient) -> None:
+def test_distinct_keys_allow_legitimate_identical_income_entries(client: TestClient) -> None:
     register(client, "idempotency-legitimate-repeat@example.com", "Income Owner")
     account = _account(client)
     payload = _income_payload(account["id"])
-    first = client.post("/api/v1/income", json=payload, headers={"Idempotency-Key": "salary-entry-2026-001"})
-    second = client.post("/api/v1/income", json=payload, headers={"Idempotency-Key": "salary-entry-2026-002"})
+    first = client.post(
+        "/api/v1/income", json=payload,
+        headers={"Idempotency-Key": "salary-entry-2026-001"},
+    )
+    second = client.post(
+        "/api/v1/income", json=payload,
+        headers={"Idempotency-Key": "salary-entry-2026-002"},
+    )
 
     assert first.status_code == 201, first.text
     assert second.status_code == 201, second.text
     assert first.json()["id"] != second.json()["id"]
     assert len(client.get("/api/v1/income").json()) == 2
     refreshed = client.get("/api/v1/accounts").json()
-    assert next(row for row in refreshed if row["id"] == account["id"])["current_balance"] == "200000.00"
+    refreshed_account = next(row for row in refreshed if row["id"] == account["id"])
+    assert refreshed_account["current_balance"] == "200000.00"
 
 
 def test_transaction_endpoint_replays_the_same_financial_effect(client: TestClient) -> None:
@@ -93,7 +101,8 @@ def test_transaction_endpoint_replays_the_same_financial_effect(client: TestClie
     assert replay.headers.get("Idempotency-Replayed") == "true"
     assert replay.json()["id"] == first.json()["id"]
     refreshed = client.get("/api/v1/accounts").json()
-    assert next(row for row in refreshed if row["id"] == account["id"])["current_balance"] == "88000.00"
+    refreshed_account = next(row for row in refreshed if row["id"] == account["id"])
+    assert refreshed_account["current_balance"] == "88000.00"
 
 
 def test_invalid_idempotency_key_is_rejected(client: TestClient) -> None:
