@@ -200,7 +200,7 @@ def extract_statement_document(
                     "The statement's printed Money In/Credits and Money Out/Debits "
                     "totals could not both be read. Verify the statement totals manually."
                 ),
-                severity="warning",
+                severity="info",
             ),)
         # Detect machine-readable zero-activity summaries before choosing the
         # OCR path. Some bank PDFs have scanned transaction pages but a
@@ -269,7 +269,7 @@ def extract_statement_document(
                         "could not be identified reliably."
                     ),
                     severity="error",
-                )),
+                ),),
             )
         issues: tuple[ValidationIssue, ...] = ()
         if profile.content_kind == PDFContentKind.MIXED:
