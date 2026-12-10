@@ -209,6 +209,23 @@ def test_viewer_context_excludes_personal_accounts(client):
             status="active",
         ))
         db.commit()
+        db.add_all([
+            SinkingFund(
+                household_id=owner_ctx.household.id,
+                name="Viewer unlinked fund",
+                target_amount=8000,
+                current_amount=500,
+                status="active",
+            ),
+            Goal(
+                household_id=owner_ctx.household.id,
+                name="Viewer unlinked goal",
+                type="savings",
+                target_amount=12000,
+                status="active",
+            ),
+        ])
+        db.commit()
         viewer_user = User(
             email="privacy-viewer@example.com",
             password_hash="test-hash",
@@ -234,12 +251,16 @@ def test_viewer_context_excludes_personal_accounts(client):
             role="viewer",
         )
         context = build_financial_context(
-            db, viewer_ctx, sections={"summary", "accounts"}, today=date(2026, 12, 10)
+            db, viewer_ctx, sections={"summary", "accounts", "savings_goals"},
+            today=date(2026, 12, 10),
         )
         safe = build_provider_context(context)
         names = [row["name"] for row in safe["facts"]["accounts"]]
 
         assert "Private account must not appear" not in names
+        savings = safe["facts"]["savings_goals"]
+        assert "Viewer unlinked fund" not in [row["name"] for row in savings["funds"]]
+        assert "Viewer unlinked goal" not in [row["name"] for row in savings["goals"]]
         assert safe["scope"] == "shared_only"
         assert safe["policy"]["read_only"] is True
         minimal = build_financial_context(
