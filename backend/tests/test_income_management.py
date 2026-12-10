@@ -78,3 +78,32 @@ def test_delete_income_rejects_non_income_transaction(client: TestClient) -> Non
     )
     assert expense.status_code == 201, expense.text
     assert client.delete(f"/api/v1/income/{expense.json()['id']}").status_code == 404
+
+
+def test_delete_pending_income_releases_available_balance(client: TestClient) -> None:
+    register(client, "pending-income-delete@example.com", "Income Owner")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Main", "type": "bank", "current_balance": "100000.00"},
+    )
+    entry = client.post(
+        "/api/v1/income",
+        json={
+            "account_id": account.json()["id"],
+            "amount": "50000.00",
+            "date": "2026-12-01",
+            "status": "pending",
+        },
+    )
+    assert entry.status_code == 201, entry.text
+    reserved = client.get("/api/v1/accounts").json()
+    reserved_account = next(row for row in reserved if row["id"] == account.json()["id"])
+    assert reserved_account["current_balance"] == "100000.00"
+    assert reserved_account["available_balance"] == "150000.00"
+
+    deleted = client.delete(f"/api/v1/income/{entry.json()['id']}")
+    assert deleted.status_code == 204, deleted.text
+    restored = client.get("/api/v1/accounts").json()
+    restored_account = next(row for row in restored if row["id"] == account.json()["id"])
+    assert restored_account["current_balance"] == "100000.00"
+    assert restored_account["available_balance"] == "100000.00"
