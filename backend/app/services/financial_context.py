@@ -128,6 +128,17 @@ def build_financial_context(
     """
     today = today or date.today()
     household = ctx.household
+    if (
+        ctx.member is None
+        or ctx.user is None
+        or ctx.member.household_id != household.id
+        or ctx.member.deleted_at is not None
+        or ctx.member.user_id != ctx.user.id
+        or ctx.member.role != ctx.role
+        or ctx.user.status != "active"
+        or household.deleted_at is not None
+    ):
+        raise PrivacyPolicyError("Authenticated household membership could not be verified.")
     decision = authorize_context(
         role=ctx.role, intent=intent, requested_sections=sections or {"summary"}
     )
