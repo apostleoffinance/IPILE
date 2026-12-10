@@ -1,13 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, Check } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Check, UserRound, House, UsersRound } from "lucide-react";
 import { Wordmark } from "@/components/brand/Wordmark";
 
 const audiences = [
-  { title: "For individuals", body: "Bring your accounts, income, expenses, savings and ambitions together. Understand your finances and take control of your next decision." },
-  { title: "For households", body: "Coordinate shared finances, household expenses, recurring obligations and financial priorities. Give everyone a clearer picture of what needs to be managed." },
-  { title: "For families", body: "Bring family responsibilities, dependants, contributions, shared goals and long-term plans into one financial foundation." },
+  {
+    title: "Individuals",
+    tagline: "Your money. Your decisions.",
+    href: "/get-started",
+    image: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1000&q=85",
+    imageAlt: "A calm, thoughtfully arranged personal workspace",
+    metricTitle: "My finances",
+    metricValue: "Your complete picture",
+    metricNote: "Income · Spending · Savings",
+    icon: UserRound,
+    tone: "individual",
+  },
+  {
+    title: "Households",
+    tagline: "Shared money. Shared clarity.",
+    href: "/get-started",
+    image: "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=1000&q=85",
+    imageAlt: "A couple planning their life together",
+    metricTitle: "Household budget",
+    metricValue: "Shared priorities",
+    metricNote: "Budgets · Bills · Contributions",
+    icon: House,
+    tone: "household",
+  },
+  {
+    title: "Families",
+    tagline: "More responsibilities. One picture.",
+    href: "/get-started",
+    image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=1000&q=85",
+    imageAlt: "A family spending time together",
+    metricTitle: "Family goals",
+    metricValue: "Plans that move together",
+    metricNote: "Education · Care · Future",
+    icon: UsersRound,
+    tone: "family",
+  },
 ];
 
 const foundations = [
@@ -229,15 +262,36 @@ export function LandingMockup() {
         <p className="ipile-pillars-caption">Three independent areas. One more complete financial picture.</p>
       </section>
 
-      <section className="ipile-marketing-section" id="who-its-for">
-        <div className="ipile-marketing-intro">
-          <div><SectionLabel>Built around real financial life</SectionLabel><h2>Your finances are personal. Your financial responsibilities are unique.</h2></div>
-
+      <section className="ipile-audience-section" id="who-its-for">
+        <div className="ipile-audience-heading">
+          <SectionLabel>Built for real life</SectionLabel>
+          <h2>Built for the way you live.</h2>
+          <p>IPÌLẸ̀ brings clarity to the way you manage money, together or on your own.</p>
         </div>
-        <div className="grid gap-5 md:grid-cols-3">
-          {audiences.map((item, index) => <article key={item.title} className="border-t-2 border-[#003d35] bg-white/60 p-6 md:p-8"><span className="text-xs tracking-[.2em] text-[#b28c4b]">0{index + 1}</span><h3 className="mt-7 font-display text-3xl text-[#050807]">{item.title}</h3><p className="mt-4 text-sm leading-7 text-[#737973]">{item.body}</p></article>)}
+        <div className="ipile-audience-grid">
+          {audiences.map((item) => {
+            const AudienceIcon = item.icon;
+            return (
+              <article className={`ipile-audience-card ipile-audience-${item.tone}`} key={item.title}>
+                <div className="ipile-audience-media">
+                  <img src={item.image} alt={item.imageAlt} loading="lazy" />
+                  <div className="ipile-audience-media-shade" />
+                  <div className="ipile-audience-mini">
+                    <span>{item.metricTitle}</span>
+                    <strong>{item.metricValue}</strong>
+                    <small>{item.metricNote}</small>
+                  </div>
+                </div>
+                <div className="ipile-audience-copy">
+                  <span className="ipile-audience-icon"><AudienceIcon size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+                  <h3>{item.title}</h3>
+                  <p>{item.tagline}</p>
+                  <Link href={item.href} className="ipile-audience-link">Explore {item.title} <ArrowUpRight size={17} aria-hidden="true" /></Link>
+                </div>
+              </article>
+            );
+          })}
         </div>
-        <p className="mt-12 text-center font-display text-2xl text-[#003d35]">One platform. Different financial lives. A clearer picture for everyone.</p>
       </section>
 
       <section className="ipile-marketing-split" id="family">
