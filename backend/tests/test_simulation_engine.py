@@ -410,6 +410,8 @@ def test_long_range_scenario_rates_are_bounded_and_horizon_is_capped() -> None:
         SimulationIn(annual_expense_inflation_rate="-1.01")
     with pytest.raises(ValidationError):
         SimulationIn(annual_investment_return_rate="NaN")
+    with pytest.raises(ValidationError):
+        SimulationIn(horizon_months=12, unexpected_expense="100.00", unexpected_expense_month=13)
 
 
 def test_one_off_shock_is_applied_only_in_selected_projection_month() -> None:
