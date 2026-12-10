@@ -164,6 +164,9 @@ def test_financial_context_is_provenanced_minimised_and_read_only(client):
         ]
         assert str(ctx.household.id) not in str(safe)
         assert str(ctx.member.id) not in str(safe)
+        assert not db.new
+        assert not db.dirty
+        assert not db.deleted
         assert db.query(Account).filter(
             Account.household_id == ctx.household.id
         ).count() == before_accounts
