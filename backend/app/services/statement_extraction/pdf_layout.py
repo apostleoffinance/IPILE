@@ -332,11 +332,8 @@ def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
     def find_total(label_pattern: str) -> Decimal | None:
         currency = r"(?:NGN|USD|GBP|EUR|₦|\$|£|€)"
         pattern = re.compile(
-            rf"^\s*(?:total\s+)?(?:{label_pattern})"
-            rf"(?:\s*\(\s*{currency}\s*\)|\s+{currency})?"
-            rf"\s*[:\-]?\s*"
-            rf"(?:{currency}\s*)?"
-            rf"([+-]?\(?\d[\d,]*(?:\.\d{1,2})?\)?)\s*$",
+            rf"^\s*(?:total\s+)?(?:{label_pattern})\b.*?"
+            rf"([+-]?\(?\d[\d,]*(?:\.\d{{1,2}})?\)?)\s*$",
             re.IGNORECASE,
         )
         for line in text.splitlines():
