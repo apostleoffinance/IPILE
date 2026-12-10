@@ -42,7 +42,8 @@ def test_simulation_does_not_change_production_balances(client: TestClient) -> N
     assert first["obligations"] == "unfunded"
     assert first["emergency_fund"] == "critical"
     assert body["summary"]["cash_flow"] in {"healthy", "warning", "critical"}
-    assert body["summary"]["obligations"] in {"funded", "at risk", "unfunded"}\n    assert body["baseline_summary"]["net_worth"]
+    assert body["summary"]["obligations"] in {"funded", "at risk", "unfunded"}
+    assert body["baseline_summary"]["net_worth"]
     assert len(body["months"]) == 6
     after = {row["id"]: row["current_balance"] for row in client.get("/api/v1/accounts").json()}
     assert after == before
