@@ -1,7 +1,7 @@
 from app.models.account import Account, AccountBalance
 from app.models.alert import Alert
-from app.models.allocation import AllocationLine, AllocationRule, AllocationRun
 from app.models.analytics import FinancialScore, FinancialSnapshot, Report
+from app.models.allocation import AllocationLine, AllocationRule, AllocationRun
 from app.models.audit import AuditLog
 from app.models.automation import Notification, SchedulerTick
 from app.models.banking import (
@@ -20,9 +20,9 @@ from app.models.giving import GivingPolicy, GivingRecord
 from app.models.gmail import GmailConnection
 from app.models.goal import Goal, GoalContribution
 from app.models.household import Household
+from app.models.idempotency import IdempotencyRecord
 from app.models.imports import ImportJob, ImportMailbox, StatementExtractionTask
 from app.models.income import IncomeSource
-from app.models.idempotency import IdempotencyRecord
 from app.models.member import HouseholdMember
 from app.models.obligation import Obligation, ObligationOccurrence
 from app.models.public import HouseholdInvite, SupportTicket
