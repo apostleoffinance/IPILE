@@ -165,7 +165,7 @@ def delete_income(
     counterparty = None
     if transaction.counterparty_account_id:
         counterparty = _visible_account(db, ctx, transaction.counterparty_account_id)
-    if transaction.status in {"cleared", "reconciled"}:
+    if transaction.status in {"pending", "cleared", "reconciled"}:
         apply_transaction_effect(
             db,
             account=account,
