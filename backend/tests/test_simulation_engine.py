@@ -441,3 +441,38 @@ def test_one_off_shock_is_applied_only_in_selected_projection_month() -> None:
     assert result.months[1].cash == Decimal("1000.00")
     assert result.months[2].cash == Decimal("750.00")
     assert result.months[3].cash == Decimal("750.00")
+
+
+def test_projection_exposes_expenses_and_remaining_debt_for_charting() -> None:
+    from app.services.debt_engine import DebtInput
+
+    debt = DebtInput(
+        id=uuid4(),
+        name="Car loan",
+        balance=Decimal("1000.00"),
+        interest_rate=Decimal("0.12"),
+        min_payment=Decimal("100.00"),
+    )
+    state = replace(
+        _seed_state(),
+        cash=Decimal("1000.00"),
+        expected_income=Decimal("1000.00"),
+        first_month_income=Decimal("1000.00"),
+        essentials=Decimal("250.00"),
+        first_month_essentials=Decimal("200.00"),
+        rules=(),
+        obligations=(),
+        debts=(debt,),
+    )
+    result = project(
+        state,
+        SimParams(
+            unexpected_expense=Decimal("100.00"),
+            unexpected_expense_month=1,
+            horizon_months=2,
+        ),
+    )
+    assert result.months[0].expenses == Decimal("400.00")
+    assert result.months[1].expenses == Decimal("350.00")
+    assert result.months[0].debt_balance == Decimal("910.00")
+    assert result.months[1].debt_balance < result.months[0].debt_balance
