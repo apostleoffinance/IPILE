@@ -18,7 +18,7 @@ def _adapt_document_extraction(result) -> LegacyResult:
     for index, transaction in enumerate(result.transactions, start=1):
         if transaction.transaction_date is None or transaction.amount is None:
             continue
-        direction = str(transaction.direction)
+        direction = str(getattr(transaction.direction, "value", transaction.direction)).lower()
         is_credit = direction.endswith("credit")
         is_debit = direction.endswith("debit")
         if not (is_credit or is_debit):
