@@ -1167,3 +1167,26 @@ button, a, input, select, textarea { transition-duration: 220ms; }
  .ipile-pillars-caption{margin-top:22px;line-height:1.6}
 }
 @media(prefers-reduced-motion:reduce){.ipile-architecture-plane,.ipile-plane-link{transition:none}}
+
+
+/* Pillar composition refinements: align heading and balance plane depth */
+.ipile-pillars-heading{width:min(100%,1240px);margin:0 auto;text-align:left}
+.ipile-pillars-heading .ipile-marketing-kicker{text-align:left}
+.ipile-plane-money{z-index:1}
+.ipile-plane-plan{z-index:3}
+.ipile-plane-wealth{z-index:4}
+.ipile-architecture-plane{will-change:transform;transition:transform .5s cubic-bezier(.2,.75,.25,1),box-shadow .5s ease}
+.ipile-architecture-plane:hover,.ipile-architecture-plane:focus-within{z-index:8;box-shadow:0 38px 82px rgba(26,42,33,.19)}
+.ipile-plane-money:hover,.ipile-plane-money:focus-within{transform:translateY(-50%) skewY(-7deg) translateZ(22px) scale(1.018)}
+.ipile-plane-plan:hover,.ipile-plane-plan:focus-within{transform:translateY(-51%) skewY(-7deg) translateZ(24px) scale(1.018)}
+.ipile-plane-wealth:hover,.ipile-plane-wealth:focus-within{transform:translateY(-46%) skewY(-7deg) translateZ(26px) scale(1.022)}
+@media(max-width:900px){
+ .ipile-pillars-heading{width:100%}
+}
+@media(max-width:640px){
+ .ipile-pillars-heading{text-align:left}
+ .ipile-plane-money:hover,.ipile-plane-plan:hover,.ipile-plane-wealth:hover,.ipile-plane-money:focus-within,.ipile-plane-plan:focus-within,.ipile-plane-wealth:focus-within{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .ipile-architecture-plane{transition:none;will-change:auto}
+}
