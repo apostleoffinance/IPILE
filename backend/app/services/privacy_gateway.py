@@ -40,6 +40,8 @@ SENSITIVE_KEYS = frozenset({
     "authorization", "api_key", "access_token", "refresh_token", "session_token",
     "csrf_token", "bank_account", "phone_number", "iban", "routing_number",
     "password_hash", "cookie", "auth", "bank_account_number", "card_number",
+    "client_id", "client_secret", "private_key", "secret_key",
+    "authorization_header", "set_cookie", "session",
 })
 EMAIL_RE = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 UUID_RE = re.compile(
@@ -96,6 +98,12 @@ def authorize_context(
     )
 
 
+def _normalize_sensitive_key(key: Any) -> str:
+    """Normalize snake_case, camelCase and punctuation variants before filtering."""
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\\1_\\2", str(key))
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
 def sanitize_provider_context(value: Any) -> Any:
     """Recursively remove identifiers/secrets and redact accidental PII.
 
@@ -105,12 +113,15 @@ def sanitize_provider_context(value: Any) -> Any:
     if isinstance(value, dict):
         cleaned: dict[str, Any] = {}
         for key, child in value.items():
-            normalized = str(key).strip().lower()
+            normalized = _normalize_sensitive_key(key)
             if (
                 normalized in SENSITIVE_KEYS
                 or normalized == "id"
                 or normalized.endswith(
-                    ("_id", "_secret", "_key", "_token", "_credential")
+                    (
+                        "_id", "_secret", "_key", "_token", "_credential",
+                        "_description", "_memo", "_narration", "_note", "_notes",
+                    )
                 )
             ):
                 continue
