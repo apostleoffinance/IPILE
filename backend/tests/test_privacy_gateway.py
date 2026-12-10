@@ -8,7 +8,6 @@ from app.api.deps import HouseholdContext
 from app.models.account import Account
 from app.models.member import HouseholdMember
 from app.models.user import User
-from app.models.user import User
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
@@ -28,7 +27,7 @@ def test_privacy_policy_limits_roles_and_intents():
     viewer = authorize_context(role="viewer", intent="financial_question")
 
     assert owner.scope == "household"
-    assert owner.read_only is False
+    assert owner.read_only is True
     assert member.scope == "member_visible"
     assert member.read_only is True
     assert viewer.scope == "shared_only"
@@ -49,12 +48,14 @@ def test_provider_context_redacts_identifiers_secrets_and_pii():
         "account_id": str(uuid4()),
         "notes": "Contact owner@example.com or call 08012345678",
         "credential": "Bearer abc.def.ghi",
+        "openai_api_key": "provider-secret-value",
         "nested": {"api_secret": "do-not-send", "currency": "NGN"},
     }
     cleaned = sanitize_provider_context(context)
 
     assert "email" not in cleaned
     assert "account_id" not in cleaned
+    assert "openai_api_key" not in cleaned
     assert "api_secret" not in cleaned["nested"]
     assert "owner@example.com" not in str(cleaned)
     assert "08012345678" not in str(cleaned)
