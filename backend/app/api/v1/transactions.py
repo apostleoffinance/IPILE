@@ -1,7 +1,8 @@
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, get_household_context, require_roles
@@ -20,6 +21,7 @@ from app.services.balances import TRANSFER_TYPE, apply_transaction_effect
 from app.services.budgets import evaluate_budget_alerts
 from app.services.currencies import CurrencyError, get_rate, validate_currency
 from app.services.finance_access import account_visibility, transaction_visibility
+from app.services.idempotency import claim_idempotency, complete_idempotency
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 TX_TYPES = {
@@ -137,7 +139,23 @@ def create_transaction(
     payload: TransactionCreate,
     ctx: HouseholdContext = Depends(get_household_context),
     db: Session = Depends(get_db),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    idempotency_record, replay_body, replay_status = claim_idempotency(
+        db,
+        household_id=ctx.household.id,
+        user_id=ctx.user.id,
+        key=idempotency_key,
+        method="POST",
+        path="/api/v1/transactions",
+        payload=payload.model_dump(mode="json"),
+    )
+    if replay_body is not None:
+        return JSONResponse(
+            status_code=replay_status or status.HTTP_201_CREATED,
+            content=replay_body,
+            headers={"Idempotency-Replayed": "true"},
+        )
     member_id = _authorize_write(ctx, payload.member_id)
     if payload.access_scope not in {'shared', 'personal'}:
         raise HTTPException(status_code=400, detail='Invalid transaction access scope.')
@@ -324,6 +342,13 @@ def create_transaction(
         entity_type="transaction",
         entity_id=transaction.id,
         detail={"type": transaction.type, "amount": str(transaction.amount)},
+    )
+    from app.schemas.transaction import TransactionOut
+
+    complete_idempotency(
+        idempotency_record,
+        status_code=status.HTTP_201_CREATED,
+        response_body=TransactionOut.model_validate(transaction).model_dump(mode="json"),
     )
     db.commit()
     db.refresh(transaction)
