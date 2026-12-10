@@ -431,7 +431,11 @@ def project(state: SimState, params: SimParams) -> SimulationResult:
         )
         debt_payments = debt_month.total_payment if debt_month else Decimal("0.00")
         debt_interest = debt_month.total_interest if debt_month else Decimal("0.00")
-        debt_balance = debt_month.remaining_balance if debt_month else Decimal("0.00")
+        debt_balance = (
+            debt_month.remaining_balance
+            if debt_month
+            else debt_result.remaining_balance if not debt_result.paid_off else Decimal("0.00")
+        )
         debt_principal = quantize_money(debt_payments - debt_interest)
         budget_allocated = quantize_money(
             sum(
