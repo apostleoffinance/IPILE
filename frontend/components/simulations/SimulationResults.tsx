@@ -107,7 +107,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   const visible = useMemo(() => points.map((point) => ({
     label: point.label,
     rows: comparison === "compare"
-      ? [{ key: "scenario", label: "Scenario", row: point.scenario }, { key: "baseline", label: "Baseline", row: point.baseline }]
+      ? [{ key: "scenario" as const, label: "Scenario", row: point.scenario }, { key: "baseline" as const, label: "Baseline", row: point.baseline }]
       : [{ key: comparison, label: comparison === "scenario" ? "Scenario" : "Baseline", row: point[comparison] }],
   })), [points, comparison]);
   const labels = visible.map((point) => point.label);
