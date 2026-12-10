@@ -330,7 +330,6 @@ def extract_pdf_statement_summary(content: bytes) -> StatementSummary:
         return StatementSummary()
 
     def find_total(label_pattern: str) -> Decimal | None:
-        currency = r"(?:NGN|USD|GBP|EUR|₦|\$|£|€)"
         pattern = re.compile(
             rf"^\s*(?:total\s+)?(?:{label_pattern})\b.*?"
             rf"([+-]?\(?\d[\d,]*(?:\.\d{{1,2}})?\)?)\s*$",
