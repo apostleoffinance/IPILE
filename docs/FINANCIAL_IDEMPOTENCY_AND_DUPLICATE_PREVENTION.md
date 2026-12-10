@@ -47,4 +47,4 @@ The backend suite covers:
 4. Direct transaction creation replays the same result and balance effect once.
 5. Malformed keys are rejected.
 
-Before enabling voice capture, also run PostgreSQL concurrency tests with simultaneous requests using the same key, apply migration 0029 against a production-like database after the duplicate preflight, and verify that statement import retries still count duplicate rows as skipped.
+Before enabling voice capture, run PostgreSQL concurrency tests with simultaneous requests using the same key, apply migration 0029 against a production-like database, and verify that statement import retries still count duplicate rows as skipped.
