@@ -95,7 +95,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       : [{ key: comparison, label: comparison === "scenario" ? "Scenario" : "Baseline", row: point[comparison] }],
   })), [points, comparison]);
   const labels = visible.map((point) => point.label);
-  const seriesFor = (field: keyof SimulationMonth, name: string, key: string, color: string, stack?: string) => ({
+  const seriesFor = (field: keyof SimulationMonth, name: string, key: string, color: string) => ({
     name,
     type: "line" as const,
     smooth: 0.28,
@@ -105,7 +105,6 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     itemStyle: { color },
     areaStyle: key === "scenario" ? { opacity: 0.08, color } : undefined,
     data: visible.map((point) => amount(point.rows.find((row) => row.key === key)!.row[field] as string)),
-    ...(stack ? { stack } : {}),
   });
   const baseOption = {
     backgroundColor: "transparent",
@@ -138,7 +137,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
     xAxis: { ...baseOption.xAxis, boundaryGap: true },
     series: visible[0].rows.flatMap((entry) => [
       {
-        name: `${entry.label} income`,
+        name: `${entry.label} inflows`,
         type: "bar" as const,
         barMaxWidth: 18,
         itemStyle: { color: entry.key === "scenario" ? palette.accent : palette.muted, opacity: entry.key === "scenario" ? 0.9 : 0.45 },
@@ -222,7 +221,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Projected net worth" value={last.net_worth} currency={currency} detail={<><MoneyChange amount={String(change)} currency={currency} /> <span className="text-muted">vs baseline</span></>} />
-        <Metric label="Projected cash" value={last.cash} currency={currency} detail={<>Baseline <MoneyAmount amount={result.baseline_summary.cash} currency={currency} /></>} />
+        <Metric label="Projected spendable cash" value={last.cash} currency={currency} detail={<>Baseline <MoneyAmount amount={result.baseline_summary.cash} currency={currency} /></>} />
         <Metric label="Investments" value={last.investments} currency={currency} detail={<>Baseline <MoneyAmount amount={result.baseline_summary.investments} currency={currency} /></>} />
         <Metric label="Annual surplus · final year" value={String(finalSurplus)} currency={currency} detail={<>Debt remaining <MoneyAmount amount={last.debt_balance} currency={currency} /></>} />
       </div>
@@ -245,12 +244,12 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
 
       <div className="grid gap-5 xl:grid-cols-2">
         <section className="space-y-3">
-          <ChartHeading title="Income vs expenses" description={period === "yearly" ? "Annual totals, grouped by year." : "Monthly income and modeled household costs."} />
-          <ChartShell option={cashflowOption} height={300} dataTable={{ caption: "Income and expenses", columns: ["Period", "Scenario income", "Scenario expenses"], rows: points.map((point) => [point.label, money(amount(point.scenario.income), currency), money(amount(point.scenario.expenses), currency)]) }} />
+          <ChartHeading title="Income & contributions vs expenses" description={period === "yearly" ? "Annual inflows, including expected contributions, compared with modeled costs." : "Monthly household inflows, including expected contributions, compared with modeled costs."} />
+          <ChartShell option={cashflowOption} height={300} dataTable={{ caption: "Household inflows and modeled expenses", columns: ["Period", "Scenario inflows", "Scenario expenses"], rows: points.map((point) => [point.label, money(amount(point.scenario.income), currency), money(amount(point.scenario.expenses), currency)]) }} />
         </section>
         <section className="space-y-3">
-          <ChartHeading title="Financial composition" description="Cash, emergency reserves, investments and remaining debt." />
-          <ChartShell option={compositionOption} height={300} dataTable={{ caption: "Financial composition", columns: ["Period", "Cash", "Emergency", "Investments", "Debt"], rows: points.map((point) => [point.label, money(amount(point.scenario.cash), currency), money(amount(point.scenario.emergency), currency), money(amount(point.scenario.investments), currency), money(amount(point.scenario.debt_balance), currency)]) }} />
+          <ChartHeading title="Financial composition" description="Spendable cash, emergency reserves, investments and remaining debt." />
+          <ChartShell option={compositionOption} height={300} dataTable={{ caption: "Financial composition", columns: ["Period", "Spendable cash", "Emergency", "Investments", "Debt"], rows: points.map((point) => [point.label, money(amount(point.scenario.cash), currency), money(amount(point.scenario.emergency), currency), money(amount(point.scenario.investments), currency), money(amount(point.scenario.debt_balance), currency)]) }} />
         </section>
         <section className="space-y-3 xl:col-span-2">
           <ChartHeading title="Household surplus" description={period === "yearly" ? "Total surplus generated during each year." : "Monthly surplus after modeled household costs."} />
@@ -266,7 +265,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
         <div className="overflow-x-auto border border-line bg-surface">
           <table className="min-w-full text-left text-sm">
             <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <tr>{["Year", "Net worth", "Cash", "Investments", "Debt", "Monthly income", "Monthly expenses", "Monthly surplus", "Cash flow"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 font-medium">{heading}</th>)}</tr>
+              <tr>{["Year", "Net worth", "Spendable cash", "Investments", "Debt", "Monthly income", "Monthly expenses", "Monthly surplus", "Cash flow"].map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-3 font-medium">{heading}</th>)}</tr>
             </thead>
             <tbody>
               {checkpointRows.map((point) => (
