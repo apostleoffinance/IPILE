@@ -89,6 +89,17 @@ def test_external_provider_requires_both_privacy_switches():
     )
 
 
+
+def test_configured_ai_model_stays_disabled_until_all_gates_are_enabled():
+    from app.services.ai_providers import configured_ai_model
+
+    settings = SimpleNamespace(
+        ai_external_provider_enabled=True,
+        ai_privacy_gateway_enabled=True,
+        ai_financial_context_enabled=False,
+    )
+    assert configured_ai_model(settings) is None
+
 def _seed_owner_context():
     db = TestingSessionLocal()
     household = seed_household(db)
@@ -201,6 +212,10 @@ def test_viewer_context_excludes_personal_accounts(client):
         assert "Private account must not appear" not in names
         assert safe["scope"] == "shared_only"
         assert safe["policy"]["read_only"] is True
+        minimal = build_financial_context(
+            db, viewer_ctx, sections={"accounts"}, today=date(2026, 12, 10)
+        )
+        assert set(minimal["facts"]) == {"accounts"}
     finally:
         db.close()
 
