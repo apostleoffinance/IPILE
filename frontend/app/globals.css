@@ -1096,3 +1096,74 @@ button, a, input, select, textarea { transition-duration: 220ms; }
  .ipile-orbit-pulse{animation:none;stroke-dasharray:4 14;opacity:.55}
  .ipile-orbit-node{transition:none}
 }
+
+
+/* IPÌLẸ̀ architectural composition — Money, Plan and Wealth */
+.ipile-pillars-section{position:relative;overflow:hidden;padding:clamp(76px,9vw,126px) 6.5vw 86px;background:#f7f6f2}
+.ipile-pillars-heading{position:relative;z-index:5;width:min(100%,780px);margin:0 auto}
+.ipile-pillars-heading h2{margin-top:18px;font-family:var(--font-display,inherit);font-size:clamp(38px,5vw,64px);line-height:1.04;letter-spacing:-.065em;color:#050807;text-wrap:balance}
+.ipile-pillars-heading>p:last-child{max-width:690px;margin-top:20px;font-size:clamp(14px,1.2vw,17px);line-height:1.7;color:#737973}
+.ipile-architecture{position:relative;width:min(100%,1240px);height:clamp(510px,51vw,680px);margin:24px auto 0;perspective:1400px;isolation:isolate}
+.ipile-architecture-plane{position:absolute;top:50%;width:43%;height:78%;min-height:420px;border:1px solid rgba(0,61,53,.26);border-radius:3px;transform-style:preserve-3d;box-shadow:0 25px 55px rgba(26,42,33,.08);backdrop-filter:blur(12px);transition:transform .45s ease,box-shadow .45s ease}
+.ipile-plane-money{left:1%;z-index:1;transform:translateY(-47%) skewY(-7deg);background:linear-gradient(135deg,rgba(255,255,255,.86),rgba(226,235,223,.74));border-top:2px solid #075b4c}
+.ipile-plane-plan{left:28.5%;top:46%;z-index:3;width:43%;height:84%;transform:translateY(-48%) skewY(-7deg);background:linear-gradient(135deg,rgba(255,251,241,.91),rgba(239,226,197,.78));border-top:2px solid #c49a43;border-color:rgba(176,137,58,.48);border-top-color:#b28c4b;box-shadow:0 30px 65px rgba(83,65,29,.11)}
+.ipile-plane-wealth{right:1%;z-index:2;transform:translateY(-43%) skewY(-7deg);background:linear-gradient(135deg,rgba(232,240,232,.88),rgba(216,230,218,.76));border-top:2px solid #075b4c}
+.ipile-architecture-plane:hover{box-shadow:0 35px 70px rgba(26,42,33,.15)}
+.ipile-plane-money:hover{transform:translateY(-49%) skewY(-7deg)}
+.ipile-plane-plan:hover{transform:translateY(-50%) skewY(-7deg)}
+.ipile-plane-wealth:hover{transform:translateY(-45%) skewY(-7deg)}
+.ipile-plane-content{position:absolute;inset:0;padding:clamp(24px,3.5vw,54px);display:flex;flex-direction:column;justify-content:center;transform:skewY(7deg);color:#073d33}
+.ipile-plane-money .ipile-plane-content{padding-left:clamp(38px,5vw,76px);padding-right:clamp(22px,3vw,42px)}
+.ipile-plane-plan .ipile-plane-content{padding-left:clamp(26px,3.4vw,52px);padding-right:clamp(26px,3.4vw,52px)}
+.ipile-plane-wealth .ipile-plane-content{padding-left:clamp(38px,5vw,76px);padding-right:clamp(22px,3vw,42px)}
+.ipile-plane-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:rgba(0,61,53,.07);font-size:27px;color:#075b4c}
+.ipile-plane-plan .ipile-plane-icon{background:rgba(178,140,75,.12);color:#8b692f}
+.ipile-plane-content h3{margin-top:13px;font-size:clamp(28px,3.3vw,46px);line-height:1;font-weight:650;letter-spacing:-.045em;text-transform:uppercase;color:#073d33}
+.ipile-plane-tagline{margin-top:9px;font-size:clamp(12px,1.15vw,16px);line-height:1.5;color:#68746c}
+.ipile-mini-snapshot{margin-top:24px;padding:17px 18px 10px;border:1px solid rgba(255,255,255,.8);border-radius:15px;background:rgba(255,255,255,.66);box-shadow:0 12px 28px rgba(34,48,39,.045);backdrop-filter:blur(10px)}
+.ipile-mini-snapshot-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#58645b}
+.ipile-mini-snapshot-top b{padding:5px 8px;border-radius:8px;background:#e6eee2;color:#075b4c;font-size:10px}
+.ipile-mini-snapshot>strong{display:block;margin-top:6px;font-size:clamp(20px,2vw,28px);line-height:1.2;letter-spacing:-.04em;color:#101713}
+.ipile-mini-snapshot svg{display:block;width:100%;height:54px;margin-top:5px;overflow:visible}
+.ipile-plan-snapshot{padding-bottom:14px}
+.ipile-plan-snapshot .ipile-mini-snapshot-top strong{font-size:12px;color:#101713}
+.ipile-budget-track{display:flex;overflow:hidden;height:11px;margin-top:14px;border-radius:99px;background:#e8e9df}
+.ipile-budget-track i:nth-child(1){width:40%;background:#075b4c}
+.ipile-budget-track i:nth-child(2){width:25%;background:#8baa91}
+.ipile-budget-track i:nth-child(3){width:35%;background:#d6b45e}
+.ipile-budget-legend{display:flex;justify-content:space-between;gap:5px;margin-top:9px;font-size:9px;color:#58645b}
+.ipile-mini-obligation{display:flex;align-items:center;gap:9px;margin-top:17px;padding-top:13px;border-top:1px solid #e4e2d8}
+.ipile-mini-obligation>span{color:#94713b;font-size:17px}
+.ipile-mini-obligation>div{display:grid;gap:3px;min-width:0}
+.ipile-mini-obligation strong{font-size:10px;color:#202820}
+.ipile-mini-obligation small{font-size:9px;color:#747c73}
+.ipile-mini-obligation>b{margin-left:auto;white-space:nowrap;font-size:10px;color:#202820}
+.ipile-plane-link{display:inline-flex;align-items:center;gap:8px;width:max-content;margin-top:20px;color:#005448!important;font-size:13px;font-weight:650;text-decoration:none!important;transition:gap .2s ease}
+.ipile-plane-link:hover{gap:13px}
+.ipile-pillars-caption{position:relative;z-index:4;margin:8px auto 0;text-align:center;font-size:10px;letter-spacing:.09em;color:#858b83}
+@media(max-width:900px){
+ .ipile-pillars-section{padding-left:5vw;padding-right:5vw}
+ .ipile-architecture{height:490px}
+ .ipile-architecture-plane{min-height:370px;height:76%}
+ .ipile-plane-plan{height:82%}
+ .ipile-plane-content{padding:22px}
+ .ipile-plane-money .ipile-plane-content,.ipile-plane-wealth .ipile-plane-content{padding:28px}
+ .ipile-mini-snapshot{padding:13px}
+ .ipile-budget-legend{font-size:8px}
+ .ipile-mini-obligation small{font-size:8px}
+}
+@media(max-width:640px){
+ .ipile-pillars-section{padding:72px 6vw}
+ .ipile-pillars-heading h2{font-size:39px}
+ .ipile-architecture{height:auto;display:grid;gap:0;margin-top:34px;perspective:none;padding:0 0 8px}
+ .ipile-architecture-plane,.ipile-plane-money,.ipile-plane-plan,.ipile-plane-wealth{position:relative;top:auto;left:auto;right:auto;width:100%;height:auto;min-height:0;transform:none!important;border-radius:12px;backdrop-filter:blur(8px);margin:0}
+ .ipile-plane-money{z-index:1;padding:0 0 12px}
+ .ipile-plane-plan{z-index:2;margin-top:-2px;padding:0 0 12px}
+ .ipile-plane-wealth{z-index:3;margin-top:-2px;padding:0}
+ .ipile-plane-content,.ipile-plane-money .ipile-plane-content,.ipile-plane-plan .ipile-plane-content,.ipile-plane-wealth .ipile-plane-content{position:relative;inset:auto;padding:24px;transform:none}
+ .ipile-plane-content h3{font-size:31px}
+ .ipile-mini-snapshot{margin-top:17px}
+ .ipile-plan-snapshot{max-width:none}
+ .ipile-pillars-caption{margin-top:22px;line-height:1.6}
+}
+@media(prefers-reduced-motion:reduce){.ipile-architecture-plane,.ipile-plane-link{transition:none}}

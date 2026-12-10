@@ -168,37 +168,66 @@ export function LandingMockup() {
         </div>
       </section>
 
-      <section className="px-6 py-20 md:px-12 md:py-28" id="foundation">
-        <div className="mx-auto max-w-7xl">
-          <SectionHeading
-            label="Three connected areas"
-            title="Know your money. Plan what matters. Build your wealth."
-            body="These areas work together, but they are not steps you have to complete in order. Start wherever you need to."
-          />
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
-            {[
-              { number: "01", title: "Know your money", body: "Accounts, income, transactions and cash flow.", href: "/money", action: "Explore Money" },
-              { number: "02", title: "Plan what matters", body: "Budgets, bills, commitments and savings plans.", href: "/plan", action: "Explore Plan" },
-              { number: "03", title: "Build your wealth", body: "Savings goals, investments, assets and net worth.", href: "/wealth", action: "Explore Wealth" },
-            ].map((pillar) => (
-              <article key={pillar.href} className="group border border-[#dcded8] bg-[#f7f6f2] p-7 transition-colors hover:border-[#003d35] md:p-8">
-                <Link
-                  href={pillar.href}
-                  aria-label={`${pillar.action}: ${pillar.title}`}
-                  className="flex h-full flex-col rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#003d35]"
-                >
-                  <span className="text-xs font-semibold tracking-[.2em] text-[#b28c4b]">{pillar.number}</span>
-                  <h3 className="mt-6 font-display text-2xl text-[#050807] transition-colors group-hover:text-[#003d35]">{pillar.title}</h3>
-                  <p className="mt-3 max-w-md text-sm leading-6 text-[#737973]">{pillar.body}</p>
-                  <span className="mt-8 inline-flex items-center gap-2 text-xs font-semibold text-[#003d35]">
-                    {pillar.action}
-                    <ArrowUpRight size={15} aria-hidden="true" />
-                  </span>
-                </Link>
-              </article>
-            ))}
-          </div>
+      <section className="ipile-pillars-section" id="foundation">
+        <div className="ipile-pillars-heading">
+          <SectionLabel>Three connected areas</SectionLabel>
+          <h2>Know your money. Plan what matters.<br />Build your wealth.</h2>
+          <p>These areas work together to give you a complete financial picture, and you can explore each one independently based on your needs.</p>
         </div>
+
+        <div className="ipile-architecture" aria-label="Money, Plan and Wealth are three independent, connected areas of IPÌLẸ̀">
+          <article className="ipile-architecture-plane ipile-plane-money">
+            <div className="ipile-plane-content">
+              <span className="ipile-plane-icon" aria-hidden="true">◫</span>
+              <h3>Money</h3>
+              <p className="ipile-plane-tagline">Understand your financial position.</p>
+              <div className="ipile-mini-snapshot">
+                <div className="ipile-mini-snapshot-top"><span>Total balance</span><b>+6.8% ↗</b></div>
+                <strong>₦4,820,000</strong>
+                <svg viewBox="0 0 320 70" role="img" aria-label="Illustrative upward balance trend">
+                  <path d="M0 54 C25 48 32 54 55 43 S91 49 115 36 S153 43 180 29 S215 34 239 21 S280 25 320 6" fill="none" stroke="#075b4c" strokeWidth="2.5" strokeLinecap="round"/>
+                  <path d="M0 54 C25 48 32 54 55 43 S91 49 115 36 S153 43 180 29 S215 34 239 21 S280 25 320 6 L320 70 L0 70Z" fill="url(#moneyTrendFill)" opacity=".18"/>
+                  <defs><linearGradient id="moneyTrendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#075b4c"/><stop offset="100%" stopColor="#075b4c" stopOpacity="0"/></linearGradient></defs>
+                </svg>
+              </div>
+              <Link href="/money" className="ipile-plane-link">Explore Money <ArrowUpRight size={16} aria-hidden="true"/></Link>
+            </div>
+          </article>
+
+          <article className="ipile-architecture-plane ipile-plane-plan">
+            <div className="ipile-plane-content">
+              <span className="ipile-plane-icon" aria-hidden="true">▦</span>
+              <h3>Plan</h3>
+              <p className="ipile-plane-tagline">Give your resources direction.</p>
+              <div className="ipile-mini-snapshot ipile-plan-snapshot">
+                <div className="ipile-mini-snapshot-top"><span>Budget allocation</span><strong>₦2,000,000</strong></div>
+                <div className="ipile-budget-track"><i/><i/><i/></div>
+                <div className="ipile-budget-legend"><span>Housing 40%</span><span>Food 25%</span><span>Others 35%</span></div>
+                <div className="ipile-mini-obligation"><span aria-hidden="true">▣</span><div><strong>Upcoming obligation</strong><small>University fees · Due in 12 days</small></div><b>₦450,000</b></div>
+              </div>
+              <Link href="/plan" className="ipile-plane-link">Explore Plan <ArrowUpRight size={16} aria-hidden="true"/></Link>
+            </div>
+          </article>
+
+          <article className="ipile-architecture-plane ipile-plane-wealth">
+            <div className="ipile-plane-content">
+              <span className="ipile-plane-icon" aria-hidden="true">▥</span>
+              <h3>Wealth</h3>
+              <p className="ipile-plane-tagline">Build your financial future.</p>
+              <div className="ipile-mini-snapshot">
+                <div className="ipile-mini-snapshot-top"><span>Portfolio value</span><b>+12.4% ↗</b></div>
+                <strong>₦12,500,000</strong>
+                <svg viewBox="0 0 320 70" role="img" aria-label="Illustrative upward portfolio trend">
+                  <path d="M0 56 C30 47 40 51 68 40 S105 47 132 32 S170 41 198 25 S238 34 264 17 S296 18 320 5" fill="none" stroke="#075b4c" strokeWidth="2.5" strokeLinecap="round"/>
+                  <path d="M0 56 C30 47 40 51 68 40 S105 47 132 32 S170 41 198 25 S238 34 264 17 S296 18 320 5 L320 70 L0 70Z" fill="url(#wealthTrendFill)" opacity=".18"/>
+                  <defs><linearGradient id="wealthTrendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#075b4c"/><stop offset="100%" stopColor="#075b4c" stopOpacity="0"/></linearGradient></defs>
+                </svg>
+              </div>
+              <Link href="/wealth" className="ipile-plane-link">Explore Wealth <ArrowUpRight size={16} aria-hidden="true"/></Link>
+            </div>
+          </article>
+        </div>
+        <p className="ipile-pillars-caption">Three independent areas. One more complete financial picture.</p>
       </section>
 
       <section className="ipile-marketing-section" id="who-its-for">
