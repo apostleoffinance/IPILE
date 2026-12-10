@@ -72,3 +72,13 @@ Before treating a staging build as successful:
 6. Confirm browser console/network logs have no hydration, asset, CORS, or cookie errors.
 
 Production deployment remains a separate, deliberate release action. Do not run production database migrations or seed data as part of a frontend deployment.
+
+
+## Reproducing a Workers Builds failure locally
+
+Run the same build command configured for the target Worker from the `frontend/` root:
+
+- Staging: `npm run cf:install && npm run cf:build:staging`
+- Production: `npm run cf:install && npm run cf:build:production`
+
+Then run the matching Wrangler deploy dry run. A failed Cloudflare check is a build/deploy integration result, not evidence that a GitHub Actions workflow failed. Open the exact build record from the check's Details link in Cloudflare and inspect the failing command and build log before changing application code or Worker settings. The GitHub check summary alone contains the build ID but not the underlying error output.
