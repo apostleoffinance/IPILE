@@ -1647,8 +1647,8 @@ export const api = {
   }) => request<Account>(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => request<Category[]>("/api/v1/categories"),
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
-  createIncomeSource: (body: { name: string; expected_amount: string; type?: string }) =>
-    request<IncomeSource>("/api/v1/income/sources", { method: "POST", body: JSON.stringify(body) }),
+  createIncomeSource: (body: { name: string; expected_amount: string; type?: string }, idempotencyKey: string) =>
+    request<IncomeSource>("/api/v1/income/sources", { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": idempotencyKey } }),
   deleteIncomeSource: (id: string) =>
     request<void>(`/api/v1/income/sources/${id}`, { method: "DELETE" }),
   income: () => request<Transaction[]>("/api/v1/income"),
