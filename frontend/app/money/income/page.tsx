@@ -78,6 +78,7 @@ export default function IncomePage() {
     if (!incomeIdempotency.current || incomeIdempotency.current.fingerprint !== fingerprint) {
       incomeIdempotency.current = { fingerprint, key: crypto.randomUUID() };
     }
+    const idempotencyKey = incomeIdempotency.current.key;
     try {
       sessionStorage.setItem("ipile:income-idempotency", JSON.stringify(incomeIdempotency.current));
     } catch {
@@ -86,7 +87,7 @@ export default function IncomePage() {
     incomeSubmissionLock.current = true;
     setSavingIncome(true);
     try {
-      await api.recordIncome(body, incomeIdempotency.current.key);
+      await api.recordIncome(body, idempotencyKey);
       incomeIdempotency.current = null;
       try {
         sessionStorage.removeItem("ipile:income-idempotency");
