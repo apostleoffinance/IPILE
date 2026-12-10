@@ -43,11 +43,15 @@ def test_privacy_policy_limits_roles_and_intents():
 
 
 def test_provider_context_redacts_identifiers_secrets_and_pii():
+    identifier = str(uuid4())
     context = {
         "email": "owner@example.com",
         "safe": "Verified balance 1500000.00 NGN",
-        "account_id": str(uuid4()),
-        "notes": "Contact owner@example.com or call 08012345678 or +234 801 234 5678",
+        "account_id": identifier,
+        "notes": (
+            f"Contact owner@example.com or call 08012345678 or +234 801 234 5678; "
+            f"reference {identifier}; authorization Bearer abc.def.ghi"
+        ),
         "credential": "Bearer abc.def.ghi",
         "openai_api_key": "provider-secret-value",
         "nested": {"api_secret": "do-not-send", "currency": "NGN"},
@@ -59,6 +63,7 @@ def test_provider_context_redacts_identifiers_secrets_and_pii():
     assert "openai_api_key" not in cleaned
     assert "api_secret" not in cleaned["nested"]
     assert "owner@example.com" not in str(cleaned)
+    assert identifier not in str(cleaned)
     assert "08012345678" not in str(cleaned)
     assert "+234 801 234 5678" not in str(cleaned)
     assert "abc.def.ghi" not in str(cleaned)
