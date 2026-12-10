@@ -133,14 +133,22 @@ export default function TransactionsPage() {
     if (!createRequest.current || createRequest.current.fingerprint !== fingerprint) {
       createRequest.current = { fingerprint, key: crypto.randomUUID() };
     }
-    sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
+    try {
+      sessionStorage.setItem("ipile:transaction-idempotency", JSON.stringify(createRequest.current));
+    } catch {
+      // The in-memory key still protects retries while this page remains open.
+    }
     createLock.current = true;
     setPending(true);
     setError(null);
     try {
       await api.createTransaction(draft, createRequest.current.key);
       createRequest.current = null;
-      sessionStorage.removeItem("ipile:transaction-idempotency");
+      try {
+        sessionStorage.removeItem("ipile:transaction-idempotency");
+      } catch {
+        // The completed server response is authoritative if storage is unavailable.
+      }
       try {
         await refresh();
       } catch {
