@@ -8,6 +8,7 @@ import { MoneyChange } from "@/components/financial/MoneyChange";
 import { ChartShell, useChartPalette } from "@/components/charts/ChartShell";
 import { Button } from "@/components/ui/button";
 import type { SimulationMonth, SimulationRun } from "@/lib/api";
+import { moneyDelta } from "@/lib/money";
 
 type Period = "monthly" | "yearly";
 type Comparison = "compare" | "scenario" | "baseline";
@@ -214,7 +215,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
   const baselineNetWorth = amount(result.baseline_summary.net_worth);
   const finalYear = lastOf(yearlyPoints(result));
   const finalSurplus = finalYear ? amount(finalYear.scenario.surplus) : amount(last.surplus) * 12;
-  const change = finalNetWorth - baselineNetWorth;
+  const change = moneyDelta(last.net_worth, result.baseline_summary.net_worth);
   const hasMovement = [result.months, result.baseline_months].some((path) =>
     path.some((row, index) => index > 0 && (
       row.net_worth !== path[0].net_worth || row.income !== path[0].income ||
@@ -252,7 +253,7 @@ export function SimulationResults({ result, currency }: { result: SimulationRun;
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Projected net worth" value={last.net_worth} currency={currency} detail={<><MoneyChange amount={String(change)} currency={currency} /> <span className="text-muted">vs baseline</span></>} />
+        <Metric label="Projected net worth" value={last.net_worth} currency={currency} detail={<><MoneyChange amount={change} currency={currency} /> <span className="text-muted">vs baseline</span></>} />
         <Metric label="Projected spendable cash" value={last.cash} currency={currency} detail={<>Baseline <MoneyAmount amount={result.baseline_summary.cash} currency={currency} /></>} />
         <Metric label="Investments" value={last.investments} currency={currency} detail={<>Baseline <MoneyAmount amount={result.baseline_summary.investments} currency={currency} /></>} />
         <Metric label="Annual surplus · final year" value={String(finalSurplus)} currency={currency} detail={<>Debt remaining <MoneyAmount amount={last.debt_balance} currency={currency} /></>} />
