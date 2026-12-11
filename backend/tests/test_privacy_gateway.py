@@ -485,6 +485,7 @@ def test_provider_gate_is_fail_closed_for_every_partial_combination():
             external and gateway and context
         )
 
+
 def test_provider_bound_context_can_be_manually_inspected(client):
     """Print a synthetic, sanitized payload without invoking an external provider."""
     db, ctx = _seed_owner_context()
