@@ -314,7 +314,7 @@ class GeminiProvider:
         body = self._post({
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "tools": [{"function_declarations": declarations}],
+            "tools": [{"functionDeclarations": declarations}],
             "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
             "generationConfig": {"temperature": 0.1},
         })
