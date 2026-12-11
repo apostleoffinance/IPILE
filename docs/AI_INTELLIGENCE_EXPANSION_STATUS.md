@@ -86,7 +86,7 @@ The frontend implementation is on `feat/phase4-conversational-assistant-frontend
 - Sends only the most recent 12 user/assistant turns, matching the backend request contract. Conversation content remains in page memory only; this phase does not add browser storage or server-side conversation persistence.
 - Fetches `GET /api/v1/assistant/tools` to show the tool set available to the authenticated household role. The server remains authoritative for every tool permission and execution.
 - Displays assistant responses as read-only, with a per-response trace of approved tools used. No transaction confirmation, transaction write, allocation-rule mutation or allocation persistence UI is introduced.
-- Adds progressive browser speech recognition where supported. Speech is transcribed in the browser into an editable message; the user must review and submit it. Raw audio is not uploaded or persisted by this feature.
+- Adds progressive browser speech recognition where supported. Speech is transcribed in the browser into an editable message; the user must review and submit it. The app does not upload or store raw audio; browser speech recognition may process audio under the browser provider’s own privacy terms. Only the editable transcript is submitted to IPÌLẸ̀ after the user presses Send.
 - Includes empty-state prompts, loading state, retry handling, message length limits, keyboard submission, mobile-responsive layout and an explicit new-chat reset.
 - The assistant endpoint may return a retryable unavailable response while external providers are gated or unavailable. The UI does not fabricate an answer or enable a local mock response.
 - All three external-AI flags remain false. This frontend work does not authorize provider rollout.
