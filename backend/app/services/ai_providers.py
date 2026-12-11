@@ -87,7 +87,12 @@ def _parse_openai_tool_calls(raw_calls: Any) -> tuple[AIModelToolCall, ...]:
             function = raw["function"]
             name = function["name"]
             raw_arguments = function.get("arguments", "{}")
-            if not isinstance(name, str) or not name or not isinstance(raw_arguments, str):
+            if (
+                not isinstance(name, str)
+                or not name
+                or len(name) > 80
+                or not isinstance(raw_arguments, str)
+            ):
                 raise ValueError
             if len(raw_arguments.encode("utf-8")) > MAX_TOOL_ARGUMENT_BYTES:
                 raise ValueError
@@ -146,7 +151,12 @@ def _parse_gemini_tool_calls(parts: Any) -> tuple[AIModelToolCall, ...]:
             raise AIProviderError("Gemini returned malformed tool arguments.")
         name = function.get("name")
         arguments = function.get("args", {})
-        if not isinstance(name, str) or not name or not isinstance(arguments, dict):
+        if (
+            not isinstance(name, str)
+            or not name
+            or len(name) > 80
+            or not isinstance(arguments, dict)
+        ):
             raise AIProviderError("Gemini returned malformed tool arguments.")
         try:
             encoded = json.dumps(arguments, separators=(",", ":")).encode("utf-8")
