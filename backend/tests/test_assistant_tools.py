@@ -131,6 +131,31 @@ def test_unknown_tools_and_role_escalation_are_rejected(client):
         db.close()
 
 
+
+def test_tool_execution_rejects_mismatched_role_context_and_extra_arguments(client):
+    db, owner = _owner_context()
+    try:
+        forged = HouseholdContext(
+            user=owner.user,
+            household=owner.household,
+            member=owner.member,
+            role="viewer",
+        )
+        with pytest.raises(PrivacyPolicyError, match="membership"):
+            execute_assistant_tool(
+                db, forged, tool_name="get_financial_summary", arguments={}
+            )
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db,
+                owner,
+                tool_name="get_financial_summary",
+                arguments={"include_everything": True},
+            )
+    finally:
+        db.close()
+
+
 def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     register(client, "assistant-tools@example.com")
     catalog = client.get("/api/v1/assistant/tools")
