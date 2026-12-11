@@ -28,7 +28,10 @@ def test_tool_catalog_is_static_and_contains_no_write_tools():
     names = {item["name"] for item in catalog}
     assert "preview_allocation" in names
     assert "get_safe_to_spend" in names
-    assert all("create" not in name and "update" not in name and "delete" not in name for name in names)
+    assert all(
+        "create" not in name and "update" not in name and "delete" not in name
+        for name in names
+    )
     assert all(item["parameters"]["additionalProperties"] is False for item in catalog)
 
 
