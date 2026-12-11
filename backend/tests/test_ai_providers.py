@@ -342,4 +342,3 @@ def test_gemini_schema_translates_nullable_json_schema_types():
         "nullable": True,
     }
     assert "additionalProperties" not in converted
-}
