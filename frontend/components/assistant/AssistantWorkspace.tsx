@@ -24,7 +24,7 @@ type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   toolCalls?: AssistantToolTrace[];
-  turns?: number;
+
 };
 
 type SpeechRecognitionLike = {
@@ -121,7 +121,7 @@ export function AssistantWorkspace() {
           role: "assistant",
           content: response.answer,
           toolCalls: response.tool_calls,
-          turns: response.turns,
+
         },
       ]);
     } catch (requestError) {
@@ -208,7 +208,7 @@ export function AssistantWorkspace() {
             <ShieldCheck className="h-3.5 w-3.5 text-accent" aria-hidden />
             Read-only
           </span>
-          <Button type="button" variant="outline" size="sm" onClick={clearConversation} disabled={!messages.length && !draft}>
+          <Button type="button" variant="outline" size="sm" onClick={clearConversation} disabled={sending || (!messages.length && !draft)}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />
             New chat
           </Button>
@@ -282,7 +282,7 @@ export function AssistantWorkspace() {
                           className="inline-flex items-center gap-1 underline underline-offset-2"
                           aria-expanded={toolsOpen === message.id}
                         >
-                          {message.toolCalls.length} approved tool{message.toolCalls.length === 1 ? "" : "s"} used
+                          {message.toolCalls.length} tool call{message.toolCalls.length === 1 ? "" : "s"}
                           <ChevronDown className={cn("h-3 w-3 transition-transform", toolsOpen === message.id && "rotate-180")} aria-hidden />
                         </button>
                       ) : null}
@@ -389,6 +389,9 @@ export function AssistantWorkspace() {
               <span>Enter to send · Shift + Enter for a new line</span>
               <span>{draft.length}/4,000</span>
             </div>
+            <p className="mt-2 px-1 text-[10px] leading-4 text-muted">
+              Browser speech recognition may process audio under your browser provider’s privacy terms. Only the transcript is sent to IPÌLẸ̀ when you submit it.
+            </p>
           </form>
         </section>
 
