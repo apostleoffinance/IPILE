@@ -109,6 +109,7 @@ const primaryNav: NavGroup[] = [
 
 const moreLinks = [
   { href: "/forecast", label: "Forecast", icon: CalendarDays },
+  { href: "/assistant", label: "Assistant", icon: Sparkles },
   { href: "/insights", label: "Insights", icon: Sparkles },
   { href: "/reports", label: "Reports", icon: LineChart },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
