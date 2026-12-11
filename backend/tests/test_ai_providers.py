@@ -280,7 +280,7 @@ def test_openai_structured_tool_call_rejects_malformed_arguments(monkeypatch):
             }],
         )
     except AIProviderError as exc:
-        assert "invalid tool response" in str(exc).lower()
+        assert "malformed tool arguments" in str(exc).lower()
     else:
         raise AssertionError("Expected malformed tool response to be rejected")
 
