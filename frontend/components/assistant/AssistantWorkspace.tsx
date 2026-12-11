@@ -74,7 +74,7 @@ function toHistory(messages: ChatMessage[]): AssistantHistoryTurn[] {
 export function AssistantWorkspace() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false);\n  const sendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [failedRequest, setFailedRequest] = useState<{ message: string; history: AssistantHistoryTurn[] } | null>(null);
   const [listening, setListening] = useState(false);
@@ -90,7 +90,7 @@ export function AssistantWorkspace() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending, error]);
 
-  useEffect(() => () => recognitionRef.current?.stop(), []);
+  useEffect(() => {\n    return () => {\n      recognitionRef.current?.stop();\n    };\n  }, []);
 
   useEffect(() => {
     let active = true;
@@ -102,7 +102,7 @@ export function AssistantWorkspace() {
 
   async function send(message: string, history = toHistory(messages), appendUser = true) {
     const clean = message.trim();
-    if (!clean || sending) return;
+    if (!clean || sendingRef.current) return;
     setError(null);
     setVoiceNotice(null);
     setFailedRequest(null);
