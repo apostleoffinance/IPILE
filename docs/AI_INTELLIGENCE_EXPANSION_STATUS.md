@@ -16,7 +16,8 @@ The Conversational Financial Assistant is intended to become the universal IPÌL
 |---|---|---|---|
 | 1 | OpenAI + Gemini provider abstraction | complete | Local Ruff + 538 backend tests passed; operator confirmed Cloudflare Workers staging and Render deployment passed |
 | 2 | Privacy Gateway + Financial Context Engine | accepted_with_deferred_live_role_validation | Local privacy inspection, 549-test backend regression, Ruff, owner/partner staging and operator log review passed; member/viewer live-login validation remains deferred |
-| 3 | Deterministic financial calculations + governed multi-turn assistant orchestration | complete | PR #160 merged; operator-reported Ruff passed, targeted assistant/provider tests 33 passed, full backend suite 573 passed; external provider calls remain disabled |\n| 4 | Conversational Financial Assistant frontend | implementation_complete_pending_validation | Validate frontend typecheck, tests and production build; confirm role-filtered tools, bounded history, unavailable-provider handling and no write paths |
+| 3 | Deterministic financial calculations + governed multi-turn assistant orchestration | complete | PR #160 merged; operator-reported Ruff passed, targeted assistant/provider tests 33 passed, full backend suite 573 passed; external provider calls remain disabled |
+| 4 | Conversational Financial Assistant frontend | implementation_complete_pending_validation | Validate frontend typecheck, tests and production build; confirm role-filtered tools, bounded history, unavailable-provider handling and no write paths |
 
 ## Phase 2 implementation notes
 
