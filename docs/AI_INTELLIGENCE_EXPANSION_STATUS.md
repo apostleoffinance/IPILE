@@ -38,6 +38,7 @@ The code-level implementation is in place. Phase 2 remains **in progress** until
 - Owner and partner staging dashboard checks passed on the current staging release.
 - Member and viewer live-login checks are deferred until production email authentication is available. Do not represent these manual checks as passed.
 - Review synthetic provider-bound context and confirm that identifiers, credentials, free-form transaction descriptions/memos/narrations and accidental PII are excluded or redacted.
+  - The reproducible diagnostic test is `cd backend && python -m pytest tests/test_privacy_gateway.py::test_provider_bound_context_can_be_manually_inspected -v -s`. It prints the synthetic sanitized payload, performs local privacy/read-only assertions, and does not call an external provider. Manually inspect retained labels and values; passing assertions do not prove that arbitrary free-text labels contain no personal information.
 - Inspect Render logs for the deployed release and confirm no raw context, prompts, credentials or sensitive provider payloads are emitted. No logging of prompt/context payloads should be introduced.
 - Keep all three external-AI switches false until all operational and role-isolation acceptance evidence is reviewed and explicitly accepted.
 
