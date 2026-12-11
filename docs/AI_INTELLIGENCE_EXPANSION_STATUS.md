@@ -16,7 +16,7 @@ The Conversational Financial Assistant is intended to become the universal IPÌL
 |---|---|---|---|
 | 1 | OpenAI + Gemini provider abstraction | complete | Local Ruff + 538 backend tests passed; operator confirmed Cloudflare Workers staging and Render deployment passed |
 | 2 | Privacy Gateway + Financial Context Engine | accepted_with_deferred_live_role_validation | Local privacy inspection, 549-test backend regression, Ruff, owner/partner staging and operator log review passed; member/viewer live-login validation remains deferred |
-| 3 | Deterministic financial calculations + governed multi-turn assistant orchestration | implementation_complete_pending_validation | Keep provider calls disabled; validate the bounded read-only runtime, provider conversation adapters, role/tenant isolation and failure handling before merge |
+| 3 | Deterministic financial calculations + governed multi-turn assistant orchestration | complete | PR #160 merged; operator-reported Ruff passed, targeted assistant/provider tests 33 passed, full backend suite 573 passed; external provider calls remain disabled |\n| 4 | Conversational Financial Assistant frontend | implementation_complete_pending_validation | Validate frontend typecheck, tests and production build; confirm role-filtered tools, bounded history, unavailable-provider handling and no write paths |
 
 ## Phase 2 implementation notes
 
@@ -75,6 +75,22 @@ The governed multi-turn assistant runtime is implemented on `feat/phase3-assista
 - The endpoint is authenticated and provider-gated. It returns a retryable 503 while any of the three independent external-AI switches is false; no local mock answer is represented as a provider response.
 - The runtime is strictly read-only. Transaction draft extraction/confirmation, transaction writes, and atomic allocation-rule confirmation are explicitly outside this multi-turn orchestration milestone and remain future work.
 - No AI feature flags were changed. No external provider call is required for these deterministic tools.
+
+## Phase 4 implementation notes
+
+The frontend implementation is on `feat/phase4-conversational-assistant-frontend` and is pending its own validation and review.
+
+- Adds the authenticated `/assistant` experience, linked from the application navigation as **Ask IPÌLẸ̀**.
+- Uses the shared frontend API client for `POST /api/v1/assistant/message`; credentials, household scoping and CSRF protection remain handled by the existing request layer.
+- Sends only the most recent 12 user/assistant turns, matching the backend request contract. Conversation content remains in page memory only; this phase does not add browser storage or server-side conversation persistence.
+- Fetches `GET /api/v1/assistant/tools` to show the tool set available to the authenticated household role. The server remains authoritative for every tool permission and execution.
+- Displays assistant responses as read-only, with a per-response trace of approved tools used. No transaction confirmation, transaction write, allocation-rule mutation or allocation persistence UI is introduced.
+- Adds progressive browser speech recognition where supported. Speech is transcribed in the browser into an editable message; the user must review and submit it. Raw audio is not uploaded or persisted by this feature.
+- Includes empty-state prompts, loading state, retry handling, message length limits, keyboard submission, mobile-responsive layout and an explicit new-chat reset.
+- The assistant endpoint may return a retryable unavailable response while external providers are gated or unavailable. The UI does not fabricate an answer or enable a local mock response.
+- All three external-AI flags remain false. This frontend work does not authorize provider rollout.
+
+Phase 4 is not considered accepted until frontend typecheck, frontend tests and a production build pass, and authenticated staging validation confirms the route and role-scoped behavior.
 
 ## Phase 1 implementation notes
 
