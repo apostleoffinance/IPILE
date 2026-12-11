@@ -537,7 +537,6 @@ class AIProviderRouter:
                 raise
             return self.fallback.complete_with_tools(system, user, tools)
 
-
     def complete_with_tool_messages(
         self,
         system: str,
