@@ -79,7 +79,8 @@ export function AssistantWorkspace() {
   const [failedRequest, setFailedRequest] = useState<{ message: string; history: AssistantHistoryTurn[] } | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
-  const [toolsOpen, setToolsOpen] = useState<string | null>(null);\n  const [availableTools, setAvailableTools] = useState<string[]>([]);
+  const [toolsOpen, setToolsOpen] = useState<string | null>(null);
+  const [availableTools, setAvailableTools] = useState<string[]>([]);
   const [showWelcome, setShowWelcome] = useState(true);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -89,7 +90,15 @@ export function AssistantWorkspace() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending, error]);
 
-  useEffect(() => () => recognitionRef.current?.stop(), []);\n\n  useEffect(() => {\n    let active = true;\n    getAssistantTools()\n      .then((catalog) => { if (active) setAvailableTools(catalog.tools.map((tool) => tool.name)); })\n      .catch(() => { /* The conversation endpoint remains authoritative if catalog metadata is unavailable. */ });\n    return () => { active = false; };\n  }, []);
+  useEffect(() => () => recognitionRef.current?.stop(), []);
+
+  useEffect(() => {
+    let active = true;
+    getAssistantTools()
+      .then((catalog) => { if (active) setAvailableTools(catalog.tools.map((tool) => tool.name)); })
+      .catch(() => { /* The conversation endpoint remains authoritative if catalog metadata is unavailable. */ });
+    return () => { active = false; };
+  }, []);
 
   async function send(message: string, history = toHistory(messages), appendUser = true) {
     const clean = message.trim();
