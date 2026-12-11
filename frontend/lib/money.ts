@@ -57,7 +57,7 @@ export function moneyDelta(after: string, before: string): string {
   const cents = toCents(after) - toCents(before);
   const negative = cents < 0n;
   const absolute = negative ? -cents : cents;
-  return \`${negative ? "-" : ""}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, "0")}\`;
+  return (negative ? "-" : "") + (absolute / 100n).toString() + "." + (absolute % 100n).toString().padStart(2, "0");
 }
 
 /**
