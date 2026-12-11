@@ -150,3 +150,194 @@ def test_external_provider_is_disabled_until_privacy_gateway():
 
     settings = SimpleNamespace(ai_external_provider_enabled=False)
     assert configured_ai_model(settings) is None
+
+
+
+def test_openai_structured_tool_call_adapter(monkeypatch):
+    from app.services.ai_providers import OpenAIProvider
+
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [{
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "call_123",
+                            "type": "function",
+                            "function": {
+                                "name": "preview_allocation",
+                                "arguments": '{"income_mode":"hypothetical","hypothetical_income":"250000"}',
+                            },
+                        }],
+                    },
+                }],
+            }
+
+    def fake_post(url, **kwargs):
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr("app.services.ai_providers.httpx.post", fake_post)
+    result = OpenAIProvider("secret", "test-model").complete_with_tools(
+        "system", "allocate 250000", [{
+            "name": "preview_allocation",
+            "description": "Preview only",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        }],
+    )
+    assert result.provider == "openai"
+    assert result.text is None
+    assert result.tool_calls[0].name == "preview_allocation"
+    assert result.tool_calls[0].arguments["hypothetical_income"] == "250000"
+    assert result.tool_calls[0].call_id == "call_123"
+    assert captured["json"]["parallel_tool_calls"] is False
+
+
+def test_gemini_structured_tool_call_adapter(monkeypatch):
+    from app.services.ai_providers import GeminiProvider
+
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [{
+                    "content": {
+                        "parts": [
+                            {"text": "I will preview that."},
+                            {"functionCall": {
+                                "name": "get_budgets",
+                                "args": {},
+                            }},
+                        ],
+                    },
+                }],
+            }
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr("app.services.ai_providers.httpx.post", fake_post)
+    result = GeminiProvider("secret", "test-model").complete_with_tools(
+        "system", "show budgets", [{
+            "name": "get_budgets",
+            "description": "Read budgets",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        }],
+    )
+    assert result.provider == "gemini"
+    assert result.text == "I will preview that."
+    assert result.tool_calls[0].name == "get_budgets"
+    assert result.tool_calls[0].arguments == {}
+    assert captured["headers"]["x-goog-api-key"] == "secret"
+    assert "secret" not in captured["url"]
+    declaration = captured["json"]["tools"][0]["functionDeclarations"][0]
+    assert declaration["name"] == "get_budgets"
+    assert declaration["parameters"]["type"] == "OBJECT"
+    assert "additionalProperties" not in declaration["parameters"]
+
+
+def test_openai_structured_tool_call_rejects_malformed_arguments(monkeypatch):
+    from app.services.ai_providers import OpenAIProvider
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [{
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "call_bad",
+                            "function": {"name": "preview_allocation", "arguments": "[]"},
+                        }],
+                    },
+                }],
+            }
+
+    monkeypatch.setattr(
+        "app.services.ai_providers.httpx.post",
+        lambda *args, **kwargs: Response(),
+    )
+    try:
+        OpenAIProvider("secret", "test-model").complete_with_tools(
+            "system", "user", [{
+                "name": "preview_allocation",
+                "parameters": {"type": "object"},
+            }],
+        )
+    except AIProviderError as exc:
+        assert "invalid tool response" in str(exc).lower()
+    else:
+        raise AssertionError("Expected malformed tool response to be rejected")
+
+
+def test_tool_call_router_falls_back_to_secondary_provider():
+    from app.services.ai_providers import (
+        AIProviderRouter,
+        AIProviderError,
+        AIToolCompletion,
+    )
+
+    class ToolProvider:
+        def __init__(self, name, fail=False):
+            self.name = name
+            self.model = "test-model"
+            self.fail = fail
+            self.calls = 0
+
+        def complete(self, system, user):
+            raise NotImplementedError
+
+        def complete_with_tools(self, system, user, tools):
+            self.calls += 1
+            if self.fail:
+                raise AIProviderError("unavailable")
+            return AIToolCompletion(
+                text="fallback answer",
+                tool_calls=(),
+                provider=self.name,
+                model=self.model,
+            )
+
+    primary = ToolProvider("openai", fail=True)
+    fallback = ToolProvider("gemini")
+    result = AIProviderRouter(primary, fallback).complete_with_tools(
+        "system", "user", [{"name": "get_budgets", "parameters": {"type": "object"}}]
+    )
+    assert result is not None
+    assert result.provider == "gemini"
+    assert primary.calls == 1
+    assert fallback.calls == 1
+
+
+
+def test_gemini_schema_translates_nullable_json_schema_types():
+    from app.services.ai_providers import _to_gemini_schema
+
+    converted = _to_gemini_schema({
+        "type": "object",
+        "properties": {
+            "optional_amount": {"type": ["string", "null"]},
+        },
+        "additionalProperties": False,
+    })
+    assert converted["type"] == "OBJECT"
+    assert converted["properties"]["optional_amount"] == {
+        "type": "STRING",
+        "nullable": True,
+    }
+    assert "additionalProperties" not in converted
