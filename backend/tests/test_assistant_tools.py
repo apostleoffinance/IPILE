@@ -132,8 +132,34 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     register(client, "assistant-tools@example.com")
     catalog = client.get("/api/v1/assistant/tools")
     assert catalog.status_code == 200
-    assert "preview_allocation" not in {
+    assert "preview_allocation" in {
         item["name"] for item in catalog.json()["tools"]
+    }
+    preview = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={
+            "tool_name": "preview_allocation",
+            "arguments": {"income_mode": "hypothetical", "hypothetical_income": "500000"},
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["read_only"] is True
+    assert preview.json()["data"]["persisted"] is False
+
+    db = TestingSessionLocal()
+    try:
+        viewer = db.query(User).filter(User.email == "assistant-tools@example.com").first()
+        member = db.query(HouseholdMember).filter(
+            HouseholdMember.user_id == viewer.id
+        ).first()
+        member.role = "viewer"
+        db.commit()
+    finally:
+        db.close()
+
+    viewer_catalog = client.get("/api/v1/assistant/tools")
+    assert "preview_allocation" not in {
+        item["name"] for item in viewer_catalog.json()["tools"]
     }
     denied = client.post(
         "/api/v1/assistant/tools/execute",
