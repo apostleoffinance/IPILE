@@ -20,7 +20,9 @@ def get_assistant_tools(
     if ctx.role not in {"owner", "partner"}:
         available = [
             item for item in available
-            if item["name"] not in {"get_safe_to_spend", "get_allocation_rules", "preview_allocation"}
+            if item["name"] not in {
+                "get_safe_to_spend", "get_allocation_rules", "preview_allocation"
+            }
         ]
     return {"tools": available, "execution_policy": "allowlisted_read_only"}
 
