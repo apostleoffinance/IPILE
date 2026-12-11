@@ -51,4 +51,4 @@ class AssistantMessageResponse(BaseModel):
     model: str
     tool_calls: list[AssistantToolTrace] = Field(default_factory=list)
     read_only: Literal[True] = True
-    turns: int = Field(ge=1, le=4)
+    turns: int = Field(ge=1, le=5)
