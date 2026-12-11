@@ -13,7 +13,6 @@ from app.core.config import get_settings
 from app.schemas.assistant import AssistantHistoryTurn
 from app.services.ai_engine import validate_response
 from app.services.ai_providers import (
-    AIProviderError,
     AIProviderRouter,
     AIToolCompletion,
     build_provider_router,
