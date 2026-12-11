@@ -242,7 +242,10 @@ def test_gemini_structured_tool_call_adapter(monkeypatch):
     assert result.tool_calls[0].arguments == {}
     assert captured["headers"]["x-goog-api-key"] == "secret"
     assert "secret" not in captured["url"]
-    assert captured["json"]["tools"][0]["function_declarations"][0]["name"] == "get_budgets"
+    declaration = captured["json"]["tools"][0]["function_declarations"][0]
+    assert declaration["name"] == "get_budgets"
+    assert declaration["parameters"]["type"] == "OBJECT"
+    assert "additionalProperties" not in declaration["parameters"]
 
 
 def test_openai_structured_tool_call_rejects_malformed_arguments(monkeypatch):
@@ -319,3 +322,22 @@ def test_tool_call_router_falls_back_to_secondary_provider():
     assert result.provider == "gemini"
     assert primary.calls == 1
     assert fallback.calls == 1
+
+
+
+def test_gemini_schema_translates_nullable_json_schema_types():
+    from app.services.ai_providers import _to_gemini_schema
+
+    converted = _to_gemini_schema({
+        "type": "object",
+        "properties": {
+            "optional_amount": {"type": ["string", "null"]},
+        },
+        "additionalProperties": False,
+    })
+    assert converted["type"] == "OBJECT"
+    assert converted["properties"]["optional_amount"] == {
+        "type": "STRING",
+        "nullable": True,
+    }
+    assert "additionalProperties" not in converted
