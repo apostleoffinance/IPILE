@@ -267,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Plus className="h-4 w-4" aria-hidden />
           Add
         </Button>
-        <Link href="/insights" className="mt-2 block text-center text-sm text-gold underline">
+        <Link href="/assistant" className="mt-2 block text-center text-sm text-gold underline">
           Ask IPÌLẸ̀
         </Link>
       </aside>
