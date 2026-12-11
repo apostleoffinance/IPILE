@@ -62,7 +62,7 @@ The diagnostic remains reproducible with `cd backend && python -m pytest tests/t
 
 ## Phase 3 implementation notes
 
-The governed multi-turn assistant runtime is implemented on `feat/phase3-assistant-orchestration`; local test and lint validation is pending.
+The governed multi-turn assistant runtime was merged to `main` in PR #160. Operator-reported validation passed: Ruff, 33 targeted provider/tool/orchestration tests, and the full backend suite (573 passed, 16 warnings).
 
 - `app/services/assistant_tools.py` defines a fixed read-only tool catalog and a server-side dispatcher. Tool names are allowlisted, arguments are validated with strict Pydantic models, and role checks are applied before dispatch.
 - Initial tools cover verified financial summary, Safe-to-Spend, budgets, obligations, savings funds/goals, allocation rules, visible accounts, categories and deterministic allocation preview.
@@ -112,7 +112,7 @@ Phase 4 is not considered accepted until frontend typecheck, frontend tests and 
 - Operator confirmed Cloudflare Workers staging and Render deployment passed.
 - External-provider log inspection remains part of Phase 2's privacy acceptance gate.
 
-Phase 1 is recorded complete based on the reported verification. Phase 2 is accepted for continued Phase 3 engineering with deferred live-role validation and a closed provider rollout gate. Phase 3 orchestration implementation is pending local validation and merge.
+Phase 1 is recorded complete based on the reported verification. Phase 2 is accepted for continued Phase 3 engineering with deferred live-role validation and a closed provider rollout gate. Phase 3 orchestration is merged and locally validated based on the operator-reported evidence above. GitHub Actions checks were not reported as passing; external provider calls remain disabled.
 
 ## Implementation guardrails for the conversational assistant
 
