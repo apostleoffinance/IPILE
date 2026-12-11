@@ -154,7 +154,7 @@ def orchestrate_assistant_message(
             "tool_calls": provider_calls,
         })
 
-        for call in completion.tool_calls:
+        for call_index, call in enumerate(completion.tool_calls):
             executed_calls += 1
             try:
                 result = execute_assistant_tool(
@@ -182,7 +182,7 @@ def orchestrate_assistant_message(
                 traces.append({"tool_name": call.name, "status": "rejected"})
             messages.append({
                 "role": "tool",
-                "tool_call_id": provider_calls[len(traces) - 1]["id"],
+                "tool_call_id": provider_calls[call_index]["id"],
                 "name": call.name,
                 "content": json.dumps(
                     tool_content, separators=(",", ":"), ensure_ascii=False
