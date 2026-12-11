@@ -307,7 +307,7 @@ class GeminiProvider:
             {
                 "name": tool["name"],
                 "description": tool.get("description", ""),
-                "parameters": tool["parameters"],
+                "parameters": _to_gemini_schema(tool["parameters"]),
             }
             for tool in tools
         ]
