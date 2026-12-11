@@ -99,6 +99,37 @@ def _parse_openai_tool_calls(raw_calls: Any) -> tuple[AIModelToolCall, ...]:
     return tuple(calls)
 
 
+def _to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Translate the registry's JSON Schema subset to Gemini's schema dialect."""
+    if not isinstance(schema, dict):
+        raise AIProviderError("Invalid Gemini tool schema.")
+    converted: dict[str, Any] = {}
+    raw_type = schema.get("type")
+    if isinstance(raw_type, list):
+        non_null_types = [value for value in raw_type if value != "null"]
+        if len(non_null_types) != 1:
+            raise AIProviderError("Unsupported nullable Gemini tool schema.")
+        raw_type = non_null_types[0]
+        converted["nullable"] = "null" in schema["type"]
+    if isinstance(raw_type, str):
+        converted["type"] = raw_type.upper()
+    elif raw_type is not None:
+        raise AIProviderError("Invalid Gemini tool schema type.")
+    for key in ("description", "enum", "format", "nullable", "required"):
+        if key in schema and key not in converted:
+            converted[key] = schema[key]
+    properties = schema.get("properties")
+    if properties is not None:
+        if not isinstance(properties, dict):
+            raise AIProviderError("Invalid Gemini tool schema properties.")
+        converted["properties"] = {
+            name: _to_gemini_schema(value) for name, value in properties.items()
+        }
+    if "items" in schema:
+        converted["items"] = _to_gemini_schema(schema["items"])
+    return converted
+
+
 def _parse_gemini_tool_calls(parts: Any) -> tuple[AIModelToolCall, ...]:
     if not isinstance(parts, list):
         raise AIProviderError("Gemini returned an invalid response.")
@@ -190,7 +221,7 @@ class OpenAIProvider:
                     "function": {
                         "name": tool["name"],
                         "description": tool.get("description", ""),
-                        "parameters": tool["parameters"],
+                        "parameters": _to_gemini_schema(tool["parameters"]),
                     },
                 }
                 for tool in tools
