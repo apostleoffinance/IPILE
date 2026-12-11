@@ -63,6 +63,10 @@ class AIToolProvider(Protocol):
         self, system: str, user: str, tools: list[dict[str, Any]]
     ) -> AIToolCompletion: ...
 
+    def complete_with_tool_messages(
+        self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AIToolCompletion: ...
+
 
 def _validate_tool_definitions(tools: list[dict[str, Any]]) -> None:
     if not isinstance(tools, list) or not tools or len(tools) > 32:
@@ -83,7 +87,12 @@ def _parse_openai_tool_calls(raw_calls: Any) -> tuple[AIModelToolCall, ...]:
             function = raw["function"]
             name = function["name"]
             raw_arguments = function.get("arguments", "{}")
-            if not isinstance(name, str) or not name or not isinstance(raw_arguments, str):
+            if (
+                not isinstance(name, str)
+                or not name
+                or len(name) > 80
+                or not isinstance(raw_arguments, str)
+            ):
                 raise ValueError
             if len(raw_arguments.encode("utf-8")) > MAX_TOOL_ARGUMENT_BYTES:
                 raise ValueError
@@ -142,7 +151,12 @@ def _parse_gemini_tool_calls(parts: Any) -> tuple[AIModelToolCall, ...]:
             raise AIProviderError("Gemini returned malformed tool arguments.")
         name = function.get("name")
         arguments = function.get("args", {})
-        if not isinstance(name, str) or not name or not isinstance(arguments, dict):
+        if (
+            not isinstance(name, str)
+            or not name
+            or len(name) > 80
+            or not isinstance(arguments, dict)
+        ):
             raise AIProviderError("Gemini returned malformed tool arguments.")
         try:
             encoded = json.dumps(arguments, separators=(",", ":")).encode("utf-8")
@@ -154,6 +168,36 @@ def _parse_gemini_tool_calls(parts: Any) -> tuple[AIModelToolCall, ...]:
         if len(calls) > MAX_TOOL_CALLS:
             raise AIProviderError("Provider returned too many tool calls.")
     return tuple(calls)
+
+
+
+def _validate_conversation_messages(messages: list[dict[str, Any]]) -> None:
+    if not isinstance(messages, list) or not messages or len(messages) > 24:
+        raise AIProviderError("Invalid assistant conversation.")
+    allowed_roles = {"user", "assistant", "tool"}
+    for message in messages:
+        if not isinstance(message, dict) or message.get("role") not in allowed_roles:
+            raise AIProviderError("Invalid assistant conversation message.")
+        content = message.get("content")
+        if content is not None and (
+            not isinstance(content, str) or len(content) > 16_384
+        ):
+            raise AIProviderError("Assistant conversation message is too large.")
+        if message["role"] == "tool" and not (
+            isinstance(message.get("name"), str)
+            and isinstance(message.get("tool_call_id"), str)
+        ):
+            raise AIProviderError("Invalid assistant tool result.")
+        if message["role"] == "assistant" and "tool_calls" in message:
+            calls = message["tool_calls"]
+            if not isinstance(calls, list) or len(calls) > MAX_TOOL_CALLS:
+                raise AIProviderError("Invalid assistant tool call history.")
+    try:
+        total_bytes = len(json.dumps(messages, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError) as exc:
+        raise AIProviderError("Invalid assistant conversation.") from exc
+    if total_bytes > 128_000:
+        raise AIProviderError("Assistant conversation is too large.")
 
 
 class OpenAIProvider:
@@ -247,6 +291,50 @@ class OpenAIProvider:
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise AIProviderError("OpenAI returned an invalid tool response.") from exc
 
+    def complete_with_tool_messages(
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AIToolCompletion:
+        _validate_tool_definitions(tools)
+        _validate_conversation_messages(messages)
+        body = self._post({
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool["name"],
+                        "description": tool.get("description", ""),
+                        "parameters": tool["parameters"],
+                    },
+                }
+                for tool in tools
+            ],
+            "tool_choice": "auto",
+            "parallel_tool_calls": False,
+            "temperature": 0.1,
+        })
+        try:
+            message = body["choices"][0]["message"]
+            text = message.get("content")
+            if text is not None and not isinstance(text, str):
+                raise ValueError
+            calls = _parse_openai_tool_calls(message.get("tool_calls", []))
+            if not (text and text.strip()) and not calls:
+                raise ValueError
+            return AIToolCompletion(
+                text=text.strip() if isinstance(text, str) and text.strip() else None,
+                tool_calls=calls,
+                provider=self.name,
+                model=self.model,
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise AIProviderError("OpenAI returned an invalid tool response.") from exc
+
+
 
 class GeminiProvider:
     name = "gemini"
@@ -336,6 +424,85 @@ class GeminiProvider:
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise AIProviderError("Gemini returned an invalid tool response.") from exc
 
+    def complete_with_tool_messages(
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AIToolCompletion:
+        _validate_tool_definitions(tools)
+        _validate_conversation_messages(messages)
+        declarations = [
+            {
+                "name": tool["name"],
+                "description": tool.get("description", ""),
+                "parameters": _to_gemini_schema(tool["parameters"]),
+            }
+            for tool in tools
+        ]
+        contents: list[dict[str, Any]] = []
+        for message in messages:
+            role = message["role"]
+            if role == "tool":
+                contents.append({
+                    "role": "user",
+                    "parts": [{
+                        "functionResponse": {
+                            "name": message["name"],
+                            "response": {"result": message.get("content") or ""},
+                        }
+                    }],
+                })
+                continue
+            parts: list[dict[str, Any]] = []
+            if message.get("content"):
+                parts.append({"text": message["content"]})
+            if role == "assistant":
+                for call in message.get("tool_calls", []):
+                    function = call.get("function", {})
+                    try:
+                        arguments = json.loads(function.get("arguments", "{}"))
+                    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                        raise AIProviderError(
+                            "Invalid assistant tool call history."
+                        ) from exc
+                    if not isinstance(arguments, dict):
+                        raise AIProviderError("Invalid assistant tool call history.")
+                    parts.append({
+                        "functionCall": {
+                            "name": function.get("name"),
+                            "args": arguments,
+                        }
+                    })
+            if not parts:
+                raise AIProviderError("Invalid assistant conversation message.")
+            contents.append({"role": "model" if role == "assistant" else "user", "parts": parts})
+        body = self._post({
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": contents,
+            "tools": [{"functionDeclarations": declarations}],
+            "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+            "generationConfig": {"temperature": 0.1},
+        })
+        try:
+            parts = body["candidates"][0]["content"]["parts"]
+            text = "".join(
+                part.get("text", "") for part in parts
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ).strip()
+            calls = _parse_gemini_tool_calls(parts)
+            if not text and not calls:
+                raise ValueError
+            return AIToolCompletion(
+                text=text or None,
+                tool_calls=calls,
+                provider=self.name,
+                model=self.model,
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise AIProviderError("Gemini returned an invalid tool response.") from exc
+
+
 
 class AIProviderRouter:
     """Primary/fallback routing with no provider-specific logic in callers."""
@@ -369,6 +536,35 @@ class AIProviderRouter:
             if self.fallback is None:
                 raise
             return self.fallback.complete_with_tools(system, user, tools)
+
+    def complete_with_tool_messages(
+        self,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AIToolCompletion | None:
+        if self.primary is None:
+            return None
+        try:
+            method = getattr(self.primary, "complete_with_tool_messages", None)
+            if method is not None:
+                return method(system, messages, tools)
+            if len(messages) == 1 and messages[0].get("role") == "user":
+                return self.primary.complete_with_tools(
+                    system, messages[0].get("content", ""), tools
+                )
+            raise AIProviderError("Configured provider does not support tool conversations.")
+        except AIProviderError:
+            if self.fallback is None:
+                raise
+            method = getattr(self.fallback, "complete_with_tool_messages", None)
+            if method is not None:
+                return method(system, messages, tools)
+            if len(messages) == 1 and messages[0].get("role") == "user":
+                return self.fallback.complete_with_tools(
+                    system, messages[0].get("content", ""), tools
+                )
+            raise AIProviderError("Fallback provider does not support tool conversations.")
 
 
 def build_provider_router(settings) -> AIProviderRouter:

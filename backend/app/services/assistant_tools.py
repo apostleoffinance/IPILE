@@ -207,3 +207,14 @@ def execute_assistant_tool(
     if tool_name == "get_safe_to_spend" and ctx.role not in {"owner", "partner"}:
         raise PrivacyPolicyError("Safe-to-Spend is not available for this role.")
     return safe_context["facts"]
+
+
+def tool_catalog_for_role(role: str) -> list[dict[str, Any]]:
+    """Return only tools the authenticated role is permitted to invoke."""
+    if role not in {"owner", "partner", "member", "viewer", "advisor"}:
+        raise PrivacyPolicyError("This household role cannot access assistant tools.")
+    catalog = tool_catalog()
+    if role not in {"owner", "partner"}:
+        catalog = [item for item in catalog if item["name"] not in OWNER_PARTNER_TOOLS]
+    return catalog
+
