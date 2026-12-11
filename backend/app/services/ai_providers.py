@@ -63,6 +63,10 @@ class AIToolProvider(Protocol):
         self, system: str, user: str, tools: list[dict[str, Any]]
     ) -> AIToolCompletion: ...
 
+    def complete_with_tool_messages(
+        self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> AIToolCompletion: ...
+
 
 def _validate_tool_definitions(tools: list[dict[str, Any]]) -> None:
     if not isinstance(tools, list) or not tools or len(tools) > 32:
@@ -166,7 +170,7 @@ def _validate_conversation_messages(messages: list[dict[str, Any]]) -> None:
             raise AIProviderError("Invalid assistant conversation message.")
         content = message.get("content")
         if content is not None and (
-            not isinstance(content, str) or len(content) > 8_000
+            not isinstance(content, str) or len(content) > 16_384
         ):
             raise AIProviderError("Assistant conversation message is too large.")
         if message["role"] == "tool" and not (
@@ -178,6 +182,12 @@ def _validate_conversation_messages(messages: list[dict[str, Any]]) -> None:
             calls = message["tool_calls"]
             if not isinstance(calls, list) or len(calls) > MAX_TOOL_CALLS:
                 raise AIProviderError("Invalid assistant tool call history.")
+    try:
+        total_bytes = len(json.dumps(messages, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError) as exc:
+        raise AIProviderError("Invalid assistant conversation.") from exc
+    if total_bytes > 128_000:
+        raise AIProviderError("Assistant conversation is too large.")
 
 
 class OpenAIProvider:
