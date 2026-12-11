@@ -840,6 +840,41 @@ export function explainWithAi() {
   return request<AiExplain>("/api/v1/ai/explain", { method: "POST" });
 }
 
+export type AssistantHistoryTurn = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type AssistantToolTrace = {
+  tool_name: string;
+  status: "success" | "rejected";
+};
+
+export type AssistantMessageResponse = {
+  answer: string;
+  provider: string;
+  model: string;
+  tool_calls: AssistantToolTrace[];
+  read_only: true;
+  turns: number;
+};
+
+export type AssistantToolCatalog = {
+  tools: { name: string; description: string; parameters?: Record<string, unknown> }[];
+  execution_policy: "allowlisted_read_only";
+};
+
+export function postAssistantMessage(message: string, history: AssistantHistoryTurn[] = []) {
+  return request<AssistantMessageResponse>("/api/v1/assistant/message", {
+    method: "POST",
+    body: JSON.stringify({ message, history: history.slice(-12) }),
+  });
+}
+
+export function getAssistantTools() {
+  return request<AssistantToolCatalog>("/api/v1/assistant/tools");
+}
+
 export type StatementExtractionReview = {
   extraction_method: string;
   status: "verified" | "incomplete" | "needs_review" | "manually_accepted";
@@ -1564,6 +1599,8 @@ export const api = {
   markNotificationRead,
   runAutomationTick,
   explainWithAi,
+  postAssistantMessage,
+  getAssistantTools,
   getSafeToSpend,
   runPurchaseCheck,
   getAllocationRules,
