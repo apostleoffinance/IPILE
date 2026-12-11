@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, get_household_context
+from app.core.rate_limit import enforce_rate_limit
 from app.schemas.assistant import (
     AssistantMessageRequest,
     AssistantMessageResponse,
@@ -70,6 +71,7 @@ def post_assistant_message(
     db: Session = Depends(get_db),
 ):
     """Process one conversational turn using authenticated, read-only tools."""
+    enforce_rate_limit(f"assistant_message:{ctx.user.id}", limit=20, window_seconds=60)
     try:
         result = orchestrate_assistant_message(
             db,
