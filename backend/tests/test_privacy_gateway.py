@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from types import SimpleNamespace
 from uuid import uuid4
@@ -483,3 +484,46 @@ def test_provider_gate_is_fail_closed_for_every_partial_combination():
         assert provider_context_allowed(settings) is (
             external and gateway and context
         )
+
+
+def test_provider_bound_context_can_be_manually_inspected(client):
+    """Print a synthetic, sanitized payload without invoking an external provider."""
+    db, ctx = _seed_owner_context()
+    try:
+        context = build_financial_context(
+            db,
+            ctx,
+            intent="financial_question",
+            sections={
+                "summary",
+                "budgets",
+                "obligations",
+                "savings_goals",
+                "allocations",
+                "accounts",
+                "categories",
+            },
+            today=date(2026, 12, 11),
+        )
+        safe = build_provider_context(context)
+        serialized = json.dumps(safe, indent=2, ensure_ascii=False)
+
+        assert safe["policy"]["read_only"] is True
+        assert safe["policy"]["writes_allowed"] is False
+        assert str(ctx.household.id) not in serialized
+        assert str(ctx.member.id) not in serialized
+        assert str(ctx.user.id) not in serialized
+        assert ctx.user.email not in serialized
+        assert not db.new
+        assert not db.dirty
+        assert not db.deleted
+
+        print("\n========== SYNTHETIC PROVIDER-BOUND CONTEXT ==========")
+        print(serialized)
+        print("\n========== PRIVACY ASSERTIONS PASSED ==========")
+        print("Household, member and user identifiers excluded.")
+        print("Owner email excluded.")
+        print("Context is read-only; no database writes were staged.")
+        print("No external AI provider was called.")
+    finally:
+        db.close()
