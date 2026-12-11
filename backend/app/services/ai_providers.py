@@ -6,12 +6,16 @@ session or direct access to household records.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 
 from app.services.privacy_gateway import provider_context_allowed
+
+MAX_TOOL_CALLS = 4
+MAX_TOOL_ARGUMENT_BYTES = 16_384
 
 
 class AIProviderError(RuntimeError):
@@ -25,11 +29,100 @@ class AICompletion:
     model: str
 
 
+@dataclass(frozen=True)
+class AIModelToolCall:
+    """Untrusted model-proposed call; the application must validate it."""
+
+    name: str
+    arguments: dict[str, Any]
+    call_id: str | None = None
+
+
+@dataclass(frozen=True)
+class AIToolCompletion:
+    """Provider-neutral response containing text and/or proposed tool calls."""
+
+    text: str | None
+    tool_calls: tuple[AIModelToolCall, ...]
+    provider: str
+    model: str
+
+
 class AITextProvider(Protocol):
     name: str
     model: str
 
     def complete(self, system: str, user: str) -> AICompletion: ...
+
+
+class AIToolProvider(Protocol):
+    name: str
+    model: str
+
+    def complete_with_tools(
+        self, system: str, user: str, tools: list[dict[str, Any]]
+    ) -> AIToolCompletion: ...
+
+
+def _validate_tool_definitions(tools: list[dict[str, Any]]) -> None:
+    if not isinstance(tools, list) or not tools or len(tools) > 32:
+        raise AIProviderError("Invalid tool definition set.")
+    for tool in tools:
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            raise AIProviderError("Invalid tool definition.")
+        if not isinstance(tool.get("parameters"), dict):
+            raise AIProviderError("Invalid tool parameter schema.")
+
+
+def _parse_openai_tool_calls(raw_calls: Any) -> tuple[AIModelToolCall, ...]:
+    if not isinstance(raw_calls, list) or len(raw_calls) > MAX_TOOL_CALLS:
+        raise AIProviderError("Provider returned an invalid number of tool calls.")
+    calls: list[AIModelToolCall] = []
+    for raw in raw_calls:
+        try:
+            function = raw["function"]
+            name = function["name"]
+            raw_arguments = function.get("arguments", "{}")
+            if not isinstance(name, str) or not name or not isinstance(raw_arguments, str):
+                raise ValueError
+            if len(raw_arguments.encode("utf-8")) > MAX_TOOL_ARGUMENT_BYTES:
+                raise ValueError
+            arguments = json.loads(raw_arguments)
+            if not isinstance(arguments, dict):
+                raise ValueError
+            call_id = raw.get("id")
+            if call_id is not None and not isinstance(call_id, str):
+                raise ValueError
+            calls.append(AIModelToolCall(name, arguments, call_id))
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise AIProviderError("Provider returned malformed tool arguments.") from exc
+    return tuple(calls)
+
+
+def _parse_gemini_tool_calls(parts: Any) -> tuple[AIModelToolCall, ...]:
+    if not isinstance(parts, list):
+        raise AIProviderError("Gemini returned an invalid response.")
+    calls: list[AIModelToolCall] = []
+    for part in parts:
+        if not isinstance(part, dict) or "functionCall" not in part:
+            continue
+        function = part["functionCall"]
+        if not isinstance(function, dict):
+            raise AIProviderError("Gemini returned malformed tool arguments.")
+        name = function.get("name")
+        arguments = function.get("args", {})
+        if not isinstance(name, str) or not name or not isinstance(arguments, dict):
+            raise AIProviderError("Gemini returned malformed tool arguments.")
+        try:
+            encoded = json.dumps(arguments, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise AIProviderError("Gemini returned malformed tool arguments.") from exc
+        if len(encoded) > MAX_TOOL_ARGUMENT_BYTES:
+            raise AIProviderError("Provider tool arguments are too large.")
+        calls.append(AIModelToolCall(name=name, arguments=arguments))
+        if len(calls) > MAX_TOOL_CALLS:
+            raise AIProviderError("Provider returned too many tool calls.")
+    return tuple(calls)
 
 
 class OpenAIProvider:
@@ -41,7 +134,7 @@ class OpenAIProvider:
         self.model = model.strip()
         self.timeout = timeout
 
-    def complete(self, system: str, user: str) -> AICompletion:
+    def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not self.api_key:
             raise AIProviderError("OpenAI is not configured.")
         try:
@@ -51,26 +144,77 @@ class OpenAIProvider:
                     "Authorization": f"Bearer {self.api_key}",
                     "Content-Type": "application/json",
                 },
-                json={
-                    "model": self.model,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "temperature": 0.2,
-                },
+                json=payload,
                 timeout=self.timeout,
             )
             response.raise_for_status()
             body = response.json()
-            text = body["choices"][0]["message"]["content"]
-            if not isinstance(text, str) or not text.strip():
-                raise AIProviderError("OpenAI returned an empty response.")
-            return AICompletion(text=text.strip(), provider=self.name, model=self.model)
+            if not isinstance(body, dict):
+                raise AIProviderError("OpenAI returned an invalid response.")
+            return body
         except AIProviderError:
             raise
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise AIProviderError("OpenAI request failed.") from exc
+
+    def complete(self, system: str, user: str) -> AICompletion:
+        body = self._post({
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.2,
+        })
+        try:
+            text = body["choices"][0]["message"]["content"]
+            if not isinstance(text, str) or not text.strip():
+                raise AIProviderError("OpenAI returned an empty response.")
+            return AICompletion(text=text.strip(), provider=self.name, model=self.model)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise AIProviderError("OpenAI returned an invalid response.") from exc
+
+    def complete_with_tools(
+        self, system: str, user: str, tools: list[dict[str, Any]]
+    ) -> AIToolCompletion:
+        _validate_tool_definitions(tools)
+        body = self._post({
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool["name"],
+                        "description": tool.get("description", ""),
+                        "parameters": tool["parameters"],
+                    },
+                }
+                for tool in tools
+            ],
+            "tool_choice": "auto",
+            "parallel_tool_calls": False,
+            "temperature": 0.1,
+        })
+        try:
+            message = body["choices"][0]["message"]
+            text = message.get("content")
+            if text is not None and not isinstance(text, str):
+                raise ValueError
+            calls = _parse_openai_tool_calls(message.get("tool_calls", []))
+            if not (text and text.strip()) and not calls:
+                raise ValueError
+            return AIToolCompletion(
+                text=text.strip() if isinstance(text, str) and text.strip() else None,
+                tool_calls=calls,
+                provider=self.name,
+                model=self.model,
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise AIProviderError("OpenAI returned an invalid tool response.") from exc
 
 
 class GeminiProvider:
@@ -85,7 +229,7 @@ class GeminiProvider:
         self.model = model.strip()
         self.timeout = timeout
 
-    def complete(self, system: str, user: str) -> AICompletion:
+    def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not self.api_key:
             raise AIProviderError("Gemini is not configured.")
         url = self.endpoint.format(model=self.model)
@@ -96,24 +240,70 @@ class GeminiProvider:
                     "x-goog-api-key": self.api_key,
                     "Content-Type": "application/json",
                 },
-                json={
-                    "systemInstruction": {"parts": [{"text": system}]},
-                    "contents": [{"role": "user", "parts": [{"text": user}]}],
-                    "generationConfig": {"temperature": 0.2},
-                },
+                json=payload,
                 timeout=self.timeout,
             )
             response.raise_for_status()
             body = response.json()
-            parts = body["candidates"][0]["content"]["parts"]
-            text = "".join(part.get("text", "") for part in parts)
-            if not text.strip():
-                raise AIProviderError("Gemini returned an empty response.")
-            return AICompletion(text=text.strip(), provider=self.name, model=self.model)
+            if not isinstance(body, dict):
+                raise AIProviderError("Gemini returned an invalid response.")
+            return body
         except AIProviderError:
             raise
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise AIProviderError("Gemini request failed.") from exc
+
+    def complete(self, system: str, user: str) -> AICompletion:
+        body = self._post({
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {"temperature": 0.2},
+        })
+        try:
+            parts = body["candidates"][0]["content"]["parts"]
+            text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+            if not text.strip():
+                raise AIProviderError("Gemini returned an empty response.")
+            return AICompletion(text=text.strip(), provider=self.name, model=self.model)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise AIProviderError("Gemini returned an invalid response.") from exc
+
+    def complete_with_tools(
+        self, system: str, user: str, tools: list[dict[str, Any]]
+    ) -> AIToolCompletion:
+        _validate_tool_definitions(tools)
+        declarations = [
+            {
+                "name": tool["name"],
+                "description": tool.get("description", ""),
+                "parameters": tool["parameters"],
+            }
+            for tool in tools
+        ]
+        body = self._post({
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "tools": [{"function_declarations": declarations}],
+            "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+            "generationConfig": {"temperature": 0.1},
+        })
+        try:
+            parts = body["candidates"][0]["content"]["parts"]
+            text = "".join(
+                part.get("text", "") for part in parts
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ).strip()
+            calls = _parse_gemini_tool_calls(parts)
+            if not text and not calls:
+                raise ValueError
+            return AIToolCompletion(
+                text=text or None,
+                tool_calls=calls,
+                provider=self.name,
+                model=self.model,
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise AIProviderError("Gemini returned an invalid tool response.") from exc
 
 
 class AIProviderRouter:
@@ -137,6 +327,18 @@ class AIProviderRouter:
                 raise
             return self.fallback.complete(system, user)
 
+    def complete_with_tools(
+        self, system: str, user: str, tools: list[dict[str, Any]]
+    ) -> AIToolCompletion | None:
+        if self.primary is None:
+            return None
+        try:
+            return self.primary.complete_with_tools(system, user, tools)
+        except AIProviderError:
+            if self.fallback is None:
+                raise
+            return self.fallback.complete_with_tools(system, user, tools)
+
 
 def build_provider_router(settings) -> AIProviderRouter:
     """Construct configured providers without exposing credentials to callers."""
@@ -157,8 +359,6 @@ def build_provider_router(settings) -> AIProviderRouter:
     primary = providers.get(primary_name)
     fallback = providers.get(fallback_name) if fallback_name != primary_name else None
     if primary is None:
-        # If only the secondary credential is configured, use it rather than
-        # silently disabling the external AI integration.
         primary = gemini if primary_name == "openai" else openai
     if fallback is primary:
         fallback = None
