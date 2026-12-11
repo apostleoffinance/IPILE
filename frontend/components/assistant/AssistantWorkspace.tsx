@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { postAssistantMessage, type AssistantHistoryTurn, type AssistantToolTrace } from "@/lib/api";
+import { getAssistantTools, postAssistantMessage, type AssistantHistoryTurn, type AssistantToolTrace } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type ChatMessage = {
@@ -79,7 +79,7 @@ export function AssistantWorkspace() {
   const [failedRequest, setFailedRequest] = useState<{ message: string; history: AssistantHistoryTurn[] } | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
-  const [toolsOpen, setToolsOpen] = useState<string | null>(null);
+  const [toolsOpen, setToolsOpen] = useState<string | null>(null);\n  const [availableTools, setAvailableTools] = useState<string[]>([]);
   const [showWelcome, setShowWelcome] = useState(true);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -89,7 +89,7 @@ export function AssistantWorkspace() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending, error]);
 
-  useEffect(() => () => recognitionRef.current?.stop(), []);
+  useEffect(() => () => recognitionRef.current?.stop(), []);\n\n  useEffect(() => {\n    let active = true;\n    getAssistantTools()\n      .then((catalog) => { if (active) setAvailableTools(catalog.tools.map((tool) => tool.name)); })\n      .catch(() => { /* The conversation endpoint remains authoritative if catalog metadata is unavailable. */ });\n    return () => { active = false; };\n  }, []);
 
   async function send(message: string, history = toHistory(messages), appendUser = true) {
     const clean = message.trim();
@@ -398,6 +398,22 @@ export function AssistantWorkspace() {
               <li className="flex gap-2"><Check className="h-3.5 w-3.5 shrink-0 text-accent" /> No transaction or allocation changes</li>
               <li className="flex gap-2"><Check className="h-3.5 w-3.5 shrink-0 text-accent" /> No direct access to your bank credentials</li>
             </ul>
+            <div className="mt-4 border-t border-line pt-3">
+              <p className="text-[11px] font-medium text-ink">
+                {availableTools.length ? `${availableTools.length} tools available for this role` : "Role-based tools"}
+              </p>
+              {availableTools.length ? (
+                <ul className="mt-2 space-y-1.5 text-[11px] text-muted">
+                  {availableTools.slice(0, 6).map((name) => (
+                    <li key={name} className="flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-accent" />
+                      {toolLabels[name] ?? name.replaceAll("_", " ")}
+                    </li>
+                  ))}
+                  {availableTools.length > 6 ? <li>+ {availableTools.length - 6} more</li> : null}
+                </ul>
+              ) : null}
+            </div>
           </section>
 
           <section className="rounded-2xl border border-line bg-surface p-5">
