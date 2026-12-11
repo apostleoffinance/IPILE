@@ -152,7 +152,6 @@ def test_external_provider_is_disabled_until_privacy_gateway():
     assert configured_ai_model(settings) is None
 
 
-
 def test_openai_structured_tool_call_adapter(monkeypatch):
     from app.services.ai_providers import OpenAIProvider
 
@@ -172,7 +171,10 @@ def test_openai_structured_tool_call_adapter(monkeypatch):
                             "type": "function",
                             "function": {
                                 "name": "preview_allocation",
-                                "arguments": '{"income_mode":"hypothetical","hypothetical_income":"250000"}',
+                                "arguments": (
+                                    '{"income_mode":"hypothetical",'
+                                    '"hypothetical_income":"250000"}'
+                                ),
                             },
                         }],
                     },
@@ -287,8 +289,8 @@ def test_openai_structured_tool_call_rejects_malformed_arguments(monkeypatch):
 
 def test_tool_call_router_falls_back_to_secondary_provider():
     from app.services.ai_providers import (
-        AIProviderRouter,
         AIProviderError,
+        AIProviderRouter,
         AIToolCompletion,
     )
 
@@ -324,7 +326,6 @@ def test_tool_call_router_falls_back_to_secondary_provider():
     assert fallback.calls == 1
 
 
-
 def test_gemini_schema_translates_nullable_json_schema_types():
     from app.services.ai_providers import _to_gemini_schema
 
@@ -341,3 +342,4 @@ def test_gemini_schema_translates_nullable_json_schema_types():
         "nullable": True,
     }
     assert "additionalProperties" not in converted
+}
