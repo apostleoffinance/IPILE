@@ -2,7 +2,7 @@ export type MoneyString = string;
 
 export function parseMoney(value: string): string {
   const text = value.trim();
-  if (!/^-?\\d+(\\.\\d{1,2})?$/.test(text)) {
+  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) {
     throw new Error("Amount must be a decimal string.");
   }
   const [whole, fraction = ""] = text.split(".");
@@ -31,7 +31,7 @@ export function formatMoney(value: string, currency = "NGN"): string {
   const integerIndex = parts.findIndex((part) => part.type === "integer");
   const groupSeparator = formatter.formatToParts(1000).find((part) => part.type === "group")?.value ?? ",";
   const decimalSeparator = formatter.formatToParts(1.1).find((part) => part.type === "decimal")?.value ?? ".";
-  const integer = whole.replace(/\\B(?=(\\d{3})+(?!\\d))/g, groupSeparator);
+  const integer = whole.replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator);
   const decimal = digits === 0 ? "" : decimalSeparator + fraction.slice(0, digits).padEnd(digits, "0");
   const prefix = integerIndex >= 0
     ? parts.slice(0, integerIndex).map((part) => part.value).join("")
@@ -57,7 +57,7 @@ export function moneyDelta(after: string, before: string): string {
   const cents = toCents(after) - toCents(before);
   const negative = cents < 0n;
   const absolute = negative ? -cents : cents;
-  return `${negative ? "-" : ""}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, "0")}`;
+  return \`${negative ? "-" : ""}${absolute / 100n}.${(absolute % 100n).toString().padStart(2, "0")}\`;
 }
 
 /**
@@ -65,7 +65,7 @@ export function moneyDelta(after: string, before: string): string {
  * to crash an entire page. Strict parsing remains available through formatMoney.
  */
 export function formatMoneySafe(value: unknown, currency = "NGN"): string {
-  if (typeof value !== "string" || !/^-?\\d+(\\.\\d{1,2})?$/.test(value.trim())) {
+  if (typeof value !== "string" || !/^-?\d+(\.\d{1,2})?$/.test(value.trim())) {
     return "—";
   }
   return formatMoney(value, currency);
