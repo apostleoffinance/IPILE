@@ -11,13 +11,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import HouseholdContext
 from app.core.config import get_settings
 from app.schemas.assistant import AssistantHistoryTurn
+from app.services.ai_engine import validate_response
 from app.services.ai_providers import (
     AIProviderError,
     AIProviderRouter,
     AIToolCompletion,
     build_provider_router,
 )
-from app.services.ai_engine import validate_response
 from app.services.assistant_tools import execute_assistant_tool, tool_catalog_for_role
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
