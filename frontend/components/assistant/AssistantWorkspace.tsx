@@ -116,6 +116,7 @@ export function AssistantWorkspace() {
       setMessages((current) => [...current, { id: makeId(), role: "user", content: clean }]);
     }
     setDraft("");
+    sendingRef.current = true;
     setSending(true);
     try {
       const response = await postAssistantMessage(clean, history);
@@ -136,6 +137,7 @@ export function AssistantWorkspace() {
       setError(messageText);
       setFailedRequest({ message: clean, history });
     } finally {
+      sendingRef.current = false;
       setSending(false);
       textareaRef.current?.focus();
     }
