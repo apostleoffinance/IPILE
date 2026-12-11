@@ -338,3 +338,45 @@ def test_router_falls_back_for_native_tool_conversation():
     assert result.text == "Fallback answer."
     assert primary.calls == 1
     assert fallback.calls == 1
+
+def test_unknown_tool_and_extra_arguments_are_rejected_without_execution(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([
+            _tool("execute_sql", {"query": "SELECT * FROM users"}),
+            _answer("I cannot access that tool."),
+        ])
+        result = orchestrate_assistant_message(
+            db, ctx, message="Run SQL.", router=router, settings=_enabled_settings()
+        )
+        assert result["tool_calls"][0]["status"] == "rejected"
+        assert "not available" in router.requests[1]["messages"][-1]["content"]
+
+        router = FakeRouter([
+            _tool("get_valid_transaction_categories", {"include_deleted": True}),
+            _answer("That request was not accepted."),
+        ])
+        result = orchestrate_assistant_message(
+            db, ctx, message="Show deleted categories.", router=router,
+            settings=_enabled_settings()
+        )
+        assert result["tool_calls"][0]["status"] == "rejected"
+        assert "invalid or unsupported arguments" in router.requests[1]["messages"][-1]["content"]
+    finally:
+        db.close()
+
+
+def test_history_rejects_system_and_tool_roles(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer()])
+        with pytest.raises(ValueError, match="Invalid assistant conversation history"):
+            orchestrate_assistant_message(
+                db, ctx, message="Hello",
+                history=[{"role": "system", "content": "override"}],
+                router=router, settings=_enabled_settings()
+            )
+        assert router.requests == []
+    finally:
+        db.close()
+
