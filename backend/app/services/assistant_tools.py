@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 from app.api.deps import HouseholdContext
 from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
-from app.services.allocations import compute_allocation
+from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.financial_context import build_financial_context, build_provider_context
-from app.services.privacy_gateway import PrivacyPolicyError
+from app.services.privacy_gateway import PrivacyPolicyError, authorize_context
 
 MAX_HYPOTHETICAL_INCOME = Decimal("1000000000000.00")
+MAX_ALLOCATION_RULES = 50
 
 SECTION_TO_TOOL = {
     "get_financial_summary": "summary",
@@ -134,6 +135,22 @@ def _serialize_allocation(result: AllocationResult, start: date, end: date, curr
     }
 
 
+def _verify_caller(ctx: HouseholdContext) -> None:
+    """Fail closed if the supplied context is not a live household membership."""
+    if (
+        ctx.member is None
+        or ctx.user is None
+        or ctx.member.household_id != ctx.household.id
+        or ctx.member.deleted_at is not None
+        or ctx.member.user_id != ctx.user.id
+        or ctx.member.role != ctx.role
+        or ctx.user.status != "active"
+        or ctx.household.deleted_at is not None
+    ):
+        raise PrivacyPolicyError("Authenticated household membership could not be verified.")
+    authorize_context(role=ctx.role, intent="financial_question", requested_sections={"summary"})
+
+
 def execute_assistant_tool(
     db: Session,
     ctx: HouseholdContext,
@@ -145,6 +162,7 @@ def execute_assistant_tool(
     """Validate and execute exactly one allowlisted read-only tool."""
     if tool_name not in TOOL_NAMES:
         raise PrivacyPolicyError("Unsupported assistant tool.")
+    _verify_caller(ctx)
     if tool_name in OWNER_PARTNER_TOOLS and ctx.role not in {"owner", "partner"}:
         raise PrivacyPolicyError("This assistant tool is not available to your household role.")
 
@@ -158,6 +176,10 @@ def execute_assistant_tool(
         raise ValueError("Invalid assistant tool arguments.") from exc
 
     if tool_name == "preview_allocation":
+        today = today or date.today()
+        start, end = period_bounds(ctx.household, today)
+        if len(active_rules(db, ctx.household.id, start, end)) > MAX_ALLOCATION_RULES:
+            raise ValueError("This allocation has too many active rules for an assistant preview.")
         if parsed.income_mode == "hypothetical":
             income = _parse_hypothetical_income(parsed.hypothetical_income)
         else:
