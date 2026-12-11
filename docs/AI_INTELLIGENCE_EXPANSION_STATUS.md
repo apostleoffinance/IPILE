@@ -16,7 +16,7 @@ The Conversational Financial Assistant is intended to become the universal IPÌL
 |---|---|---|---|
 | 1 | OpenAI + Gemini provider abstraction | complete | Local Ruff + 538 backend tests passed; operator confirmed Cloudflare Workers staging and Render deployment passed |
 | 2 | Privacy Gateway + Financial Context Engine | accepted_with_deferred_live_role_validation | Local privacy inspection, 549-test backend regression, Ruff, owner/partner staging and operator log review passed; member/viewer live-login validation remains deferred |
-| 3 | Deterministic financial calculations + governed model tool calling | in_progress | Keep provider calls disabled; complete deterministic tool runtime, structured tool-call integration and action confirmation safeguards |
+| 3 | Deterministic financial calculations + governed multi-turn assistant orchestration | implementation_complete_pending_validation | Keep provider calls disabled; validate the bounded read-only runtime, provider conversation adapters, role/tenant isolation and failure handling before merge |
 
 ## Phase 2 implementation notes
 
@@ -61,14 +61,19 @@ The diagnostic remains reproducible with `cd backend && python -m pytest tests/t
 
 ## Phase 3 implementation notes
 
-The first governed assistant-runtime slice is being implemented on `feat/phase-3-governed-assistant-runtime`.
+The governed multi-turn assistant runtime is implemented on `feat/phase3-assistant-orchestration`; local test and lint validation is pending.
 
 - `app/services/assistant_tools.py` defines a fixed read-only tool catalog and a server-side dispatcher. Tool names are allowlisted, arguments are validated with strict Pydantic models, and role checks are applied before dispatch.
 - Initial tools cover verified financial summary, Safe-to-Spend, budgets, obligations, savings funds/goals, allocation rules, visible accounts, categories and deterministic allocation preview.
 - Allocation preview calls the existing `compute_allocation` / `allocation_engine.allocate` path. It supports recognized income or an explicitly supplied hypothetical amount, uses Decimal arithmetic, returns provenance and funded/unfunded mandatory lines, and does not persist allocation runs, lines, rules, alerts or ledger entries.
 - `POST /api/v1/assistant/tools/execute` is limited to allowlisted read-only tools. There is no transaction-write or allocation-rule-write tool.
 - `GET /api/v1/assistant/tools` exposes only the tools available to the authenticated role.
-- External model tool-call integration, multi-turn orchestration, transaction draft extraction/confirmation and atomic allocation-rule confirmation remain subsequent Phase 3 work. The current text-completion adapters are not yet treated as a structured tool-calling runtime.
+- `POST /api/v1/assistant/message` accepts one user turn plus a bounded, client-carried history of user/assistant turns. Authentication, household and role are always derived server-side; history is untrusted context, never an authorization source. Conversation history is not persisted server-side in this milestone.
+- OpenAI and Gemini adapters translate native multi-turn tool conversations, including assistant tool-call messages and tool results. The provider router retains primary/fallback behavior.
+- The orchestration loop is bounded to four tool rounds and four total tool calls, uses role-filtered tool definitions, validates every proposed call through the existing allowlisted dispatcher, and returns a final assistant answer plus a minimal tool trace.
+- Tool results are privacy-sanitized and size-limited before being sent back to a provider. User messages and client-carried history are redacted for common PII patterns before provider submission. A per-user message rate limit is applied.
+- The endpoint is authenticated and provider-gated. It returns a retryable 503 while any of the three independent external-AI switches is false; no local mock answer is represented as a provider response.
+- The runtime is strictly read-only. Transaction draft extraction/confirmation, transaction writes, and atomic allocation-rule confirmation are explicitly outside this multi-turn orchestration milestone and remain future work.
 - No AI feature flags were changed. No external provider call is required for these deterministic tools.
 
 ## Phase 1 implementation notes
@@ -90,7 +95,7 @@ The first governed assistant-runtime slice is being implemented on `feat/phase-3
 - Operator confirmed Cloudflare Workers staging and Render deployment passed.
 - External-provider log inspection remains part of Phase 2's privacy acceptance gate.
 
-Phase 1 is recorded complete based on the reported verification. Phase 2 is in progress; Phase 3 remains queued.
+Phase 1 is recorded complete based on the reported verification. Phase 2 is accepted for continued Phase 3 engineering with deferred live-role validation and a closed provider rollout gate. Phase 3 orchestration implementation is pending local validation and merge.
 
 ## Implementation guardrails for the conversational assistant
 
