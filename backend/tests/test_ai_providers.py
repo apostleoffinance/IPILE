@@ -242,7 +242,7 @@ def test_gemini_structured_tool_call_adapter(monkeypatch):
     assert result.tool_calls[0].arguments == {}
     assert captured["headers"]["x-goog-api-key"] == "secret"
     assert "secret" not in captured["url"]
-    declaration = captured["json"]["tools"][0]["function_declarations"][0]
+    declaration = captured["json"]["tools"][0]["functionDeclarations"][0]
     assert declaration["name"] == "get_budgets"
     assert declaration["parameters"]["type"] == "OBJECT"
     assert "additionalProperties" not in declaration["parameters"]
