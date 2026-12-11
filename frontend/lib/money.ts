@@ -44,6 +44,22 @@ export function formatMoney(value: string, currency = "NGN"): string {
   return (negative ? "-" : "") + prefix + integer + decimal + suffix;
 }
 
+/** Subtracts decimal money strings without converting large balances to JS numbers. */
+export function moneyDelta(after: string, before: string): string {
+  const toCents = (value: string) => {
+    const normalized = parseMoney(value);
+    const negative = normalized.startsWith("-");
+    const absolute = negative ? normalized.slice(1) : normalized;
+    const [whole, fraction = "00"] = absolute.split(".");
+    const cents = BigInt(whole) * 100n + BigInt(fraction);
+    return negative ? -cents : cents;
+  };
+  const cents = toCents(after) - toCents(before);
+  const negative = cents < 0n;
+  const absolute = negative ? -cents : cents;
+  return (negative ? "-" : "") + (absolute / 100n).toString() + "." + (absolute % 100n).toString().padStart(2, "0");
+}
+
 /**
  * Formats API-provided amounts without allowing an absent or malformed value
  * to crash an entire page. Strict parsing remains available through formatMoney.
