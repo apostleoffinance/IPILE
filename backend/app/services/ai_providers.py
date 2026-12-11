@@ -221,7 +221,7 @@ class OpenAIProvider:
                     "function": {
                         "name": tool["name"],
                         "description": tool.get("description", ""),
-                        "parameters": _to_gemini_schema(tool["parameters"]),
+                        "parameters": tool["parameters"],
                     },
                 }
                 for tool in tools
