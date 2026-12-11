@@ -3,10 +3,10 @@ from fastapi import APIRouter
 from app.api.v1 import (
     accounts,
     ai,
-    assistant,
     alerts,
     allocations,
     analytics,
+    assistant,
     auth,
     automation,
     bank_connections,
