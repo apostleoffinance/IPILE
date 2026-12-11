@@ -1,4 +1,4 @@
-import { formatMoneySafe, formatNaira, parseMoney } from "./money";
+import { formatMoneySafe, formatNaira, moneyDelta, parseMoney } from "./money";
 
 function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
@@ -30,6 +30,14 @@ assert(formatMoneySafe(undefined) === "—", "safe formatter should handle undef
 assert(formatMoneySafe(null) === "—", "safe formatter should handle null");
 assert(formatMoneySafe(123) === "—", "safe formatter should handle non-string values");
 assert(formatMoneySafe("not-money") === "—", "safe formatter should handle malformed values");
+
+assert(moneyDelta("150.00", "100.00") === "50.00", "moneyDelta should subtract positive values");
+assert(moneyDelta("100.00", "150.00") === "-50.00", "moneyDelta should preserve negative results");
+assert(moneyDelta("-10.25", "5.10") === "-15.35", "moneyDelta should handle signed values");
+assert(
+  moneyDelta("999999999999999999999999.99", "999999999999999999999999.98") === "0.01",
+  "moneyDelta should retain cent precision for very large values",
+);
 
 let threw = false;
 try {
