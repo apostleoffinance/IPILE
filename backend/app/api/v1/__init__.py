@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     accounts,
     ai,
+    assistant,
     alerts,
     allocations,
     analytics,
@@ -72,6 +73,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(simulations.router)
 api_router.include_router(automation.router)
 api_router.include_router(ai.router)
+api_router.include_router(assistant.router)
 api_router.include_router(imports.router)
 api_router.include_router(gmail.router)
 api_router.include_router(gmail_reliability.router)

@@ -1,0 +1,199 @@
+from datetime import date
+
+import pytest
+
+from app.api.deps import HouseholdContext
+from app.models.member import HouseholdMember
+from app.models.user import User
+from app.services.assistant_tools import execute_assistant_tool, tool_catalog
+from app.services.privacy_gateway import PrivacyPolicyError
+from app.services.seed import SEED_OWNER_EMAIL, seed_household
+from tests.conftest import TestingSessionLocal, register
+
+
+def _owner_context():
+    db = TestingSessionLocal()
+    household = seed_household(db)
+    db.commit()
+    owner = db.query(User).filter(User.email == SEED_OWNER_EMAIL).first()
+    member = db.query(HouseholdMember).filter(
+        HouseholdMember.household_id == household.id,
+        HouseholdMember.user_id == owner.id,
+    ).first()
+    return db, HouseholdContext(user=owner, household=household, member=member, role="owner")
+
+
+def test_tool_catalog_is_static_and_contains_no_write_tools():
+    catalog = tool_catalog()
+    names = {item["name"] for item in catalog}
+    assert "preview_allocation" in names
+    assert "get_safe_to_spend" in names
+    assert all(
+        "create" not in name and "update" not in name and "delete" not in name
+        for name in names
+    )
+    assert all(item["parameters"]["additionalProperties"] is False for item in catalog)
+
+
+def test_hypothetical_allocation_preview_is_deterministic_and_non_persisting(client):
+    from app.models.allocation import AllocationLine, AllocationRule, AllocationRun
+
+    db, ctx = _owner_context()
+    try:
+        before = (
+            db.query(AllocationRule).count(),
+            db.query(AllocationRun).count(),
+            db.query(AllocationLine).count(),
+        )
+        first = execute_assistant_tool(
+            db,
+            ctx,
+            tool_name="preview_allocation",
+            arguments={"income_mode": "hypothetical", "hypothetical_income": "2000000.00"},
+            today=date(2026, 12, 11),
+        )
+        second = execute_assistant_tool(
+            db,
+            ctx,
+            tool_name="preview_allocation",
+            arguments={"income_mode": "hypothetical", "hypothetical_income": "2000000.00"},
+            today=date(2026, 12, 11),
+        )
+        after = (
+            db.query(AllocationRule).count(),
+            db.query(AllocationRun).count(),
+            db.query(AllocationLine).count(),
+        )
+        assert first == second
+        assert first["recognized_income"] == "2000000.00"
+        assert first["calculation"] == "IPILE_allocation_engine"
+        assert first["persisted"] is False
+        assert before == after
+    finally:
+        db.close()
+
+
+def test_preview_rejects_invalid_or_ambiguous_income_arguments(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="Provide a hypothetical"):
+            execute_assistant_tool(
+                db, ctx, tool_name="preview_allocation",
+                arguments={"income_mode": "hypothetical"},
+            )
+        with pytest.raises(ValueError, match="Do not provide"):
+            execute_assistant_tool(
+                db, ctx, tool_name="preview_allocation",
+                arguments={"income_mode": "recognized", "hypothetical_income": "1000"},
+            )
+        with pytest.raises(ValueError, match="between 0"):
+            execute_assistant_tool(
+                db, ctx, tool_name="preview_allocation",
+                arguments={"income_mode": "hypothetical", "hypothetical_income": "-1"},
+            )
+    finally:
+        db.close()
+
+
+def test_unknown_tools_and_role_escalation_are_rejected(client):
+    db, owner = _owner_context()
+    try:
+        with pytest.raises(PrivacyPolicyError):
+            execute_assistant_tool(db, owner, tool_name="execute_sql", arguments={})
+        viewer_user = User(
+            email="assistant-viewer@example.com",
+            password_hash="test-hash",
+            display_name="Assistant Viewer",
+            status="active",
+        )
+        db.add(viewer_user)
+        db.flush()
+        viewer_member = HouseholdMember(
+            household_id=owner.household.id,
+            user_id=viewer_user.id,
+            display_name="Assistant Viewer",
+            role="viewer",
+            relationship="other",
+            member_type="adult",
+        )
+        db.add(viewer_member)
+        db.commit()
+        viewer = HouseholdContext(
+            user=viewer_user, household=owner.household,
+            member=viewer_member, role="viewer",
+        )
+        with pytest.raises(PrivacyPolicyError):
+            execute_assistant_tool(
+                db, viewer, tool_name="preview_allocation",
+                arguments={"income_mode": "hypothetical", "hypothetical_income": "1000"},
+            )
+    finally:
+        db.close()
+
+
+
+def test_tool_execution_rejects_mismatched_role_context_and_extra_arguments(client):
+    db, owner = _owner_context()
+    try:
+        forged = HouseholdContext(
+            user=owner.user,
+            household=owner.household,
+            member=owner.member,
+            role="viewer",
+        )
+        with pytest.raises(PrivacyPolicyError, match="membership"):
+            execute_assistant_tool(
+                db, forged, tool_name="get_financial_summary", arguments={}
+            )
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db,
+                owner,
+                tool_name="get_financial_summary",
+                arguments={"include_everything": True},
+            )
+    finally:
+        db.close()
+
+
+def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
+    register(client, "assistant-tools@example.com")
+    catalog = client.get("/api/v1/assistant/tools")
+    assert catalog.status_code == 200
+    assert "preview_allocation" in {
+        item["name"] for item in catalog.json()["tools"]
+    }
+    preview = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={
+            "tool_name": "preview_allocation",
+            "arguments": {"income_mode": "hypothetical", "hypothetical_income": "500000"},
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["read_only"] is True
+    assert preview.json()["data"]["persisted"] is False
+
+    db = TestingSessionLocal()
+    try:
+        viewer = db.query(User).filter(User.email == "assistant-tools@example.com").first()
+        member = db.query(HouseholdMember).filter(
+            HouseholdMember.user_id == viewer.id
+        ).first()
+        member.role = "viewer"
+        db.commit()
+    finally:
+        db.close()
+
+    viewer_catalog = client.get("/api/v1/assistant/tools")
+    assert "preview_allocation" not in {
+        item["name"] for item in viewer_catalog.json()["tools"]
+    }
+    denied = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={
+            "tool_name": "preview_allocation",
+            "arguments": {"income_mode": "hypothetical", "hypothetical_income": "500000"},
+        },
+    )
+    assert denied.status_code == 403

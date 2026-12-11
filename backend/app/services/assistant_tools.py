@@ -1,0 +1,209 @@
+"""Allowlisted, read-only tools for the governed IPÌLẸ̀ assistant.
+
+The model may propose a tool name and JSON arguments. This module validates the
+name, role and arguments before dispatch. It never accepts arbitrary callables,
+SQL, URLs, shell commands or model-provided identifiers as executable code.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.orm import Session
+
+from app.api.deps import HouseholdContext
+from app.money import format_money, quantize_money
+from app.services.allocation_engine import AllocationResult
+from app.services.allocations import active_rules, compute_allocation, period_bounds
+from app.services.financial_context import build_financial_context, build_provider_context
+from app.services.privacy_gateway import PrivacyPolicyError, authorize_context
+
+MAX_HYPOTHETICAL_INCOME = Decimal("1000000000000.00")
+MAX_ALLOCATION_RULES = 50
+
+SECTION_TO_TOOL = {
+    "get_financial_summary": "summary",
+    "get_safe_to_spend": "summary",
+    "get_budgets": "budgets",
+    "get_upcoming_obligations": "obligations",
+    "get_savings_funds_and_goals": "savings_goals",
+    "get_allocation_rules": "allocations",
+    "get_visible_accounts": "accounts",
+    "get_valid_transaction_categories": "categories",
+}
+
+OWNER_PARTNER_TOOLS = frozenset({"get_safe_to_spend", "get_allocation_rules", "preview_allocation"})
+
+
+class EmptyArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AllocationPreviewArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    income_mode: Literal["recognized", "hypothetical"] = "recognized"
+    hypothetical_income: str | None = Field(default=None, max_length=32)
+
+
+TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "preview_allocation"))
+
+
+def tool_catalog() -> list[dict[str, Any]]:
+    """Return the fixed tool contract suitable for provider tool/function schemas."""
+    descriptions = {
+        "get_financial_summary": "Read verified household or member-visible financial summary.",
+        "get_safe_to_spend": "Read the deterministic household Safe-to-Spend calculation.",
+        "get_budgets": "Read budgets visible to the authenticated household role.",
+        "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
+        "get_savings_funds_and_goals": "Read visible savings funds and goals.",
+        "get_allocation_rules": "Read active household allocation rules and latest run.",
+        "get_visible_accounts": "Read accounts visible to the authenticated household role.",
+        "get_valid_transaction_categories": "Read household transaction categories.",
+        "preview_allocation": "Run a deterministic, non-persisting allocation preview.",
+    }
+    return [
+        {
+            "name": name,
+            "description": descriptions[name],
+            "parameters": (
+                {
+                    "type": "object",
+                    "properties": {
+                        "income_mode": {
+                            "type": "string",
+                            "enum": ["recognized", "hypothetical"],
+                        },
+                        "hypothetical_income": {
+                            "type": ["string", "null"],
+                            "description": "Required only when income_mode is hypothetical.",
+                        },
+                    },
+                    "additionalProperties": False,
+                }
+                if name == "preview_allocation"
+                else {"type": "object", "properties": {}, "additionalProperties": False}
+            ),
+        }
+        for name in sorted(TOOL_NAMES)
+    ]
+
+
+def _parse_hypothetical_income(raw: str | None) -> Decimal:
+    if raw is None:
+        raise ValueError("Provide a hypothetical income amount to preview this allocation.")
+    try:
+        amount = Decimal(raw)
+    except (InvalidOperation, TypeError) as exc:
+        raise ValueError("Hypothetical income must be a valid decimal amount.") from exc
+    if not amount.is_finite() or amount < 0 or amount > MAX_HYPOTHETICAL_INCOME:
+        raise ValueError("Hypothetical income must be between 0 and 1,000,000,000,000.")
+    return quantize_money(amount)
+
+
+def _serialize_allocation(result: AllocationResult, start: date, end: date, currency: str) -> dict:
+    return {
+        "period_start": start.isoformat(),
+        "period_end": end.isoformat(),
+        "currency": currency,
+        "recognized_income": format_money(result.recognized_income),
+        "total_allocated": format_money(result.total_allocated),
+        "surplus": format_money(result.surplus),
+        "lines": [
+            {
+                "name": line.name,
+                "requested": format_money(line.requested),
+                "allocated": format_money(line.amount),
+                "destination_type": line.destination_type,
+                "mandatory": line.mandatory,
+                "funded": line.funded,
+            }
+            for line in result.lines
+        ],
+        "unfunded_mandatory": [
+            {
+                "name": line.name,
+                "requested": format_money(line.requested),
+                "allocated": format_money(line.amount),
+            }
+            for line in result.unfunded_mandatory
+        ],
+        "calculation": "IPILE_allocation_engine",
+        "persisted": False,
+    }
+
+
+def _verify_caller(ctx: HouseholdContext) -> None:
+    """Fail closed if the supplied context is not a live household membership."""
+    if (
+        ctx.member is None
+        or ctx.user is None
+        or ctx.member.household_id != ctx.household.id
+        or ctx.member.deleted_at is not None
+        or ctx.member.user_id != ctx.user.id
+        or ctx.member.role != ctx.role
+        or ctx.user.status != "active"
+        or ctx.household.deleted_at is not None
+    ):
+        raise PrivacyPolicyError("Authenticated household membership could not be verified.")
+    authorize_context(role=ctx.role, intent="financial_question", requested_sections={"summary"})
+
+
+def execute_assistant_tool(
+    db: Session,
+    ctx: HouseholdContext,
+    *,
+    tool_name: str,
+    arguments: dict[str, Any] | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Validate and execute exactly one allowlisted read-only tool."""
+    if tool_name not in TOOL_NAMES:
+        raise PrivacyPolicyError("Unsupported assistant tool.")
+    _verify_caller(ctx)
+    if tool_name in OWNER_PARTNER_TOOLS and ctx.role not in {"owner", "partner"}:
+        raise PrivacyPolicyError("This assistant tool is not available to your household role.")
+
+    raw_args = arguments or {}
+    try:
+        if tool_name == "preview_allocation":
+            parsed = AllocationPreviewArguments.model_validate(raw_args)
+        else:
+            parsed = EmptyArguments.model_validate(raw_args)
+    except ValidationError as exc:
+        raise ValueError("Invalid assistant tool arguments.") from exc
+
+    if tool_name == "preview_allocation":
+        today = today or date.today()
+        start, end = period_bounds(ctx.household, today)
+        if len(active_rules(db, ctx.household.id, start, end)) > MAX_ALLOCATION_RULES:
+            raise ValueError("This allocation has too many active rules for an assistant preview.")
+        if parsed.income_mode == "hypothetical":
+            income = _parse_hypothetical_income(parsed.hypothetical_income)
+        else:
+            if parsed.hypothetical_income is not None:
+                raise ValueError("Do not provide hypothetical_income in recognized mode.")
+            income = None
+        period, result = compute_allocation(
+            db,
+            ctx.household,
+            today=today,
+            income_override=income,
+        )
+        start, end = period
+        return _serialize_allocation(result, start, end, ctx.household.base_currency)
+
+    section = SECTION_TO_TOOL[tool_name]
+    context = build_financial_context(
+        db,
+        ctx,
+        intent="financial_question",
+        sections={section},
+        today=today,
+    )
+    safe_context = build_provider_context(context)
+    if tool_name == "get_safe_to_spend" and ctx.role not in {"owner", "partner"}:
+        raise PrivacyPolicyError("Safe-to-Spend is not available for this role.")
+    return safe_context["facts"]
