@@ -394,3 +394,26 @@ def test_orchestration_rejects_unverified_financial_amounts(client):
     finally:
         db.close()
 
+def test_assistant_message_endpoint_returns_governed_response(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.assistant_runtime.get_settings", _enabled_settings
+    )
+    monkeypatch.setattr(
+        "app.services.assistant_runtime.build_provider_router",
+        lambda settings: FakeRouter([_answer("Your finances are ready to review.")]),
+    )
+    register(client, "assistant-runtime-success@example.com")
+    response = client.post(
+        "/api/v1/assistant/message",
+        json={
+            "message": "What can you help me review?",
+            "history": [{"role": "user", "content": "I am planning my budget."}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["answer"] == "Your finances are ready to review."
+    assert body["read_only"] is True
+    assert body["provider"] == "openai"
+    assert body["turns"] == 1
+
