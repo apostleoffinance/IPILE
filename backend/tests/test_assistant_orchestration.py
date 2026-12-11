@@ -380,3 +380,17 @@ def test_history_rejects_system_and_tool_roles(client):
     finally:
         db.close()
 
+def test_orchestration_rejects_unverified_financial_amounts(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer("Your balance is 999.99.")])
+        with pytest.raises(
+            AssistantRuntimeError, match="unverified financial amount"
+        ):
+            orchestrate_assistant_message(
+                db, ctx, message="What is my balance?", router=router,
+                settings=_enabled_settings()
+            )
+    finally:
+        db.close()
+
