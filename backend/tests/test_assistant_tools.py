@@ -164,6 +164,18 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     assert "preview_allocation" in {
         item["name"] for item in catalog.json()["tools"]
     }
+    assert "get_financial_intelligence" in {
+        item["name"] for item in catalog.json()["tools"]
+    }
+    intelligence = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={"tool_name": "get_financial_intelligence", "arguments": {}},
+    )
+    assert intelligence.status_code == 200, intelligence.text
+    assert intelligence.json()["read_only"] is True
+    assert intelligence.json()["data"]["intelligence"]["financial_health"]["source"] == (
+        "IPILE_deterministic_health_engine"
+    )
     preview = client.post(
         "/api/v1/assistant/tools/execute",
         json={
