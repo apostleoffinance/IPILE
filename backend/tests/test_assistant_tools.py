@@ -5,7 +5,7 @@ import pytest
 from app.api.deps import HouseholdContext
 from app.models.member import HouseholdMember
 from app.models.user import User
-from app.services.assistant_tools import execute_assistant_tool, tool_catalog
+from app.services.assistant_tools import execute_assistant_tool, tool_catalog, tool_catalog_for_role
 from app.services.privacy_gateway import PrivacyPolicyError
 from app.services.seed import SEED_OWNER_EMAIL, seed_household
 from tests.conftest import TestingSessionLocal, register
@@ -264,9 +264,7 @@ def test_financial_intelligence_tool_is_not_available_to_viewer(client):
             member=viewer_member, role="viewer",
         )
         assert "get_financial_intelligence" not in {
-            item["name"] for item in __import__(
-                "app.services.assistant_tools", fromlist=["tool_catalog_for_role"]
-            ).tool_catalog_for_role("viewer")
+            item["name"] for item in tool_catalog_for_role("viewer")
         }
         with pytest.raises(PrivacyPolicyError):
             execute_assistant_tool(
