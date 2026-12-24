@@ -28,6 +28,7 @@ def test_tool_catalog_is_static_and_contains_no_write_tools():
     names = {item["name"] for item in catalog}
     assert "preview_allocation" in names
     assert "get_safe_to_spend" in names
+    assert "get_financial_intelligence" in names
     assert all(
         "create" not in name and "update" not in name and "delete" not in name
         for name in names
@@ -197,3 +198,79 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
         },
     )
     assert denied.status_code == 403
+
+
+
+def test_financial_intelligence_tool_returns_grounded_health_and_cash_flow_without_writes(client):
+    from app.models.analytics import FinancialScore
+
+    db, ctx = _owner_context()
+    try:
+        scores_before = db.query(FinancialScore).filter(
+            FinancialScore.household_id == ctx.household.id
+        ).count()
+        result = execute_assistant_tool(
+            db,
+            ctx,
+            tool_name="get_financial_intelligence",
+            arguments={},
+            today=date(2026, 12, 11),
+        )
+        scores_after = db.query(FinancialScore).filter(
+            FinancialScore.household_id == ctx.household.id
+        ).count()
+
+        assert result["intelligence"]["financial_health"]["source"] == (
+            "IPILE_deterministic_health_engine"
+        )
+        assert result["intelligence"]["financial_health"]["label"] in {
+            "Healthy", "Watch", "Strained", "Critical"
+        }
+        assert result["intelligence"]["cash_flow"]["source"] == (
+            "IPILE_period_activity_engine"
+        )
+        assert result["intelligence"]["cash_flow"]["period_start"]
+        assert result["intelligence"]["cash_flow"]["period_end"] == "2026-12-11"
+        assert result["intelligence"]["calculation_policy"]["read_only"] is True
+        assert result["intelligence"]["calculation_policy"]["persisted"] is False
+        assert scores_before == scores_after
+    finally:
+        db.close()
+
+
+def test_financial_intelligence_tool_is_not_available_to_viewer(client):
+    db, owner = _owner_context()
+    try:
+        viewer_user = User(
+            email="assistant-intelligence-viewer@example.com",
+            password_hash="test-hash",
+            display_name="Assistant Intelligence Viewer",
+            status="active",
+        )
+        db.add(viewer_user)
+        db.flush()
+        viewer_member = HouseholdMember(
+            household_id=owner.household.id,
+            user_id=viewer_user.id,
+            display_name="Assistant Intelligence Viewer",
+            role="viewer",
+            relationship="other",
+            member_type="adult",
+        )
+        db.add(viewer_member)
+        db.commit()
+        viewer = HouseholdContext(
+            user=viewer_user, household=owner.household,
+            member=viewer_member, role="viewer",
+        )
+        assert "get_financial_intelligence" not in {
+            item["name"] for item in __import__(
+                "app.services.assistant_tools", fromlist=["tool_catalog_for_role"]
+            ).tool_catalog_for_role("viewer")
+        }
+        with pytest.raises(PrivacyPolicyError):
+            execute_assistant_tool(
+                db, viewer, tool_name="get_financial_intelligence", arguments={}
+            )
+    finally:
+        db.close()
