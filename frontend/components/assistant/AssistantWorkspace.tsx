@@ -45,12 +45,13 @@ type SpeechWindow = Window & {
 
 const suggestedPrompts = [
   { icon: Wallet, label: "Safe to spend", prompt: "How much is safe to spend right now, and what affects it?" },
-  { icon: Sparkles, label: "Financial overview", prompt: "Give me a concise overview of my household finances." },
+  { icon: Sparkles, label: "Financial overview", prompt: "Give me a concise overview of my household finances, including financial health and cash flow." },
   { icon: CircleHelp, label: "Upcoming obligations", prompt: "What obligations are coming up, and which need attention?" },
 ];
 
 const toolLabels: Record<string, string> = {
   get_financial_summary: "Household financial summary",
+  get_financial_intelligence: "Financial health and cash-flow intelligence",
   get_safe_to_spend: "Safe to Spend",
   get_budgets: "Budgets",
   get_upcoming_obligations: "Upcoming obligations",
