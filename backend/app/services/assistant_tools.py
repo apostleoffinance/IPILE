@@ -18,13 +18,19 @@ from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.financial_context import build_financial_context, build_provider_context
-from app.services.privacy_gateway import PrivacyPolicyError, authorize_context
+from app.services.financial_intelligence_context import build_financial_intelligence
+from app.services.privacy_gateway import (
+    PrivacyPolicyError,
+    authorize_context,
+    sanitize_provider_context,
+)
 
 MAX_HYPOTHETICAL_INCOME = Decimal("1000000000000.00")
 MAX_ALLOCATION_RULES = 50
 
 SECTION_TO_TOOL = {
     "get_financial_summary": "summary",
+    "get_financial_intelligence": "summary",
     "get_safe_to_spend": "summary",
     "get_budgets": "budgets",
     "get_upcoming_obligations": "obligations",
@@ -34,7 +40,9 @@ SECTION_TO_TOOL = {
     "get_valid_transaction_categories": "categories",
 }
 
-OWNER_PARTNER_TOOLS = frozenset({"get_safe_to_spend", "get_allocation_rules", "preview_allocation"})
+OWNER_PARTNER_TOOLS = frozenset({
+    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "preview_allocation"
+})
 
 
 class EmptyArguments(BaseModel):
@@ -55,6 +63,7 @@ def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
+        "get_financial_intelligence": "Read the deterministic household financial health assessment and current-period cash-flow intelligence, with source and period provenance.",
         "get_safe_to_spend": "Read the deterministic household Safe-to-Spend calculation.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
@@ -206,6 +215,12 @@ def execute_assistant_tool(
     safe_context = build_provider_context(context)
     if tool_name == "get_safe_to_spend" and ctx.role not in {"owner", "partner"}:
         raise PrivacyPolicyError("Safe-to-Spend is not available for this role.")
+    if tool_name == "get_financial_intelligence":
+        intelligence = build_financial_intelligence(db, ctx.household, today=today)
+        return sanitize_provider_context({
+            "financial_context": safe_context["facts"],
+            "intelligence": intelligence,
+        })
     return safe_context["facts"]
 
 
