@@ -14,6 +14,11 @@ class SafeToSpendComponents(BaseModel):
     sinking_fund_requirements: MoneySigned
     protected_savings: MoneySigned
     protected_cash_held: MoneySigned
+    remaining_mandatory_allocations: MoneySigned
+    future_unfunded_obligations: MoneySigned
+    horizon_unfunded_obligations: MoneySigned
+    horizon_sinking_fund_requirements: MoneySigned
+    horizon_upcoming_bills: MoneySigned
     pending_transactions: MoneySigned
 
 
