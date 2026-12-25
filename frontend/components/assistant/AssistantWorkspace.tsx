@@ -390,7 +390,7 @@ export function AssistantWorkspace() {
                 aria-label="Your message"
                 rows={2}
                 maxLength={4000}
-                disabled={sending}
+                disabled={sending || listening}
                 className="max-h-36 min-h-[52px] flex-1 resize-y bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-muted/80 disabled:opacity-60"
               />
               <div className="flex items-center gap-1">
