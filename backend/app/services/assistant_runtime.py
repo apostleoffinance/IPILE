@@ -31,6 +31,7 @@ MAX_TOTAL_TOOL_CALLS = 4
 MAX_HISTORY_TURNS = 12
 MAX_MESSAGE_CHARS = 4_000
 MAX_TOOL_RESULT_BYTES = 12_000
+MAX_PREFETCH_TOOLS = 4
 
 SYSTEM_PROMPT = """You are IPÌLẸ̀ Intelligence, a careful household-finance assistant.
 Use only the verified results returned by the available IPÌLẸ̀ tools for financial
@@ -148,6 +149,35 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
             )
 
 
+def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
+    """Deterministically prefetch the authoritative tool for high-confidence intents."""
+    text = message.casefold()
+    if re.search(r"\\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\\b", text):
+        return [("get_financial_health", {})]
+    if re.search(r"\\b(simulate|what happens if|what if)\\b", text) and re.search(r"\\b(spend|expense|purchase|pay|receive|income)\\b", text):
+        amount_match = re.search(r"(?:₦|ngn\\s*)?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", message, flags=re.IGNORECASE)
+        if amount_match:
+            scenario = "income" if re.search(r"\\b(receive|income)\\b", text) else "expense"
+            return [("simulate_safe_to_spend", {
+                "scenario_type": scenario,
+                "amount": amount_match.group(1).replace(",", ""),
+            })]
+    if re.search(r"\\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\\b", text):
+        return [("get_safe_to_spend", {})]
+    if re.search(r"\\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\\b", text):
+        return [("get_financial_intelligence", {})]
+    if re.search(r"\\b(commitments|upcoming bills|financial obligations|mandatory allocations|savings contributions)\\b", text):
+        if role in {"owner", "partner"}:
+            return [
+                ("get_upcoming_obligations", {}),
+                ("get_safe_to_spend", {}),
+                ("get_allocation_rules", {}),
+                ("get_savings_funds_and_goals", {}),
+            ]
+        return [("get_upcoming_obligations", {})]
+    return []
+
+
 def _safe_message(value: str) -> str:
     safe = sanitize_provider_context(value)
     if not isinstance(safe, str) or not safe.strip():
@@ -209,6 +239,56 @@ def orchestrate_assistant_message(
     verified_tool_facts: list[dict[str, Any]] = []
     executed_calls = 0
 
+    # Prefetch high-confidence financial intents through the same allowlisted,
+    # role-checked deterministic tools used by provider-requested calls. This
+    # prevents a language model from routing a health question to an unrelated
+    # obligations or summary tool.
+    routed = _route_financial_intent(message, ctx.role)[:MAX_PREFETCH_TOOLS]
+    for index, (tool_name, arguments) in enumerate(routed, start=1):
+        call_id = f"ipile_prefetch_{index}"
+        try:
+            result = execute_assistant_tool(
+                db, ctx, tool_name=tool_name, arguments=arguments
+            )
+            safe_result = sanitize_provider_context(result)
+            if not isinstance(safe_result, dict):
+                raise AssistantRuntimeError("Tool result failed privacy validation.")
+            encoded = json.dumps(
+                safe_result, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+            if len(encoded) > MAX_TOOL_RESULT_BYTES:
+                tool_content = {"status": "rejected", "error": "The verified result is too large."}
+                traces.append({"tool_name": tool_name, "status": "rejected"})
+            else:
+                tool_content = {"status": "success", "data": safe_result}
+                verified_tool_facts.append(safe_result)
+                traces.append({"tool_name": tool_name, "status": "success"})
+        except PrivacyPolicyError:
+            tool_content = {"status": "rejected", "error": "This tool is not available for your role or scope."}
+            traces.append({"tool_name": tool_name, "status": "rejected"})
+        except ValueError:
+            tool_content = {"status": "rejected", "error": "The tool request contained invalid or unsupported arguments."}
+            traces.append({"tool_name": tool_name, "status": "rejected"})
+        messages.append({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": call_id,
+                "type": "function",
+                "function": {
+                    "name": tool_name,
+                    "arguments": json.dumps(arguments, separators=(",", ":")),
+                },
+            }],
+        })
+        messages.append({
+            "role": "tool",
+            "tool_call_id": call_id,
+            "name": tool_name,
+            "content": json.dumps(tool_content, separators=(",", ":"), ensure_ascii=False),
+        })
+        executed_calls += 1
+
     for turn in range(1, MAX_TOOL_ROUNDS + 2):
         completion: AIToolCompletion | None = router.complete_with_tool_messages(
             SYSTEM_PROMPT, messages, tools
@@ -228,11 +308,10 @@ def orchestrate_assistant_message(
                 # A grounding-policy failure is not an infrastructure outage.
                 # Return a safe, actionable clarification instead of surfacing 502.
                 answer = (
-                    "I can't confirm that there are no financial commitments from the "
-                    "records returned for this question. An empty or missing section is "
-                    "not enough to rule out bills, obligations, mandatory allocations, "
-                    "or savings contributions. Please check the relevant Money and Plan "
-                    "records before treating the remaining balance as discretionary."
+                    "I can't verify that conclusion from the records returned. "
+                    "A missing or empty data section does not prove that the relevant "
+                    "financial item is zero or absent. Please review the specific Money "
+                    "and Plan records before making a spending decision."
                 )
             try:
                 validate_response(answer, {"verified_tool_results": verified_tool_facts})
