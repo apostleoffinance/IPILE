@@ -9,11 +9,13 @@ export type SpeechResult = {
  * each event to the draft, which duplicates earlier recognition hypotheses.
  */
 export function composeVoiceDraft(baseDraft: string, results: SpeechResult[]): string {
-  const finalTranscript = results
-    .filter((result) => result.isFinal)
+  // Keep finalized segments and the latest interim hypothesis visible while
+  // dictation is active. The browser replaces interim hypotheses as recognition
+  // improves; composing from the current result list avoids duplicate words.
+  const transcript = results
     .map((result) => result.transcript.trim())
     .filter(Boolean)
     .join(" ");
   const base = baseDraft.trim();
-  return [base, finalTranscript].filter(Boolean).join(" ");
+  return [base, transcript].filter(Boolean).join(" ");
 }
