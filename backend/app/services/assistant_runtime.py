@@ -56,7 +56,11 @@ not establish absence in another. State "not found in the returned data" or
 confirm no active records. Distinguish zero from missing, unavailable, and
 not-applicable values. For financial health, report the
 score status and assessment coverage; identify not-applicable and insufficient-data
-components separately. A provisional score is not a complete assessment. Do not
+components separately. A provisional score is not a complete assessment.
+When the score status is provisional, qualify the label in the first sentence
+(for example, "Provisional assessment: 100, currently labelled Healthy, with
+70% assessment coverage"). Never headline a provisional score as simply
+"Healthy" or imply the household has been fully assessed. Do not
 describe cash or Safe-to-Spend as total assets or net worth. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
 missing deductions or claim that all liquid cash is safe to spend. When the user
