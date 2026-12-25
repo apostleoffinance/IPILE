@@ -27,11 +27,21 @@ test("typed draft is preserved without repeating prior voice hypotheses", () => 
   );
 });
 
-test("interim-only recognition results are not submitted as final transcript", () => {
+test("interim recognition hypotheses are visible while dictation is active", () => {
   assert.equal(
     composeVoiceDraft("Existing draft", [
       { isFinal: false, transcript: "What is the family's" },
     ]),
-    "Existing draft",
+    "Existing draft What is the family's",
+  );
+});
+
+test("updated interim hypotheses replace earlier partial wording", () => {
+  assert.equal(
+    composeVoiceDraft("", [
+      { isFinal: true, transcript: "What if I receive" },
+      { isFinal: false, transcript: "another one million naira" },
+    ]),
+    "What if I receive another one million naira",
   );
 });
