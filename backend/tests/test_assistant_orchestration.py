@@ -493,3 +493,20 @@ def test_ungrounded_absence_claim_returns_safe_answer_instead_of_service_error(c
         assert "bills" in result["answer"].lower()
     finally:
         db.close()
+
+
+
+def test_absence_claim_patterns_cover_conversational_no_commitments_summary():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims(
+            "Therefore, you do not have any mandatory financial commitments, upcoming bills, or savings contributions to consider.",
+            [],
+        )
+
+
+def test_absence_claim_patterns_cover_there_are_also_no_savings_funds():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims(
+            "There are also no active savings funds or goals requiring contributions.",
+            [],
+        )
