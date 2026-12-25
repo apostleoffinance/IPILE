@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { getAssistantTools, postAssistantMessage, type AssistantHistoryTurn, type AssistantToolTrace } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { composeVoiceDraft } from "@/lib/assistantVoice";
 
 type ChatMessage = {
   id: string;
@@ -27,11 +28,16 @@ type ChatMessage = {
 
 };
 
+type SpeechRecognitionResultLike = {
+  0: { transcript: string };
+  isFinal: boolean;
+};
+
 type SpeechRecognitionLike = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -86,6 +92,7 @@ export function AssistantWorkspace() {
   const [showWelcome, setShowWelcome] = useState(true);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseDraftRef = useRef("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -160,11 +167,22 @@ export function AssistantWorkspace() {
       recognition.lang = "en-NG";
       recognition.interimResults = false;
       recognition.continuous = false;
+      // Keep text already typed before dictation, but replace the voice portion
+      // with the latest complete result list. SpeechRecognition can emit more
+      // than one onresult event for a single utterance; appending each event
+      // duplicates earlier hypotheses.
+      voiceBaseDraftRef.current = draft.trim();
       recognition.onresult = (event) => {
-        const transcript = event.results[event.resultIndex]?.[0]?.transcript?.trim();
-        if (transcript) {
-          setDraft((current) => current.trim() ? `${current.trim()} ${transcript}` : transcript);
-          setVoiceNotice("Transcript added. Review and edit it before sending.");
+        const nextDraft = composeVoiceDraft(
+          voiceBaseDraftRef.current,
+          Array.from(event.results).map((result) => ({
+            isFinal: result.isFinal,
+            transcript: result[0]?.transcript ?? "",
+          })),
+        );
+        if (nextDraft !== voiceBaseDraftRef.current) {
+          setDraft(nextDraft);
+          setVoiceNotice("Transcript ready. Review and edit it before sending.");
         }
       };
       recognition.onerror = (event) => {
@@ -372,7 +390,7 @@ export function AssistantWorkspace() {
                 aria-label="Your message"
                 rows={2}
                 maxLength={4000}
-                disabled={sending}
+                disabled={sending || listening}
                 className="max-h-36 min-h-[52px] flex-1 resize-y bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-muted/80 disabled:opacity-60"
               />
               <div className="flex items-center gap-1">

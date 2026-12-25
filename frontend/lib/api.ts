@@ -596,9 +596,11 @@ async function parseResponse<T>(response: Response): Promise<T> {
                 ? "Some of the information needs attention. Check the fields and try again."
                 : response.status === 429
                   ? "You're trying that a little too often. Please wait a moment and try again."
-                  : response.status >= 500
-                    ? "IPÌLẸ̀ is temporarily unavailable. Please try again in a moment."
-                    : safeDetail ?? "We couldn't complete that request. Please check your details and try again.";
+                  : response.status === 502
+                    ? "I couldn't safely verify that answer against your household records. Please rephrase the question or try again."
+                    : response.status >= 500
+                      ? "IPÌLẸ̀ is temporarily unavailable. Please try again in a moment."
+                      : safeDetail ?? "We couldn't complete that request. Please check your details and try again.";
 
     // Only surface concise, expected client-side validation messages.
     if (response.status >= 400 && response.status < 500 && safeDetail) {

@@ -46,14 +46,31 @@ when present in the verified results. If a tool is rejected, respect the denial
 and explain that the requested information or action is unavailable.
 Never infer that a household has no obligations, bills, allocations, debts, savings
 plans, or investments merely because a section is absent, empty, or unavailable.
-State "not found in the returned data" or "not assessed" unless a verified tool
-explicitly establishes zero or confirms no active records. Distinguish zero from
-missing, unavailable, and not-applicable values. For financial health, report the
+Before stating that there are no obligations or bills, verify the obligations tool
+and the Safe-to-Spend bill components. Before stating there are no mandatory
+allocations, verify allocation rules and remaining mandatory allocations. Before
+stating there are no savings funds, goals, or contributions, verify savings funds
+and goals together with sinking-fund requirements. Evidence for one domain does
+not establish absence in another. State "not found in the returned data" or
+"not assessed" unless the relevant verified tools explicitly establish zero or
+confirm no active records. Distinguish zero from missing, unavailable, and
+not-applicable values. For financial health, report the
 score status and assessment coverage; identify not-applicable and insufficient-data
-components separately. A provisional score is not a complete assessment. Do not
+components separately. A provisional score is not a complete assessment.
+When the score status is provisional, qualify the label in the first sentence
+(for example, "Provisional assessment: 100, currently labelled Healthy, with
+70% assessment coverage"). Never headline a provisional score as simply
+"Healthy" or imply the household has been fully assessed. Do not
 describe cash or Safe-to-Spend as total assets or net worth. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
-missing deductions or claim that all liquid cash is safe to spend."""
+missing deductions or claim that all liquid cash is safe to spend. When the user
+asks for a breakdown, enumerate every component returned by the Safe-to-Spend
+tool, including explicit zero values; do not omit components because they are
+zero. Distinguish protected savings from protected cash actually deducted,
+expected income from cash already held, and period values from the 90-day
+forecast. If a requested component is absent, say it was not returned or not
+assessed rather than assuming zero. Explain current, period, and forecast totals
+separately and do not call any one of them total net worth."""
 
 
 class AssistantRuntimeUnavailable(RuntimeError):
@@ -93,28 +110,35 @@ def _verified_zero_components(tool_facts: list[dict[str, Any]], *keys: str) -> b
 
 
 def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> None:
-    """Fail closed on broad 'none/no commitments' claims without matching verified facts."""
+    """Reject broad absence claims unless each named domain is independently verified."""
+    def empty_savings_goals() -> bool:
+        return any(
+            isinstance(result.get("savings_goals"), dict)
+            and isinstance(result["savings_goals"].get("funds"), list)
+            and not result["savings_goals"]["funds"]
+            and isinstance(result["savings_goals"].get("goals"), list)
+            and not result["savings_goals"]["goals"]
+            for result in tool_facts
+        )
+
     checks = (
-        (r"\bno\s+(?:upcoming\s+)?(?:financial\s+)?commitments\b",
+        # A combined obligations-and-bills claim requires evidence for both.
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b.*?\b(?:or\s+)?bills\b",
+         lambda: _verified_empty_section(tool_facts, "obligations")
+         and _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b",
+         lambda: _verified_empty_section(tool_facts, "obligations")),
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?bills\b",
+         lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:mandatory\s+)?(?:financial\s+)?commitments\b",
          lambda: _verified_empty_section(tool_facts, "obligations")
          and _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")
          and _verified_zero_components(tool_facts, "remaining_mandatory_allocations")
          and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
-        (r"\bno\s+obligations\b",
-         lambda: _verified_empty_section(tool_facts, "obligations")),
-        (r"\bno\s+(?:upcoming\s+)?bills\b",
-         lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
-        (r"\bno\s+mandatory\s+allocations\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+mandatory\s+allocations\b",
          lambda: _verified_zero_components(tool_facts, "remaining_mandatory_allocations")),
-        (r"\bno\s+(?:required\s+)?savings\s+contributions\b",
-         lambda: any(
-             isinstance(result.get("savings_goals"), dict)
-             and isinstance(result["savings_goals"].get("funds"), list)
-             and not result["savings_goals"]["funds"]
-             and isinstance(result["savings_goals"].get("goals"), list)
-             and not result["savings_goals"]["goals"]
-             for result in tool_facts
-         )
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:active\s+)?savings\s+(?:funds|goals|contributions)\b|\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+active\s+savings\s+funds\s+or\s+goals\b",
+         lambda: empty_savings_goals()
          and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
     )
     for pattern, verified in checks:
@@ -198,13 +222,27 @@ def orchestrate_assistant_message(
             answer = sanitize_provider_context(completion.text)
             if not isinstance(answer, str) or not answer.strip():
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
-            _validate_absence_claims(answer, verified_tool_facts)
+            try:
+                _validate_absence_claims(answer, verified_tool_facts)
+            except AssistantRuntimeError:
+                # A grounding-policy failure is not an infrastructure outage.
+                # Return a safe, actionable clarification instead of surfacing 502.
+                answer = (
+                    "I can't confirm that there are no financial commitments from the "
+                    "records returned for this question. An empty or missing section is "
+                    "not enough to rule out bills, obligations, mandatory allocations, "
+                    "or savings contributions. Please check the relevant Money and Plan "
+                    "records before treating the remaining balance as discretionary."
+                )
             try:
                 validate_response(answer, {"verified_tool_results": verified_tool_facts})
-            except ValueError as exc:
-                raise AssistantRuntimeError(
-                    "The assistant response included an unverified financial amount."
-                ) from exc
+            except ValueError:
+                answer = (
+                    "I couldn't verify every financial figure in the draft answer against "
+                    "the household records returned, so I won't present those figures as "
+                    "facts. Please retry the question or review the relevant financial "
+                    "records directly."
+                )
             return {
                 "answer": answer[:8_000],
                 "provider": completion.provider,
