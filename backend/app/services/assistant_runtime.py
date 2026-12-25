@@ -193,7 +193,7 @@ def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str
                 "scenario_type": scenario,
                 "amount": amount,
             })]
-    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\b", text):
+    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
     if re.search(r"\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\b", text):
         return [("get_financial_intelligence", {})]
@@ -238,6 +238,46 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
         return "\n".join(str(line) for line in lines)
     return None
 
+
+def _safe_to_spend_fallback(message: str, tool_facts: list[dict[str, Any]]) -> str | None:
+    for result in tool_facts:
+        breakdown = result.get("safe_to_spend_breakdown")
+        if not isinstance(breakdown, dict):
+            continue
+        components = breakdown.get("components") or {}
+        currency = breakdown.get("currency") or "household currency"
+        if re.search(r"pending (outbound|outgoing) transactions?", message, re.IGNORECASE):
+            value = components.get("pending_outbound_transactions")
+            if value is not None:
+                return (
+                    f"Pending outbound transactions total {currency} {value}. "
+                    "This amount is already included in the current Safe-to-Spend calculation."
+                )
+        if re.search(r"(all|every|complete).{0,30}(safe.to.spend|calculation) components", message, re.IGNORECASE):
+            labels = {
+                "liquid_cash": "Liquid cash",
+                "expected_income": "Expected income",
+                "expected_contributions": "Expected contributions",
+                "committed_obligations_due_or_overdue": "Committed obligations due or overdue",
+                "upcoming_bills": "Upcoming bills in the current period",
+                "sinking_fund_requirements": "Sinking-fund requirements in the current period",
+                "protected_savings": "Protected savings",
+                "protected_cash_held_and_deducted": "Protected cash held and deducted",
+                "remaining_mandatory_allocations": "Remaining mandatory allocations",
+                "future_unfunded_obligations_in_period": "Future unfunded obligations in the current period",
+                "unfunded_obligations_in_90_day_horizon": "Unfunded obligations in the 90-day horizon",
+                "sinking_fund_requirements_in_90_day_horizon": "Sinking-fund requirements in the 90-day horizon",
+                "upcoming_bills_in_90_day_horizon": "Upcoming bills in the 90-day horizon",
+                "pending_outbound_transactions": "Pending outbound transactions",
+            }
+            lines = [
+                f"{labels[key]}: {currency} {value}"
+                for key, value in components.items()
+                if key in labels and value is not None
+            ]
+            if lines:
+                return "Safe-to-Spend calculation components (including zero values):\n" + "\n".join(lines)
+    return None
 
 def _safe_message(value: str) -> str:
     safe = sanitize_provider_context(value)
@@ -373,7 +413,8 @@ def orchestrate_assistant_message(
                     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\b", message, re.IGNORECASE)
                     else None
                 )
-                answer = health_fallback or (
+                safe_to_spend_fallback = _safe_to_spend_fallback(message, verified_tool_facts)
+                answer = health_fallback or safe_to_spend_fallback or (
                     "I can't verify that conclusion from the records returned. "
                     "A missing or empty data section does not prove that the relevant "
                     "financial item is zero or absent. Please review the specific Money "
