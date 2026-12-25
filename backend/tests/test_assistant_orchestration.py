@@ -552,3 +552,22 @@ def test_health_question_prefetches_health_tool_before_model_completion(client):
         )
     finally:
         db.close()
+
+
+
+def test_health_question_never_falls_back_to_unrelated_commitment_response(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer(
+            "Your household has no upcoming financial commitments."
+        )])
+        result = orchestrate_assistant_message(
+            db, ctx, message="What is my household financial health score?",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "financial health assessment:" in result["answer"].lower()
+        assert "assessment coverage:" in result["answer"].lower()
+        assert "can't confirm that there are no financial commitments" not in result["answer"].lower()
+        assert result["tool_calls"][0]["tool_name"] == "get_financial_health"
+    finally:
+        db.close()
