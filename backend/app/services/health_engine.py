@@ -44,7 +44,7 @@ class HealthComponent:
     key: str
     weight: Decimal
     points: Decimal
-    inputs: dict[str, Decimal | int | bool | str]
+    inputs: dict[str, Decimal | int | bool | str | None]
     status: str = "assessed"
     reason: str | None = None
 
