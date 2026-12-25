@@ -95,13 +95,13 @@ def _verified_zero_components(tool_facts: list[dict[str, Any]], *keys: str) -> b
 def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> None:
     """Fail closed on broad 'none/no commitments' claims without matching verified facts."""
     checks = (
-        (r"\\bno\\s+(?:upcoming\\s+)?(?:financial\\s+)?commitments\\b|\\bno\\s+obligations\\b",
+        (r"\bno\s+(?:upcoming\s+)?(?:financial\s+)?commitments\b|\bno\s+obligations\b",
          lambda: _verified_empty_section(tool_facts, "obligations")),
-        (r"\\bno\\s+(?:upcoming\\s+)?bills\\b",
+        (r"\bno\s+(?:upcoming\s+)?bills\b",
          lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
-        (r"\\bno\\s+(?:mandatory\\s+)?allocations\\b",
+        (r"\bno\s+(?:mandatory\s+)?allocations\b",
          lambda: _verified_zero_components(tool_facts, "remaining_mandatory_allocations")),
-        (r"\\bno\\s+(?:required\\s+)?savings\\s+contributions\\b",
+        (r"\bno\s+(?:required\s+)?savings\s+contributions\b",
          lambda: _verified_empty_section(tool_facts, "savings_goals")
          and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
     )
