@@ -26,6 +26,8 @@ The existing `compute_safe_to_spend` remains the sole calculation authority. The
 - liquid cash, remaining expected income and expected contributions;
 - due/overdue commitments, upcoming bills and sinking-fund requirements;
 - protected savings and, separately, protected cash actually deducted from current spendable cash;
+- remaining mandatory allocations and future unfunded obligations for the current period;
+- 90-day unfunded obligations, sinking-fund requirements and upcoming bills;
 - pending outbound transactions;
 - calculation formulas, currency, as-of date and period boundaries.
 
