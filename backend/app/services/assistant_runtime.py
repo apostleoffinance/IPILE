@@ -149,18 +149,49 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
             )
 
 
+_SPOKEN_NUMBER_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+
+def _parse_spoken_money_amount(message: str) -> str | None:
+    """Parse common voice-transcribed money expressions without dropping scale words."""
+    normalized = message.casefold().replace(',', '')
+    number = r"(?:[0-9]+(?:\.[0-9]+)?|" + "|".join(_SPOKEN_NUMBER_WORDS) + r"|a|an)"
+    match = re.search(rf"(?<![a-z])(?P<number>{number})\s*(?P<scale>million(?:aire)?|m|thousand|k|billion|bn)?", normalized)
+    if not match:
+        return None
+    token = match.group("number")
+    if token in {"a", "an"}:
+        value = Decimal("1")
+    elif token in _SPOKEN_NUMBER_WORDS:
+        value = Decimal(_SPOKEN_NUMBER_WORDS[token])
+    else:
+        try:
+            value = Decimal(token)
+        except InvalidOperation:
+            return None
+    scale = match.group("scale")
+    multiplier = {"million": Decimal("1000000"), "millionaire": Decimal("1000000"),
+        "m": Decimal("1000000"), "thousand": Decimal("1000"), "k": Decimal("1000"),
+        "billion": Decimal("1000000000"), "bn": Decimal("1000000000")}.get(scale, Decimal("1"))
+    amount = value * multiplier
+    if not amount.is_finite() or amount < 0 or amount > Decimal("1000000000000"):
+        return None
+    return format(amount, "f")
+
 def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
     """Deterministically prefetch the authoritative tool for high-confidence intents."""
     text = message.casefold()
     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|percentage.{0,60}assessed|actually been assessed|health components|contributing factors)\b", text):
         return [("get_financial_health", {})]
     if re.search(r"\b(simulate|what happens if|what if)\b", text) and re.search(r"\b(spend|expense|purchase|pay|receive|income)\b", text):
-        amount_match = re.search(r"(?:₦|ngn\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)", message, flags=re.IGNORECASE)
-        if amount_match:
+        amount = _parse_spoken_money_amount(message)
+        if amount is not None:
             scenario = "income" if re.search(r"\b(receive|income)\b", text) else "expense"
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
-                "amount": amount_match.group(1).replace(",", ""),
+                "amount": amount,
             })]
     if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\b", text):
         return [("get_safe_to_spend", {})]
