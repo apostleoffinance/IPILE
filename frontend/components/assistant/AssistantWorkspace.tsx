@@ -95,6 +95,9 @@ export function AssistantWorkspace() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const voiceBaseDraftRef = useRef("");
+  const voiceLatestDraftRef = useRef("");
+  const voiceSessionActiveRef = useRef(false);
+  const voiceRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -103,6 +106,8 @@ export function AssistantWorkspace() {
 
   useEffect(() => {
     return () => {
+      voiceSessionActiveRef.current = false;
+      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
       recognitionRef.current?.stop();
     };
   }, []);
@@ -155,7 +160,12 @@ export function AssistantWorkspace() {
 
   function startVoiceInput() {
     if (listening) {
+      // Explicit Stop must prevent the browser from restarting dictation.
+      voiceSessionActiveRef.current = false;
+      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
       recognitionRef.current?.stop();
+      setListening(false);
+      setVoiceNotice("Dictation stopped. Review the complete transcript before sending.");
       return;
     }
     const speechWindow = window as SpeechWindow;
@@ -164,49 +174,64 @@ export function AssistantWorkspace() {
       setVoiceNotice("Voice input isn't supported in this browser. You can still type your message.");
       return;
     }
-    try {
-      const recognition = new Recognition();
-      recognition.lang = "en-NG";
-      recognition.interimResults = false;
-      recognition.continuous = false;
-      // Keep text already typed before dictation, but replace the voice portion
-      // with the latest complete result list. SpeechRecognition can emit more
-      // than one onresult event for a single utterance; appending each event
-      // duplicates earlier hypotheses.
-      voiceBaseDraftRef.current = draft.trim();
-      recognition.onresult = (event) => {
-        const nextDraft = composeVoiceDraft(
-          voiceBaseDraftRef.current,
-          Array.from(event.results).map((result) => ({
-            isFinal: result.isFinal,
-            transcript: result[0]?.transcript ?? "",
-          })),
-        );
-        if (nextDraft !== voiceBaseDraftRef.current) {
-          setDraft(nextDraft);
-          setVoiceNotice("Transcript ready. Review and edit it before sending.");
-        }
-      };
-      recognition.onerror = (event) => {
-        setVoiceNotice(event.error === "not-allowed"
-          ? "Microphone permission was blocked. Allow microphone access in your browser settings."
-          : "We couldn't capture that clearly. Please try again or type your message.");
-      };
-      recognition.onend = () => {
+    voiceBaseDraftRef.current = draft.trim();
+    voiceLatestDraftRef.current = voiceBaseDraftRef.current;
+    voiceSessionActiveRef.current = true;
+    setVoiceNotice("Listening… speak naturally. Pause whenever you need; press the microphone again when you are finished.");
+    const startRecognition = () => {
+      if (!voiceSessionActiveRef.current) return;
+      try {
+        const recognition = new Recognition();
+        recognition.lang = "en-NG";
+        recognition.interimResults = true;
+        recognition.continuous = true;
+        recognition.onresult = (event) => {
+          const nextDraft = composeVoiceDraft(voiceBaseDraftRef.current, Array.from(event.results).map((result) => ({
+            isFinal: result.isFinal, transcript: result[0]?.transcript ?? "",
+          })));
+          voiceLatestDraftRef.current = nextDraft;
+          if (nextDraft !== voiceBaseDraftRef.current) setDraft(nextDraft);
+        };
+        recognition.onerror = (event) => {
+          const fatal = event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture";
+          if (fatal) {
+            voiceSessionActiveRef.current = false;
+            setListening(false);
+            setVoiceNotice(event.error === "not-allowed" || event.error === "service-not-allowed"
+              ? "Microphone permission was blocked. Allow microphone access in your browser settings."
+              : "No microphone was detected. Check your microphone and try again.");
+          } else {
+            setVoiceNotice("Still listening. If a word was missed, continue speaking; you can edit the transcript before sending.");
+          }
+        };
+        recognition.onend = () => {
+          if (recognitionRef.current === recognition) recognitionRef.current = null;
+          if (!voiceSessionActiveRef.current) { setListening(false); return; }
+          // Carry the transcript forward before creating a new recognition
+          // instance; each instance starts with an empty result list.
+          voiceBaseDraftRef.current = voiceLatestDraftRef.current;
+          // Some browsers end recognition after silence even in continuous mode.
+          // Restarting keeps the user-controlled dictation session alive.
+          voiceRestartTimerRef.current = setTimeout(() => {
+            voiceRestartTimerRef.current = null;
+            startRecognition();
+          }, 300);
+        };
+        recognitionRef.current = recognition;
+        recognition.start();
+        setListening(true);
+      } catch {
+        voiceSessionActiveRef.current = false;
         setListening(false);
-        recognitionRef.current = null;
-      };
-      recognitionRef.current = recognition;
-      setVoiceNotice("Listening… speak naturally, then review the transcript before sending.");
-      setListening(true);
-      recognition.start();
-    } catch {
-      setListening(false);
-      setVoiceNotice("The microphone couldn't be started. Check browser permissions and try again.");
-    }
+        setVoiceNotice("The microphone couldn't be started. Check browser permissions and try again.");
+      }
+    };
+    startRecognition();
   }
 
   function clearConversation() {
+    voiceSessionActiveRef.current = false;
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
     recognitionRef.current?.stop();
     setMessages([]);
     setDraft("");
