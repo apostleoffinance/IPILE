@@ -27,6 +27,7 @@ from app.services.privacy_gateway import (
 )
 
 MAX_HYPOTHETICAL_INCOME = Decimal("1000000000000.00")
+MAX_HYPOTHETICAL_EXPENSE = Decimal("1000000000000.00")
 MAX_ALLOCATION_RULES = 50
 
 SECTION_TO_TOOL = {
@@ -42,12 +43,19 @@ SECTION_TO_TOOL = {
 }
 
 OWNER_PARTNER_TOOLS = frozenset({
-    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "preview_allocation"
+    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "get_financial_health", "simulate_safe_to_spend", "preview_allocation"
 })
 
 
 class EmptyArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class SafeToSpendSimulationArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scenario_type: Literal["expense", "income"]
+    amount: str = Field(min_length=1, max_length=32)
 
 
 class AllocationPreviewArguments(BaseModel):
@@ -57,14 +65,16 @@ class AllocationPreviewArguments(BaseModel):
     hypothetical_income: str | None = Field(default=None, max_length=32)
 
 
-TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "preview_allocation"))
+TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "get_financial_health", "simulate_safe_to_spend", "preview_allocation"))
 
 
 def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
-        "get_financial_intelligence": "Read the deterministic household financial health assessment and current-period cash-flow intelligence, with source and period provenance.",
+        "get_financial_intelligence": "Read deterministic household financial health and current-period cash-flow intelligence.",
+        "get_financial_health": "Read the complete deterministic household financial health score, rating, period, every weighted component, component status, reason, inputs and assessment coverage.",
+        "simulate_safe_to_spend": "Run a read-only hypothetical income or expense scenario against current deterministic Safe-to-Spend. Does not create transactions or change records.",
         "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
