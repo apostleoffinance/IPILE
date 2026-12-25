@@ -401,6 +401,11 @@ def compute_safe_to_spend(
             sinking_fund_requirements=remaining_funds,
             protected_savings=protected_savings(accounts, funds),
             protected_cash_held=protected_held,
+            remaining_mandatory_allocations=remaining_mandatory,
+            future_unfunded_obligations=period_unfunded,
+            horizon_unfunded_obligations=horizon_unfunded,
+            horizon_sinking_fund_requirements=horizon_funds,
+            horizon_upcoming_bills=horizon_bills,
             pending_transactions=pending,
         ),
     )
