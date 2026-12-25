@@ -240,6 +240,7 @@ def execute_assistant_tool(
                     "upcoming_bills": format_money(c.upcoming_bills),
                     "sinking_fund_requirements": format_money(c.sinking_fund_requirements),
                     "protected_savings": format_money(c.protected_savings),
+                    "protected_cash_held_and_deducted": format_money(c.protected_cash_held),
                     "pending_outbound_transactions": format_money(c.pending_transactions),
                 },
                 "current_formula": "liquid_cash - committed_obligations_due_or_overdue - pending_outbound_transactions - protected_cash_held_in_spendable_accounts",
