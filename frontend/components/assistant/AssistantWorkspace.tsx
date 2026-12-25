@@ -27,11 +27,16 @@ type ChatMessage = {
 
 };
 
+type SpeechRecognitionResultLike = {
+  0: { transcript: string };
+  isFinal: boolean;
+};
+
 type SpeechRecognitionLike = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> }) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -86,6 +91,7 @@ export function AssistantWorkspace() {
   const [showWelcome, setShowWelcome] = useState(true);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseDraftRef = useRef("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -160,11 +166,22 @@ export function AssistantWorkspace() {
       recognition.lang = "en-NG";
       recognition.interimResults = false;
       recognition.continuous = false;
+      // Keep text already typed before dictation, but replace the voice portion
+      // with the latest complete result list. SpeechRecognition can emit more
+      // than one onresult event for a single utterance; appending each event
+      // duplicates earlier hypotheses.
+      voiceBaseDraftRef.current = draft.trim();
       recognition.onresult = (event) => {
-        const transcript = event.results[event.resultIndex]?.[0]?.transcript?.trim();
+        const transcript = Array.from(event.results)
+          .filter((result) => result.isFinal)
+          .map((result) => result[0]?.transcript?.trim() ?? "")
+          .filter(Boolean)
+          .join(" ")
+          .trim();
         if (transcript) {
-          setDraft((current) => current.trim() ? `${current.trim()} ${transcript}` : transcript);
-          setVoiceNotice("Transcript added. Review and edit it before sending.");
+          const base = voiceBaseDraftRef.current;
+          setDraft(base ? `${base} ${transcript}` : transcript);
+          setVoiceNotice("Transcript ready. Review and edit it before sending.");
         }
       };
       recognition.onerror = (event) => {
