@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -159,6 +160,12 @@ def test_tool_execution_rejects_mismatched_role_context_and_extra_arguments(clie
 
 def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     register(client, "assistant-tools@example.com")
+    health_response = client.get("/api/v1/analytics/financial-health")
+    assert health_response.status_code == 200, health_response.text
+    health_payload = health_response.json()
+    assert health_payload["assessment"]["score_status"] in {"complete", "provisional"}
+    assert all("status" in component for component in health_payload["components"])
+
     catalog = client.get("/api/v1/assistant/tools")
     assert catalog.status_code == 200
     assert "preview_allocation" in {
@@ -176,6 +183,24 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     assert intelligence.json()["data"]["intelligence"]["financial_health"]["source"] == (
         "IPILE_deterministic_health_engine"
     )
+    safe_to_spend = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={"tool_name": "get_safe_to_spend", "arguments": {}},
+    )
+    assert safe_to_spend.status_code == 200, safe_to_spend.text
+    breakdown = safe_to_spend.json()["data"]["safe_to_spend_breakdown"]
+    assert breakdown["source"] == "IPILE_safe_to_spend_engine"
+    assert breakdown["read_only"] is True
+    assert set(breakdown["components"]) == {
+        "liquid_cash", "expected_income", "expected_contributions",
+        "committed_obligations_due_or_overdue", "upcoming_bills",
+        "sinking_fund_requirements", "protected_savings",
+        "protected_cash_held_and_deducted", "remaining_mandatory_allocations",
+        "future_unfunded_obligations_in_period", "unfunded_obligations_in_90_day_horizon",
+        "sinking_fund_requirements_in_90_day_horizon", "upcoming_bills_in_90_day_horizon",
+        "pending_outbound_transactions",
+    }
+
     preview = client.post(
         "/api/v1/assistant/tools/execute",
         json={
@@ -235,9 +260,14 @@ def test_financial_intelligence_tool_returns_grounded_health_and_cash_flow_witho
         assert result["intelligence"]["financial_health"]["source"] == (
             "IPILE_deterministic_health_engine"
         )
-        assert result["intelligence"]["financial_health"]["label"] in {
-            "Healthy", "Watch", "Strained", "Critical"
-        }
+        health = result["intelligence"]["financial_health"]
+        assert health["label"] in {"Healthy", "Watch", "Strained", "Critical", "Insufficient data"}
+        assert health["assessment"]["score_status"] in {"complete", "provisional"}
+        assert Decimal(health["assessment"]["assessment_coverage_pct"]) <= Decimal("100")
+        assert all(
+            row["status"] in {"assessed", "not_applicable", "insufficient_data"}
+            for row in health["components"]
+        )
         assert result["intelligence"]["cash_flow"]["source"] == (
             "IPILE_period_activity_engine"
         )

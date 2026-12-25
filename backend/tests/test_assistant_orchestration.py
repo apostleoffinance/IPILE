@@ -15,6 +15,7 @@ from app.services.ai_providers import (
 )
 from app.services.assistant_runtime import (
     AssistantRuntimeError,
+    _validate_absence_claims,
     AssistantRuntimeUnavailable,
     orchestrate_assistant_message,
 )
@@ -417,3 +418,38 @@ def test_assistant_message_endpoint_returns_governed_response(client, monkeypatc
     assert body["provider"] == "openai"
     assert body["turns"] == 1
 
+
+
+
+def test_assistant_rejects_unverified_no_commitment_claims():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims(
+            "Your household has no upcoming financial commitments.",
+            [],
+        )
+
+
+def test_assistant_allows_no_obligations_only_when_obligations_tool_returns_empty():
+    _validate_absence_claims(
+        "There are no obligations recorded for this household.",
+        [{"obligations": []}],
+    )
+
+
+def test_assistant_rejects_no_bills_claim_without_zero_bill_components():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims("There are no upcoming bills.", [{"summary": {}}])
+
+
+def test_assistant_allows_no_bills_when_safe_to_spend_engine_verifies_zero():
+    _validate_absence_claims(
+        "There are no upcoming bills.",
+        [{
+            "safe_to_spend_breakdown": {
+                "components": {
+                    "upcoming_bills": "0.00",
+                    "upcoming_bills_in_90_day_horizon": "0.00",
+                }
+            }
+        }],
+    )

@@ -19,6 +19,7 @@ from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
+from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
     authorize_context,
@@ -64,7 +65,7 @@ def tool_catalog() -> list[dict[str, Any]]:
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
         "get_financial_intelligence": "Read the deterministic household financial health assessment and current-period cash-flow intelligence, with source and period provenance.",
-        "get_safe_to_spend": "Read the deterministic household Safe-to-Spend calculation.",
+        "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
         "get_savings_funds_and_goals": "Read visible savings funds and goals.",
@@ -215,6 +216,45 @@ def execute_assistant_tool(
     safe_context = build_provider_context(context)
     if tool_name == "get_safe_to_spend" and ctx.role not in {"owner", "partner"}:
         raise PrivacyPolicyError("Safe-to-Spend is not available for this role.")
+    if tool_name == "get_safe_to_spend":
+        sts = compute_safe_to_spend(db, ctx.household, today=today)
+        start, end = period_bounds(ctx.household, today or date.today())
+        c = sts.components
+        return sanitize_provider_context({
+            **safe_context["facts"],
+            "safe_to_spend_breakdown": {
+                "currency": sts.currency,
+                "as_of": (today or date.today()).isoformat(),
+                "period_start": start.isoformat(),
+                "period_end": end.isoformat(),
+                "current": format_money(sts.current),
+                "period": format_money(sts.period),
+                "forecast": format_money(sts.forecast),
+                "horizon_days": sts.horizon_days,
+                "minimum_buffer_amount": format_money(sts.minimum_buffer_amount),
+                "components": {
+                    "liquid_cash": format_money(c.liquid_cash),
+                    "expected_income": format_money(c.expected_income),
+                    "expected_contributions": format_money(c.expected_contributions),
+                    "committed_obligations_due_or_overdue": format_money(c.committed_obligations),
+                    "upcoming_bills": format_money(c.upcoming_bills),
+                    "sinking_fund_requirements": format_money(c.sinking_fund_requirements),
+                    "protected_savings": format_money(c.protected_savings),
+                    "protected_cash_held_and_deducted": format_money(c.protected_cash_held),
+                    "remaining_mandatory_allocations": format_money(c.remaining_mandatory_allocations),
+                    "future_unfunded_obligations_in_period": format_money(c.future_unfunded_obligations),
+                    "unfunded_obligations_in_90_day_horizon": format_money(c.horizon_unfunded_obligations),
+                    "sinking_fund_requirements_in_90_day_horizon": format_money(c.horizon_sinking_fund_requirements),
+                    "upcoming_bills_in_90_day_horizon": format_money(c.horizon_upcoming_bills),
+                    "pending_outbound_transactions": format_money(c.pending_transactions),
+                },
+                "current_formula": "liquid_cash - committed_obligations_due_or_overdue - pending_outbound_transactions - protected_cash_held_in_spendable_accounts",
+                "period_formula": "current + remaining_expected_income - remaining_mandatory_allocations - future_unfunded_obligations - remaining_protected_fund_contributions - upcoming_bills",
+                "forecast_formula": "projected_liquid_cash - projected_commitments - minimum_buffer",
+                "source": "IPILE_safe_to_spend_engine",
+                "read_only": True,
+            },
+        })
     if tool_name == "get_financial_intelligence":
         intelligence = build_financial_intelligence(db, ctx.household, today=today)
         return sanitize_provider_context({

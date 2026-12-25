@@ -112,14 +112,25 @@ def protected_in_spendable(
     return quantize_money(total)
 
 
-def protected_savings(accounts: list[Account], funds: list[SinkingFund]) -> Decimal:
+def protected_savings(
+    accounts: list[Account],
+    funds: list[SinkingFund],
+    db: Session | None = None,
+    household: Household | None = None,
+    on_date: date | None = None,
+) -> Decimal:
     total = Decimal("0.00")
     for account in accounts:
         if getattr(account, "access_scope", "shared") != "shared" or account.status != "active":
             continue
         if account.is_protected or not account.include_in_safe_to_spend:
             if account.type in {"savings", "investment"} or account.is_protected:
-                total += Decimal(str(account.available_balance))
+                amount = Decimal(str(account.available_balance))
+                if db is not None and household is not None and on_date is not None:
+                    amount = amount_in_base_currency(
+                        db, household, amount, account.currency, on_date
+                    )
+                total += amount
     counted_accounts = {
         account.id
         for account in accounts
@@ -399,7 +410,13 @@ def compute_safe_to_spend(
             committed_obligations=due_now,
             upcoming_bills=bills_period,
             sinking_fund_requirements=remaining_funds,
-            protected_savings=protected_savings(accounts, funds),
+            protected_savings=protected_savings(accounts, funds, db=db, household=household, on_date=today),
+            protected_cash_held=protected_held,
+            remaining_mandatory_allocations=remaining_mandatory,
+            future_unfunded_obligations=period_unfunded,
+            horizon_unfunded_obligations=horizon_unfunded,
+            horizon_sinking_fund_requirements=horizon_funds,
+            horizon_upcoming_bills=horizon_bills,
             pending_transactions=pending,
         ),
     )
