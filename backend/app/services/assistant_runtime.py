@@ -219,7 +219,7 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             continue
         assessment = health.get("assessment") or {}
         lines = [
-            f"Financial health assessment: {health.get('score')} / 100 ({health.get('label')}).",
+            f"Financial health assessment: {health.get('score')} / 100 ({'provisional; currently labelled ' if assessment.get('score_status') == 'provisional' else ''}{health.get('label')}).",
             f"Assessment period: {health.get('period_start')} to {health.get('period_end')}.",
             f"Status: {assessment.get('score_status')}; assessment coverage: {assessment.get('assessment_coverage_pct')}%.",
             "Components:",
