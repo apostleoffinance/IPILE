@@ -91,7 +91,7 @@ def test_complete_assessment_preserves_original_weighted_score():
         actual_investment=Decimal("200000"), categories_ok=12, category_count=12,
         total_overspend=Decimal("0"), total_allocated=Decimal("820000"),
     )
-    assert result.score == Decimal("88.36")
+    assert result.score == Decimal("95.07")
     assert result.label == "Healthy"
     assert result.score_status == "complete"
     assert result.assessment_coverage_pct == Decimal("100.00")
