@@ -65,7 +65,7 @@ def tool_catalog() -> list[dict[str, Any]]:
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
         "get_financial_intelligence": "Read the deterministic household financial health assessment and current-period cash-flow intelligence, with source and period provenance.",
-        "get_safe_to_spend": "Read the deterministic household Safe-to-Spend calculation.",
+        "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
         "get_savings_funds_and_goals": "Read visible savings funds and goals.",
