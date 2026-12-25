@@ -189,7 +189,7 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
         "liquid_cash", "expected_income", "expected_contributions",
         "committed_obligations_due_or_overdue", "upcoming_bills",
         "sinking_fund_requirements", "protected_savings",
-        "pending_outbound_transactions",
+        "protected_cash_held_and_deducted", "pending_outbound_transactions",
     }
 
     preview = client.post(
