@@ -59,7 +59,14 @@ score status and assessment coverage; identify not-applicable and insufficient-d
 components separately. A provisional score is not a complete assessment. Do not
 describe cash or Safe-to-Spend as total assets or net worth. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
-missing deductions or claim that all liquid cash is safe to spend."""
+missing deductions or claim that all liquid cash is safe to spend. When the user
+asks for a breakdown, enumerate every component returned by the Safe-to-Spend
+tool, including explicit zero values; do not omit components because they are
+zero. Distinguish protected savings from protected cash actually deducted,
+expected income from cash already held, and period values from the 90-day
+forecast. If a requested component is absent, say it was not returned or not
+assessed rather than assuming zero. Explain current, period, and forecast totals
+separately and do not call any one of them total net worth."""
 
 
 class AssistantRuntimeUnavailable(RuntimeError):
