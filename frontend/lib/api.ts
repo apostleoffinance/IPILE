@@ -225,6 +225,12 @@ export type SafeToSpendSnapshot = {
     upcoming_bills: string;
     sinking_fund_requirements: string;
     protected_savings: string;
+    protected_cash_held: string;
+    remaining_mandatory_allocations: string;
+    future_unfunded_obligations: string;
+    horizon_unfunded_obligations: string;
+    horizon_sinking_fund_requirements: string;
+    horizon_upcoming_bills: string;
     pending_transactions: string;
   };
 };
@@ -275,7 +281,9 @@ export type HealthComponent = {
   key: string;
   weight: string;
   points: string;
-  inputs: Record<string, string | number | boolean>;
+  status: "assessed" | "not_applicable" | "insufficient_data";
+  reason: string | null;
+  inputs: Record<string, string | number | boolean | null>;
 };
 
 export type HealthScore = {
@@ -284,6 +292,14 @@ export type HealthScore = {
   period_start: string;
   period_end: string;
   components: HealthComponent[];
+  assessment: {
+    score_status: "complete" | "provisional";
+    applicable_weight: string;
+    not_applicable_weight: string;
+    insufficient_weight: string;
+    assessment_coverage_pct: string;
+    scoring_method: string;
+  };
 };
 
 export type FinancialSnapshot = {
