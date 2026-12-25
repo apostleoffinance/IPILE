@@ -403,6 +403,20 @@ def orchestrate_assistant_message(
             answer = sanitize_provider_context(completion.text)
             if not isinstance(answer, str) or not answer.strip():
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
+            # For direct requests for calculation evidence, prefer the verified
+            # deterministic payload over a model paraphrase that might omit fields.
+            safe_component_answer = _safe_to_spend_fallback(message, verified_tool_facts)
+            if safe_component_answer and re.search(
+                r"pending (outbound|outgoing) transactions?|(?:all|every|complete).{0,30}(?:safe.to.spend|calculation) components",
+                message, re.IGNORECASE,
+            ):
+                answer = safe_component_answer
+            health_component_answer = _financial_health_fallback(verified_tool_facts)
+            if health_component_answer and re.search(
+                r"(?:show|list|break down|explain).{0,60}(?:health components|components|points and status)",
+                message, re.IGNORECASE,
+            ):
+                answer = health_component_answer
             try:
                 _validate_absence_claims(answer, verified_tool_facts)
             except AssistantRuntimeError:
