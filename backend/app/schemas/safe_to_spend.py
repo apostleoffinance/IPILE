@@ -13,6 +13,7 @@ class SafeToSpendComponents(BaseModel):
     upcoming_bills: MoneySigned
     sinking_fund_requirements: MoneySigned
     protected_savings: MoneySigned
+    protected_cash_held: MoneySigned
     pending_transactions: MoneySigned
 
 
