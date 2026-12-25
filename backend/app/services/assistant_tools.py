@@ -198,10 +198,48 @@ def execute_assistant_tool(
     try:
         if tool_name == "preview_allocation":
             parsed = AllocationPreviewArguments.model_validate(raw_args)
+        elif tool_name == "simulate_safe_to_spend":
+            parsed = SafeToSpendSimulationArguments.model_validate(raw_args)
         else:
             parsed = EmptyArguments.model_validate(raw_args)
     except ValidationError as exc:
         raise ValueError("Invalid assistant tool arguments.") from exc
+
+    if tool_name == "simulate_safe_to_spend":
+        today = today or date.today()
+        try:
+            amount = Decimal(parsed.amount)
+        except (InvalidOperation, TypeError) as exc:
+            raise ValueError("Simulation amount must be a valid decimal amount.") from exc
+        if not amount.is_finite() or amount < 0 or amount > MAX_HYPOTHETICAL_EXPENSE:
+            raise ValueError("Simulation amount must be between 0 and 1,000,000,000,000.")
+        amount = quantize_money(amount)
+        sts = compute_safe_to_spend(db, ctx.household, today=today)
+        projected = quantize_money(
+            sts.current - amount if parsed.scenario_type == "expense" else sts.current + amount
+        )
+        return {
+            "currency": sts.currency,
+            "as_of": today.isoformat(),
+            "scenario_type": parsed.scenario_type,
+            "hypothetical_amount": format_money(amount),
+            "current_safe_to_spend": format_money(sts.current),
+            "projected_safe_to_spend": format_money(projected),
+            "assumption": "One-off change to spendable cash; existing obligations, pending transactions and protections remain unchanged.",
+            "read_only": True,
+            "persisted": False,
+            "source": "IPILE_safe_to_spend_engine",
+        }
+
+    if tool_name == "get_financial_health":
+        intelligence = build_financial_intelligence(db, ctx.household, today=today)
+        return sanitize_provider_context({
+            "financial_health": intelligence["financial_health"],
+            "currency": intelligence["currency"],
+            "as_of": intelligence["as_of"],
+            "read_only": True,
+            "persisted": False,
+        })
 
     if tool_name == "preview_allocation":
         today = today or date.today()
