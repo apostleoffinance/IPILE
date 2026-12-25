@@ -314,3 +314,66 @@ def test_financial_intelligence_tool_is_not_available_to_viewer(client):
             )
     finally:
         db.close()
+
+
+
+def test_dedicated_financial_health_tool_returns_component_provenance(client):
+    db, ctx = _owner_context()
+    try:
+        result = execute_assistant_tool(
+            db, ctx, tool_name="get_financial_health", arguments={},
+            today=date(2026, 12, 25),
+        )
+        health = result["financial_health"]
+        assert result["read_only"] is True
+        assert result["persisted"] is False
+        assert health["period_start"] and health["period_end"]
+        assert health["assessment"]["coverage_definition"]
+        assert health["assessment"]["scoring_method"] == (
+            "weighted_average_of_assessed_applicable_components"
+        )
+        assert all(
+            {"key", "weight", "points", "status", "reason", "inputs"} <= set(row)
+            for row in health["components"]
+        )
+    finally:
+        db.close()
+
+
+def test_safe_to_spend_simulation_is_deterministic_and_never_persists(client):
+    from app.models.transaction import Transaction
+
+    db, ctx = _owner_context()
+    try:
+        before_count = db.query(Transaction).count()
+        result = execute_assistant_tool(
+            db, ctx, tool_name="simulate_safe_to_spend",
+            arguments={"scenario_type": "expense", "amount": "500000"},
+            today=date(2026, 12, 25),
+        )
+        after_count = db.query(Transaction).count()
+        assert result["read_only"] is True
+        assert result["persisted"] is False
+        assert Decimal(result["projected_safe_to_spend"]) == (
+            Decimal(result["current_safe_to_spend"]) - Decimal("500000.00")
+        )
+        assert before_count == after_count
+    finally:
+        db.close()
+
+
+def test_safe_to_spend_simulation_rejects_negative_and_extra_arguments(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="between 0"):
+            execute_assistant_tool(
+                db, ctx, tool_name="simulate_safe_to_spend",
+                arguments={"scenario_type": "expense", "amount": "-1"},
+            )
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db, ctx, tool_name="simulate_safe_to_spend",
+                arguments={"scenario_type": "expense", "amount": "100", "persist": True},
+            )
+    finally:
+        db.close()
