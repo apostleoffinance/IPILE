@@ -654,3 +654,57 @@ def test_provisional_health_fallback_qualifies_health_label():
     answer = _financial_health_fallback([{"financial_health": health}])
     assert answer is not None
     assert "provisional; currently labelled Healthy" in answer
+
+
+
+def test_voice_simulation_routes_millionaire_as_one_million():
+    assert _route_financial_intent(
+        "What if I receive another 1 millionaire next week?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+
+
+def test_voice_simulation_routes_million_naira_and_two_million_expense():
+    assert _route_financial_intent(
+        "What if I receive another 1 million naira next week?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+    assert _route_financial_intent(
+        "What happens if I have an unexpected 2 million naira expenses?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "expense", "amount": "2000000"})]
+
+
+def test_pending_outbound_question_routes_to_safe_to_spend():
+    assert _route_financial_intent(
+        "How much is pending in outbound transactions?", "owner"
+    ) == [("get_safe_to_spend", {})]
+
+
+def test_pending_outbound_answer_uses_tool_result_not_model_guess(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer(
+            "The returned data does not include any pending outbound amount."
+        )])
+        result = orchestrate_assistant_message(
+            db, ctx, message="How much is pending in outbound transactions?",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "Pending outbound transactions total" in result["answer"]
+        assert "already included in the current Safe-to-Spend calculation" in result["answer"]
+        assert result["tool_calls"][0]["tool_name"] == "get_safe_to_spend"
+    finally:
+        db.close()
+
+
+def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer("There are eight components.")])
+        result = orchestrate_assistant_message(
+            db, ctx, message="Show all the Safe-to-Spend calculation components",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "Remaining mandatory allocations" in result["answer"]
+        assert "Pending outbound transactions" in result["answer"]
+        assert "90-day horizon" in result["answer"]
+    finally:
+        db.close()
