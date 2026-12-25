@@ -112,21 +112,21 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
 
     checks = (
         # A combined obligations-and-bills claim requires evidence for both.
-        (r"\bno\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b.*?\b(?:or\s+)?bills\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b.*?\b(?:or\s+)?bills\b",
          lambda: _verified_empty_section(tool_facts, "obligations")
          and _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
-        (r"\bno\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?(?:financial\s+)?obligations\b",
          lambda: _verified_empty_section(tool_facts, "obligations")),
-        (r"\bno\s+(?:upcoming\s+)?bills\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:upcoming\s+)?bills\b",
          lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
-        (r"\bno\s+(?:mandatory\s+)?(?:financial\s+)?commitments\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:mandatory\s+)?(?:financial\s+)?commitments\b",
          lambda: _verified_empty_section(tool_facts, "obligations")
          and _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")
          and _verified_zero_components(tool_facts, "remaining_mandatory_allocations")
          and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
-        (r"\bno\s+mandatory\s+allocations\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+mandatory\s+allocations\b",
          lambda: _verified_zero_components(tool_facts, "remaining_mandatory_allocations")),
-        (r"\bno\s+(?:active\s+)?savings\s+(?:funds|goals|contributions)\b|\bno\s+active\s+savings\s+funds\s+or\s+goals\b",
+        (r"\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+(?:active\s+)?savings\s+(?:funds|goals|contributions)\b|\b(?:no|do not have any|don't have any|does not have any|there (?:are|is) (?:also )?no)\s+active\s+savings\s+funds\s+or\s+goals\b",
          lambda: empty_savings_goals()
          and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
     )
