@@ -195,7 +195,10 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
         "liquid_cash", "expected_income", "expected_contributions",
         "committed_obligations_due_or_overdue", "upcoming_bills",
         "sinking_fund_requirements", "protected_savings",
-        "protected_cash_held_and_deducted", "pending_outbound_transactions",
+        "protected_cash_held_and_deducted", "remaining_mandatory_allocations",
+        "future_unfunded_obligations_in_period", "unfunded_obligations_in_90_day_horizon",
+        "sinking_fund_requirements_in_90_day_horizon", "upcoming_bills_in_90_day_horizon",
+        "pending_outbound_transactions",
     }
 
     preview = client.post(
