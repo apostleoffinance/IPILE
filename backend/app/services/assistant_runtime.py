@@ -178,6 +178,36 @@ def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str
     return []
 
 
+def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
+    for result in tool_facts:
+        health = result.get("financial_health")
+        if not isinstance(health, dict):
+            intelligence = result.get("intelligence")
+            health = intelligence.get("financial_health") if isinstance(intelligence, dict) else None
+        if not isinstance(health, dict):
+            continue
+        assessment = health.get("assessment") or {}
+        lines = [
+            f"Financial health assessment: {health.get('score')} / 100 ({health.get('label')}).",
+            f"Assessment period: {health.get('period_start')} to {health.get('period_end')}.",
+            f"Status: {assessment.get('score_status')}; assessment coverage: {assessment.get('assessment_coverage_pct')}%.",
+            "Components:",
+        ]
+        for row in health.get("components", []):
+            status = row.get("status", "unknown")
+            points = row.get("points") if status == "assessed" else "not scored"
+            reason = f" Reason: {row['reason']}" if row.get("reason") else ""
+            lines.append(
+                f"- {row.get('key')}: {points} points / {row.get('weight')} weight; {status}.{reason}"
+            )
+        lines.append(
+            "Coverage is the share of applicable assessment weight with sufficient data; "
+            "it is not the percentage of all household finances, accounts, or transactions reviewed."
+        )
+        return "\\n".join(str(line) for line in lines)
+    return None
+
+
 def _safe_message(value: str) -> str:
     safe = sanitize_provider_context(value)
     if not isinstance(safe, str) or not safe.strip():
@@ -307,7 +337,12 @@ def orchestrate_assistant_message(
             except AssistantRuntimeError:
                 # A grounding-policy failure is not an infrastructure outage.
                 # Return a safe, actionable clarification instead of surfacing 502.
-                answer = (
+                health_fallback = (
+                    _financial_health_fallback(verified_tool_facts)
+                    if re.search(r"\\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\\b", message, re.IGNORECASE)
+                    else None
+                )
+                answer = health_fallback or (
                     "I can't verify that conclusion from the records returned. "
                     "A missing or empty data section does not prove that the relevant "
                     "financial item is zero or absent. Please review the specific Money "
