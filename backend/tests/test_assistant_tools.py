@@ -160,6 +160,12 @@ def test_tool_execution_rejects_mismatched_role_context_and_extra_arguments(clie
 
 def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     register(client, "assistant-tools@example.com")
+    health_response = client.get("/api/v1/analytics/financial-health")
+    assert health_response.status_code == 200, health_response.text
+    health_payload = health_response.json()
+    assert health_payload["assessment"]["score_status"] in {"complete", "provisional"}
+    assert all("status" in component for component in health_payload["components"])
+
     catalog = client.get("/api/v1/assistant/tools")
     assert catalog.status_code == 200
     assert "preview_allocation" in {
