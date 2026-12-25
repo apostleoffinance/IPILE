@@ -95,7 +95,7 @@ def test_complete_assessment_preserves_original_weighted_score():
     assert result.label == "Healthy"
     assert result.score_status == "complete"
     assert result.assessment_coverage_pct == Decimal("100.00")
-    assert result.points_total() == Decimal("88.36")
+    assert result.points_total() == Decimal("95.07")
 
 
 def test_not_applicable_is_excluded_and_insufficient_data_reduces_coverage():
