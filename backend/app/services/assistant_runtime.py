@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from decimal import Decimal, InvalidOperation
 from collections.abc import Sequence
 from typing import Any
 
@@ -60,6 +62,54 @@ class AssistantRuntimeUnavailable(RuntimeError):
 
 class AssistantRuntimeError(RuntimeError):
     """Raised when a model response cannot be completed within safety limits."""
+
+
+def _verified_empty_section(tool_facts: list[dict[str, Any]], section: str) -> bool:
+    for result in tool_facts:
+        value = result.get(section)
+        if isinstance(value, list) and not value:
+            return True
+    return False
+
+
+def _verified_zero_components(tool_facts: list[dict[str, Any]], *keys: str) -> bool:
+    for result in tool_facts:
+        breakdown = result.get("safe_to_spend_breakdown")
+        components = breakdown.get("components") if isinstance(breakdown, dict) else None
+        if not isinstance(components, dict):
+            continue
+        values = []
+        for key in keys:
+            raw = components.get(key)
+            if raw is None:
+                break
+            try:
+                values.append(Decimal(str(raw).replace(",", "").replace("₦", "").strip()))
+            except (InvalidOperation, ValueError):
+                break
+        if len(values) == len(keys) and all(value == 0 for value in values):
+            return True
+    return False
+
+
+def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> None:
+    """Fail closed on broad 'none/no commitments' claims without matching verified facts."""
+    checks = (
+        (r"\\bno\\s+(?:upcoming\\s+)?(?:financial\\s+)?commitments\\b|\\bno\\s+obligations\\b",
+         lambda: _verified_empty_section(tool_facts, "obligations")),
+        (r"\\bno\\s+(?:upcoming\\s+)?bills\\b",
+         lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
+        (r"\\bno\\s+(?:mandatory\\s+)?allocations\\b",
+         lambda: _verified_zero_components(tool_facts, "remaining_mandatory_allocations")),
+        (r"\\bno\\s+(?:required\\s+)?savings\\s+contributions\\b",
+         lambda: _verified_empty_section(tool_facts, "savings_goals")
+         and _verified_zero_components(tool_facts, "sinking_fund_requirements", "sinking_fund_requirements_in_90_day_horizon")),
+    )
+    for pattern, verified in checks:
+        if re.search(pattern, answer, flags=re.IGNORECASE) and not verified():
+            raise AssistantRuntimeError(
+                "The assistant made an absence claim without a matching verified household record."
+            )
 
 
 def _safe_message(value: str) -> str:
@@ -136,6 +186,7 @@ def orchestrate_assistant_message(
             answer = sanitize_provider_context(completion.text)
             if not isinstance(answer, str) or not answer.strip():
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
+            _validate_absence_claims(answer, verified_tool_facts)
             try:
                 validate_response(answer, {"verified_tool_results": verified_tool_facts})
             except ValueError as exc:
