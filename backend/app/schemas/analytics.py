@@ -11,6 +11,8 @@ class HealthComponentOut(BaseModel):
     key: str
     weight: MoneySigned
     points: MoneySigned
+    status: str = "assessed"
+    reason: str | None = None
     inputs: dict[str, Any]
 
 
@@ -20,6 +22,7 @@ class HealthOut(BaseModel):
     period_start: date
     period_end: date
     components: list[HealthComponentOut]
+    assessment: dict[str, Any]
 
 
 class SnapshotOut(BaseModel):
