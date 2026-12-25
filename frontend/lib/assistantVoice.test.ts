@@ -23,7 +23,7 @@ test("typed draft is preserved without repeating prior voice hypotheses", () => 
     composeVoiceDraft("Please explain", [
       { isFinal: true, transcript: "What is the family" },
     ]),
-    "Please explain What is What is the family",
+    "Please explain What is the family",
   );
 });
 
