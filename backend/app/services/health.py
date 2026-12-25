@@ -58,6 +58,7 @@ def serialize_health(result: HealthResult, start: date, end: date) -> dict:
             "insufficient_weight": format_money(result.insufficient_weight),
             "assessment_coverage_pct": format_money(result.assessment_coverage_pct),
             "scoring_method": "weighted_average_of_assessed_applicable_components",
+            "coverage_definition": "assessed_applicable_weight divided by assessed_applicable_weight plus insufficient_data_weight; not a percentage of accounts, transactions, or all household finances",
         },
     }
 

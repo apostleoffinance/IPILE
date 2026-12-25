@@ -15,7 +15,7 @@ from app.services.ai_providers import (
 )
 from app.services.assistant_runtime import (
     AssistantRuntimeError,
-    _validate_absence_claims,
+    _validate_absence_claims,\n    _route_financial_intent,
     AssistantRuntimeUnavailable,
     orchestrate_assistant_message,
 )
@@ -510,3 +510,64 @@ def test_absence_claim_patterns_cover_there_are_also_no_savings_funds():
             "There are also no active savings funds or goals requiring contributions.",
             [],
         )
+
+
+
+def test_financial_health_intent_is_routed_to_health_tool():
+    assert _route_financial_intent(
+        "What is my household financial health score?", "owner"
+    ) == [("get_financial_health", {})]
+    assert _route_financial_intent(
+        "Show the contributing factors and points awarded.", "owner"
+    ) == [("get_financial_health", {})]
+
+
+def test_safe_to_spend_intent_is_routed_to_deterministic_tool():
+    assert _route_financial_intent(
+        "How much is safe to spend right now?", "owner"
+    ) == [("get_safe_to_spend", {})]
+
+
+def test_hypothetical_spending_intent_is_routed_to_simulator():
+    assert _route_financial_intent(
+        "What happens to my Safe-to-Spend if I spend ₦500,000 today?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "expense", "amount": "500000"})]
+
+
+def test_health_question_prefetches_health_tool_before_model_completion(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer("I will explain the verified health assessment.")])
+        result = orchestrate_assistant_message(
+            db, ctx, message="What is my household financial health score?",
+            router=router, settings=_enabled_settings(),
+        )
+        assert result["tool_calls"][0] == {
+            "tool_name": "get_financial_health", "status": "success"
+        }
+        messages = router.requests[0]["messages"]
+        assert any(
+            item.get("role") == "tool" and item.get("name") == "get_financial_health"
+            for item in messages
+        )
+    finally:
+        db.close()
+
+
+
+def test_health_question_never_falls_back_to_unrelated_commitment_response(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer(
+            "Your household has no upcoming financial commitments."
+        )])
+        result = orchestrate_assistant_message(
+            db, ctx, message="What is my household financial health score?",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "financial health assessment:" in result["answer"].lower()
+        assert "assessment coverage:" in result["answer"].lower()
+        assert "can't confirm that there are no financial commitments" not in result["answer"].lower()
+        assert result["tool_calls"][0]["tool_name"] == "get_financial_health"
+    finally:
+        db.close()

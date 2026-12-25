@@ -27,6 +27,7 @@ from app.services.privacy_gateway import (
 )
 
 MAX_HYPOTHETICAL_INCOME = Decimal("1000000000000.00")
+MAX_HYPOTHETICAL_EXPENSE = Decimal("1000000000000.00")
 MAX_ALLOCATION_RULES = 50
 
 SECTION_TO_TOOL = {
@@ -42,12 +43,19 @@ SECTION_TO_TOOL = {
 }
 
 OWNER_PARTNER_TOOLS = frozenset({
-    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "preview_allocation"
+    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "get_financial_health", "simulate_safe_to_spend", "preview_allocation"
 })
 
 
 class EmptyArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class SafeToSpendSimulationArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scenario_type: Literal["expense", "income"]
+    amount: str = Field(min_length=1, max_length=32)
 
 
 class AllocationPreviewArguments(BaseModel):
@@ -57,14 +65,16 @@ class AllocationPreviewArguments(BaseModel):
     hypothetical_income: str | None = Field(default=None, max_length=32)
 
 
-TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "preview_allocation"))
+TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "get_financial_health", "simulate_safe_to_spend", "preview_allocation"))
 
 
 def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
-        "get_financial_intelligence": "Read the deterministic household financial health assessment and current-period cash-flow intelligence, with source and period provenance.",
+        "get_financial_intelligence": "Read deterministic household financial health and current-period cash-flow intelligence.",
+        "get_financial_health": "Read the complete deterministic household financial health score, rating, period, every weighted component, component status, reason, inputs and assessment coverage.",
+        "simulate_safe_to_spend": "Run a read-only hypothetical income or expense scenario against current deterministic Safe-to-Spend. Does not create transactions or change records.",
         "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
@@ -94,7 +104,15 @@ def tool_catalog() -> list[dict[str, Any]]:
                     "additionalProperties": False,
                 }
                 if name == "preview_allocation"
-                else {"type": "object", "properties": {}, "additionalProperties": False}
+                else ({
+                    "type": "object",
+                    "properties": {
+                        "scenario_type": {"type": "string", "enum": ["expense", "income"]},
+                        "amount": {"type": "string", "description": "Non-negative decimal amount in household base currency."},
+                    },
+                    "required": ["scenario_type", "amount"],
+                    "additionalProperties": False,
+                } if name == "simulate_safe_to_spend" else {"type": "object", "properties": {}, "additionalProperties": False})
             ),
         }
         for name in sorted(TOOL_NAMES)
@@ -180,10 +198,48 @@ def execute_assistant_tool(
     try:
         if tool_name == "preview_allocation":
             parsed = AllocationPreviewArguments.model_validate(raw_args)
+        elif tool_name == "simulate_safe_to_spend":
+            parsed = SafeToSpendSimulationArguments.model_validate(raw_args)
         else:
             parsed = EmptyArguments.model_validate(raw_args)
     except ValidationError as exc:
         raise ValueError("Invalid assistant tool arguments.") from exc
+
+    if tool_name == "simulate_safe_to_spend":
+        today = today or date.today()
+        try:
+            amount = Decimal(parsed.amount)
+        except (InvalidOperation, TypeError) as exc:
+            raise ValueError("Simulation amount must be a valid decimal amount.") from exc
+        if not amount.is_finite() or amount < 0 or amount > MAX_HYPOTHETICAL_EXPENSE:
+            raise ValueError("Simulation amount must be between 0 and 1,000,000,000,000.")
+        amount = quantize_money(amount)
+        sts = compute_safe_to_spend(db, ctx.household, today=today)
+        projected = quantize_money(
+            sts.current - amount if parsed.scenario_type == "expense" else sts.current + amount
+        )
+        return {
+            "currency": sts.currency,
+            "as_of": today.isoformat(),
+            "scenario_type": parsed.scenario_type,
+            "hypothetical_amount": format_money(amount),
+            "current_safe_to_spend": format_money(sts.current),
+            "projected_safe_to_spend": format_money(projected),
+            "assumption": "One-off change to spendable cash; existing obligations, pending transactions and protections remain unchanged.",
+            "read_only": True,
+            "persisted": False,
+            "source": "IPILE_safe_to_spend_engine",
+        }
+
+    if tool_name == "get_financial_health":
+        intelligence = build_financial_intelligence(db, ctx.household, today=today)
+        return sanitize_provider_context({
+            "financial_health": intelligence["financial_health"],
+            "currency": intelligence["currency"],
+            "as_of": intelligence["as_of"],
+            "read_only": True,
+            "persisted": False,
+        })
 
     if tool_name == "preview_allocation":
         today = today or date.today()

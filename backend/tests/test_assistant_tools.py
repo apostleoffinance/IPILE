@@ -30,6 +30,8 @@ def test_tool_catalog_is_static_and_contains_no_write_tools():
     assert "preview_allocation" in names
     assert "get_safe_to_spend" in names
     assert "get_financial_intelligence" in names
+    assert "get_financial_health" in names
+    assert "simulate_safe_to_spend" in names
     assert all(
         "create" not in name and "update" not in name and "delete" not in name
         for name in names
@@ -183,6 +185,24 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     assert intelligence.json()["data"]["intelligence"]["financial_health"]["source"] == (
         "IPILE_deterministic_health_engine"
     )
+    health = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={"tool_name": "get_financial_health", "arguments": {}},
+    )
+    assert health.status_code == 200, health.text
+    assert health.json()["data"]["financial_health"]["assessment"]["coverage_definition"]
+
+    simulation = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={
+            "tool_name": "simulate_safe_to_spend",
+            "arguments": {"scenario_type": "expense", "amount": "500000"},
+        },
+    )
+    assert simulation.status_code == 200, simulation.text
+    assert simulation.json()["read_only"] is True
+    assert simulation.json()["data"]["persisted"] is False
+
     safe_to_spend = client.post(
         "/api/v1/assistant/tools/execute",
         json={"tool_name": "get_safe_to_spend", "arguments": {}},
@@ -311,6 +331,69 @@ def test_financial_intelligence_tool_is_not_available_to_viewer(client):
         with pytest.raises(PrivacyPolicyError):
             execute_assistant_tool(
                 db, viewer, tool_name="get_financial_intelligence", arguments={}
+            )
+    finally:
+        db.close()
+
+
+
+def test_dedicated_financial_health_tool_returns_component_provenance(client):
+    db, ctx = _owner_context()
+    try:
+        result = execute_assistant_tool(
+            db, ctx, tool_name="get_financial_health", arguments={},
+            today=date(2026, 12, 25),
+        )
+        health = result["financial_health"]
+        assert result["read_only"] is True
+        assert result["persisted"] is False
+        assert health["period_start"] and health["period_end"]
+        assert health["assessment"]["coverage_definition"]
+        assert health["assessment"]["scoring_method"] == (
+            "weighted_average_of_assessed_applicable_components"
+        )
+        assert all(
+            {"key", "weight", "points", "status", "reason", "inputs"} <= set(row)
+            for row in health["components"]
+        )
+    finally:
+        db.close()
+
+
+def test_safe_to_spend_simulation_is_deterministic_and_never_persists(client):
+    from app.models.transaction import Transaction
+
+    db, ctx = _owner_context()
+    try:
+        before_count = db.query(Transaction).count()
+        result = execute_assistant_tool(
+            db, ctx, tool_name="simulate_safe_to_spend",
+            arguments={"scenario_type": "expense", "amount": "500000"},
+            today=date(2026, 12, 25),
+        )
+        after_count = db.query(Transaction).count()
+        assert result["read_only"] is True
+        assert result["persisted"] is False
+        assert Decimal(result["projected_safe_to_spend"]) == (
+            Decimal(result["current_safe_to_spend"]) - Decimal("500000.00")
+        )
+        assert before_count == after_count
+    finally:
+        db.close()
+
+
+def test_safe_to_spend_simulation_rejects_negative_and_extra_arguments(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="between 0"):
+            execute_assistant_tool(
+                db, ctx, tool_name="simulate_safe_to_spend",
+                arguments={"scenario_type": "expense", "amount": "-1"},
+            )
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db, ctx, tool_name="simulate_safe_to_spend",
+                arguments={"scenario_type": "expense", "amount": "100", "persist": True},
             )
     finally:
         db.close()
