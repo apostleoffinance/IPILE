@@ -39,6 +39,8 @@ def serialize_health(result: HealthResult, start: date, end: date) -> dict:
             "key": row.key,
             "weight": format_money(row.weight),
             "points": format_money(row.points),
+            "status": row.status,
+            "reason": row.reason,
             "inputs": {key: _money_input(value) for key, value in row.inputs.items()},
         }
         for row in result.components
@@ -49,6 +51,14 @@ def serialize_health(result: HealthResult, start: date, end: date) -> dict:
         "period_start": start.isoformat(),
         "period_end": end.isoformat(),
         "components": components,
+        "assessment": {
+            "score_status": result.score_status,
+            "applicable_weight": format_money(result.applicable_weight),
+            "not_applicable_weight": format_money(result.not_applicable_weight),
+            "insufficient_weight": format_money(result.insufficient_weight),
+            "assessment_coverage_pct": format_money(result.assessment_coverage_pct),
+            "scoring_method": "weighted_average_of_assessed_applicable_components",
+        },
     }
 
 
