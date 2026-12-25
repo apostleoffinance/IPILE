@@ -104,7 +104,7 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
          lambda: _verified_empty_section(tool_facts, "obligations")),
         (r"\bno\s+(?:upcoming\s+)?bills\b",
          lambda: _verified_zero_components(tool_facts, "upcoming_bills", "upcoming_bills_in_90_day_horizon")),
-        (r"\bno\s+(?:mandatory\s+)?allocations\b",
+        (r"\bno\s+mandatory\s+allocations\b",
          lambda: _verified_zero_components(tool_facts, "remaining_mandatory_allocations")),
         (r"\bno\s+(?:required\s+)?savings\s+contributions\b",
          lambda: any(
