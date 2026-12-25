@@ -453,3 +453,43 @@ def test_assistant_allows_no_bills_when_safe_to_spend_engine_verifies_zero():
             }
         }],
     )
+
+
+
+def test_absence_claim_patterns_cover_combined_obligation_and_bill_language():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims(
+            "Your household currently has no upcoming financial obligations or bills to account for.",
+            [],
+        )
+
+
+def test_absence_claim_patterns_cover_no_active_savings_funds_or_goals():
+    with pytest.raises(AssistantRuntimeError, match="absence claim"):
+        _validate_absence_claims(
+            "There are no active savings funds or goals requiring contributions.",
+            [],
+        )
+
+
+def test_ungrounded_absence_claim_returns_safe_answer_instead_of_service_error(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([
+            _answer(
+                "Your household currently has no upcoming financial obligations or bills to account for."
+            )
+        ])
+        result = orchestrate_assistant_message(
+            db,
+            ctx,
+            message="What financial commitments should I account for?",
+            router=router,
+            settings=_enabled_settings(),
+        )
+        assert result["read_only"] is True
+        assert result["tool_calls"] == []
+        assert "can't confirm" in result["answer"].lower()
+        assert "bills" in result["answer"].lower()
+    finally:
+        db.close()
