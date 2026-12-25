@@ -152,21 +152,21 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
 def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
     """Deterministically prefetch the authoritative tool for high-confidence intents."""
     text = message.casefold()
-    if re.search(r"\\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\\b", text):
+    if re.search(r"\b(health score|financial health|health assessment|assessment coverage|percentage.{0,60}assessed|actually been assessed|health components|contributing factors)\b", text):
         return [("get_financial_health", {})]
-    if re.search(r"\\b(simulate|what happens if|what if)\\b", text) and re.search(r"\\b(spend|expense|purchase|pay|receive|income)\\b", text):
-        amount_match = re.search(r"(?:₦|ngn\\s*)?([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", message, flags=re.IGNORECASE)
+    if re.search(r"\b(simulate|what happens if|what if)\b", text) and re.search(r"\b(spend|expense|purchase|pay|receive|income)\b", text):
+        amount_match = re.search(r"(?:₦|ngn\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)", message, flags=re.IGNORECASE)
         if amount_match:
-            scenario = "income" if re.search(r"\\b(receive|income)\\b", text) else "expense"
+            scenario = "income" if re.search(r"\b(receive|income)\b", text) else "expense"
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
                 "amount": amount_match.group(1).replace(",", ""),
             })]
-    if re.search(r"\\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\\b", text):
+    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\b", text):
         return [("get_safe_to_spend", {})]
-    if re.search(r"\\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\\b", text):
+    if re.search(r"\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\b", text):
         return [("get_financial_intelligence", {})]
-    if re.search(r"\\b(commitments|upcoming bills|financial obligations|mandatory allocations|savings contributions)\\b", text):
+    if re.search(r"\b(commitments|upcoming bills|financial obligations|mandatory allocations|savings contributions)\b", text):
         if role in {"owner", "partner"}:
             return [
                 ("get_upcoming_obligations", {}),
