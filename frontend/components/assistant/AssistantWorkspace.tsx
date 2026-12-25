@@ -58,6 +58,8 @@ const suggestedPrompts = [
 const toolLabels: Record<string, string> = {
   get_financial_summary: "Household financial summary",
   get_financial_intelligence: "Financial health and cash-flow intelligence",
+  get_financial_health: "Household financial health assessment",
+  simulate_safe_to_spend: "Safe-to-Spend simulation",
   get_safe_to_spend: "Safe to Spend",
   get_budgets: "Budgets",
   get_upcoming_obligations: "Upcoming obligations",
