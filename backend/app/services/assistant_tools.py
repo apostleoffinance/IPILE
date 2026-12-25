@@ -19,6 +19,7 @@ from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
+from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
     authorize_context,
@@ -215,6 +216,39 @@ def execute_assistant_tool(
     safe_context = build_provider_context(context)
     if tool_name == "get_safe_to_spend" and ctx.role not in {"owner", "partner"}:
         raise PrivacyPolicyError("Safe-to-Spend is not available for this role.")
+    if tool_name == "get_safe_to_spend":
+        sts = compute_safe_to_spend(db, ctx.household, today=today)
+        start, end = period_bounds(ctx.household, today or date.today())
+        c = sts.components
+        return sanitize_provider_context({
+            **safe_context["facts"],
+            "safe_to_spend_breakdown": {
+                "currency": sts.currency,
+                "as_of": (today or date.today()).isoformat(),
+                "period_start": start.isoformat(),
+                "period_end": end.isoformat(),
+                "current": format_money(sts.current),
+                "period": format_money(sts.period),
+                "forecast": format_money(sts.forecast),
+                "horizon_days": sts.horizon_days,
+                "minimum_buffer_amount": format_money(sts.minimum_buffer_amount),
+                "components": {
+                    "liquid_cash": format_money(c.liquid_cash),
+                    "expected_income": format_money(c.expected_income),
+                    "expected_contributions": format_money(c.expected_contributions),
+                    "committed_obligations_due_or_overdue": format_money(c.committed_obligations),
+                    "upcoming_bills": format_money(c.upcoming_bills),
+                    "sinking_fund_requirements": format_money(c.sinking_fund_requirements),
+                    "protected_savings": format_money(c.protected_savings),
+                    "pending_outbound_transactions": format_money(c.pending_transactions),
+                },
+                "current_formula": "liquid_cash - committed_obligations_due_or_overdue - pending_outbound_transactions - protected_cash_held_in_spendable_accounts",
+                "period_formula": "current + remaining_expected_income - remaining_mandatory_allocations - future_unfunded_obligations - remaining_protected_fund_contributions - upcoming_bills",
+                "forecast_formula": "projected_liquid_cash - projected_commitments - minimum_buffer",
+                "source": "IPILE_safe_to_spend_engine",
+                "read_only": True,
+            },
+        })
     if tool_name == "get_financial_intelligence":
         intelligence = build_financial_intelligence(db, ctx.household, today=today)
         return sanitize_provider_context({
