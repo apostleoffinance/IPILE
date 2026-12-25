@@ -95,6 +95,7 @@ export function AssistantWorkspace() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const voiceBaseDraftRef = useRef("");
+  const voiceLatestDraftRef = useRef("");
   const voiceSessionActiveRef = useRef(false);
   const voiceRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -174,6 +175,7 @@ export function AssistantWorkspace() {
       return;
     }
     voiceBaseDraftRef.current = draft.trim();
+    voiceLatestDraftRef.current = voiceBaseDraftRef.current;
     voiceSessionActiveRef.current = true;
     setVoiceNotice("Listening… speak naturally. Pause whenever you need; press the microphone again when you are finished.");
     const startRecognition = () => {
@@ -187,6 +189,7 @@ export function AssistantWorkspace() {
           const nextDraft = composeVoiceDraft(voiceBaseDraftRef.current, Array.from(event.results).map((result) => ({
             isFinal: result.isFinal, transcript: result[0]?.transcript ?? "",
           })));
+          voiceLatestDraftRef.current = nextDraft;
           if (nextDraft !== voiceBaseDraftRef.current) setDraft(nextDraft);
         };
         recognition.onerror = (event) => {
@@ -204,6 +207,9 @@ export function AssistantWorkspace() {
         recognition.onend = () => {
           if (recognitionRef.current === recognition) recognitionRef.current = null;
           if (!voiceSessionActiveRef.current) { setListening(false); return; }
+          // Carry the transcript forward before creating a new recognition
+          // instance; each instance starts with an empty result list.
+          voiceBaseDraftRef.current = voiceLatestDraftRef.current;
           // Some browsers end recognition after silence even in continuous mode.
           // Restarting keeps the user-controlled dictation session alive.
           voiceRestartTimerRef.current = setTimeout(() => {
