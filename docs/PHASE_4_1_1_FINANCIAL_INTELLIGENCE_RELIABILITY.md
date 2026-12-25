@@ -36,3 +36,15 @@ If a draft answer fails the absence-claim guard while answering a health questio
 ## Validation
 
 Tests added for deterministic intent routing, prefetch message construction, dedicated health metadata, Safe-to-Spend simulation arithmetic, rejection of invalid arguments, and non-persistence. Run the backend assistant and health suites plus frontend typecheck/build before merging.
+
+
+## Voice-test corrective follow-up
+
+Voice testing identified additional reliability requirements:
+- Parse spoken monetary scales before invoking the simulator, including digit and common word forms with thousand/million/billion multipliers. In a hypothetical financial scenario, the common transcription "1 millionaire" is treated as one million, not one.
+- Pending outbound transaction questions route to Safe-to-Spend and answer from the exact `pending_outbound_transactions` field.
+- Direct requests for the complete Safe-to-Spend calculation return every component supplied by the engine, including explicit zero values and the 90-day horizon fields.
+- Provisional financial-health scores must be qualified in the opening sentence; the category label must not imply a complete assessment when insufficient-data weight remains.
+- Direct evidence questions use deterministic tool results rather than allowing the language model to omit or misstate a returned component.
+
+Additional regression coverage is in `tests/test_assistant_orchestration.py`. These tests still require execution in CI before release.

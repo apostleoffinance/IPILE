@@ -15,7 +15,11 @@ from app.services.ai_providers import (
 )
 from app.services.assistant_runtime import (
     AssistantRuntimeError,
-    _validate_absence_claims,\n    _route_financial_intent,
+    _validate_absence_claims,
+    _route_financial_intent,
+    _parse_spoken_money_amount,
+    _safe_to_spend_fallback,
+    _financial_health_fallback,
     AssistantRuntimeUnavailable,
     orchestrate_assistant_message,
 )
@@ -569,5 +573,138 @@ def test_health_question_never_falls_back_to_unrelated_commitment_response(clien
         assert "assessment coverage:" in result["answer"].lower()
         assert "can't confirm that there are no financial commitments" not in result["answer"].lower()
         assert result["tool_calls"][0]["tool_name"] == "get_financial_health"
+    finally:
+        db.close()
+
+
+
+@pytest.mark.parametrize(
+    ("spoken", "expected"),
+    [
+        ("What if I receive another 1 millionaire next week", "1000000"),
+        ("What if I receive another 1 million naira next week", "1000000"),
+        ("What if I receive another one million next week", "1000000"),
+        ("What happens if I have unexpected 2 million naira expenses", "2000000"),
+        ("Simulate spending 500,000", "500000"),
+        ("Simulate spending 1.5 million", "1500000.0"),
+    ],
+)
+def test_voice_money_amount_parser_preserves_scale_words(spoken, expected):
+    assert _parse_spoken_money_amount(spoken) == expected
+
+
+def test_voice_money_amount_parser_does_not_apply_scale_without_scale_word():
+    assert _parse_spoken_money_amount("Simulate spending 1 naira") == "1"
+
+
+def test_pending_outbound_question_uses_verified_safe_to_spend_component():
+    facts = [{
+        "safe_to_spend_breakdown": {
+            "currency": "NGN",
+            "components": {"pending_outbound_transactions": "12500.00"},
+        }
+    }]
+    answer = _safe_to_spend_fallback(
+        "How much is pending in outbound transactions?", facts
+    )
+    assert answer is not None
+    assert "NGN 12500.00" in answer
+    assert "already included" in answer
+
+
+def test_complete_safe_to_spend_breakdown_includes_every_component_and_zero():
+    components = {
+        "liquid_cash": "100.00",
+        "expected_income": "0.00",
+        "expected_contributions": "0.00",
+        "committed_obligations_due_or_overdue": "0.00",
+        "upcoming_bills": "0.00",
+        "sinking_fund_requirements": "0.00",
+        "protected_savings": "0.00",
+        "protected_cash_held_and_deducted": "0.00",
+        "remaining_mandatory_allocations": "0.00",
+        "future_unfunded_obligations_in_period": "0.00",
+        "unfunded_obligations_in_90_day_horizon": "0.00",
+        "sinking_fund_requirements_in_90_day_horizon": "0.00",
+        "upcoming_bills_in_90_day_horizon": "0.00",
+        "pending_outbound_transactions": "0.00",
+    }
+    answer = _safe_to_spend_fallback(
+        "Show all the Safe-to-Spend calculation components",
+        [{"safe_to_spend_breakdown": {"currency": "NGN", "components": components}}],
+    )
+    assert answer is not None
+    assert answer.count("NGN 0.00") == 13
+    assert "Pending outbound transactions" in answer
+    assert "14" not in answer
+
+
+def test_provisional_health_fallback_qualifies_health_label():
+    health = {
+        "score": "100.00",
+        "label": "Healthy",
+        "period_start": "2026-12-01",
+        "period_end": "2026-12-31",
+        "components": [],
+        "assessment": {
+            "score_status": "provisional",
+            "assessment_coverage_pct": "70.00",
+        },
+    }
+    answer = _financial_health_fallback([{"financial_health": health}])
+    assert answer is not None
+    assert "provisional; currently labelled Healthy" in answer
+
+
+
+def test_voice_simulation_routes_millionaire_as_one_million():
+    assert _route_financial_intent(
+        "What if I receive another 1 millionaire next week?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+
+
+def test_voice_simulation_routes_million_naira_and_two_million_expense():
+    assert _route_financial_intent(
+        "What if I receive another 1 million naira next week?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+    assert _route_financial_intent(
+        "What happens if I have an unexpected 2 million naira expenses?", "owner"
+    ) == [("simulate_safe_to_spend", {"scenario_type": "expense", "amount": "2000000"})]
+
+
+def test_pending_outbound_question_routes_to_safe_to_spend():
+    assert _route_financial_intent(
+        "How much is pending in outbound transactions?", "owner"
+    ) == [("get_safe_to_spend", {})]
+
+
+def test_pending_outbound_answer_uses_tool_result_not_model_guess(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer(
+            "The returned data does not include any pending outbound amount."
+        )])
+        result = orchestrate_assistant_message(
+            db, ctx, message="How much is pending in outbound transactions?",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "Pending outbound transactions total" in result["answer"]
+        assert "already included in the current Safe-to-Spend calculation" in result["answer"]
+        assert result["tool_calls"][0]["tool_name"] == "get_safe_to_spend"
+    finally:
+        db.close()
+
+
+def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer("There are eight components.")])
+        result = orchestrate_assistant_message(
+            db, ctx, message="Show all the Safe-to-Spend calculation components",
+            router=router, settings=_enabled_settings(),
+        )
+        assert "Remaining mandatory allocations" in result["answer"]
+        assert "Pending outbound transactions" in result["answer"]
+        assert "90-day horizon" in result["answer"]
     finally:
         db.close()

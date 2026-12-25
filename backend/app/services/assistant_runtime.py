@@ -149,20 +149,51 @@ def _validate_absence_claims(answer: str, tool_facts: list[dict[str, Any]]) -> N
             )
 
 
+_SPOKEN_NUMBER_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+
+def _parse_spoken_money_amount(message: str) -> str | None:
+    """Parse common voice-transcribed money expressions without dropping scale words."""
+    normalized = message.casefold().replace(',', '')
+    number = r"(?:[0-9]+(?:\.[0-9]+)?|" + "|".join(_SPOKEN_NUMBER_WORDS) + r"|a|an)"
+    match = re.search(rf"(?<![a-z])(?P<number>{number})\s*(?P<scale>million(?:aire)?|m|thousand|k|billion|bn)?", normalized)
+    if not match:
+        return None
+    token = match.group("number")
+    if token in {"a", "an"}:
+        value = Decimal("1")
+    elif token in _SPOKEN_NUMBER_WORDS:
+        value = Decimal(_SPOKEN_NUMBER_WORDS[token])
+    else:
+        try:
+            value = Decimal(token)
+        except InvalidOperation:
+            return None
+    scale = match.group("scale")
+    multiplier = {"million": Decimal("1000000"), "millionaire": Decimal("1000000"),
+        "m": Decimal("1000000"), "thousand": Decimal("1000"), "k": Decimal("1000"),
+        "billion": Decimal("1000000000"), "bn": Decimal("1000000000")}.get(scale, Decimal("1"))
+    amount = value * multiplier
+    if not amount.is_finite() or amount < 0 or amount > Decimal("1000000000000"):
+        return None
+    return format(amount, "f")
+
 def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
     """Deterministically prefetch the authoritative tool for high-confidence intents."""
     text = message.casefold()
     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|percentage.{0,60}assessed|actually been assessed|health components|contributing factors)\b", text):
         return [("get_financial_health", {})]
     if re.search(r"\b(simulate|what happens if|what if)\b", text) and re.search(r"\b(spend|expense|purchase|pay|receive|income)\b", text):
-        amount_match = re.search(r"(?:₦|ngn\s*)?([0-9][0-9,]*(?:\.[0-9]{1,2})?)", message, flags=re.IGNORECASE)
-        if amount_match:
+        amount = _parse_spoken_money_amount(message)
+        if amount is not None:
             scenario = "income" if re.search(r"\b(receive|income)\b", text) else "expense"
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
-                "amount": amount_match.group(1).replace(",", ""),
+                "amount": amount,
             })]
-    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity)\b", text):
+    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
     if re.search(r"\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\b", text):
         return [("get_financial_intelligence", {})]
@@ -188,7 +219,7 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             continue
         assessment = health.get("assessment") or {}
         lines = [
-            f"Financial health assessment: {health.get('score')} / 100 ({health.get('label')}).",
+            f"Financial health assessment: {health.get('score')} / 100 ({'provisional; currently labelled ' if assessment.get('score_status') == 'provisional' else ''}{health.get('label')}).",
             f"Assessment period: {health.get('period_start')} to {health.get('period_end')}.",
             f"Status: {assessment.get('score_status')}; assessment coverage: {assessment.get('assessment_coverage_pct')}%.",
             "Components:",
@@ -207,6 +238,46 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
         return "\n".join(str(line) for line in lines)
     return None
 
+
+def _safe_to_spend_fallback(message: str, tool_facts: list[dict[str, Any]]) -> str | None:
+    for result in tool_facts:
+        breakdown = result.get("safe_to_spend_breakdown")
+        if not isinstance(breakdown, dict):
+            continue
+        components = breakdown.get("components") or {}
+        currency = breakdown.get("currency") or "household currency"
+        if re.search(r"pending (outbound|outgoing) transactions?", message, re.IGNORECASE):
+            value = components.get("pending_outbound_transactions")
+            if value is not None:
+                return (
+                    f"Pending outbound transactions total {currency} {value}. "
+                    "This amount is already included in the current Safe-to-Spend calculation."
+                )
+        if re.search(r"(all|every|complete).{0,30}(safe.to.spend|calculation) components", message, re.IGNORECASE):
+            labels = {
+                "liquid_cash": "Liquid cash",
+                "expected_income": "Expected income",
+                "expected_contributions": "Expected contributions",
+                "committed_obligations_due_or_overdue": "Committed obligations due or overdue",
+                "upcoming_bills": "Upcoming bills in the current period",
+                "sinking_fund_requirements": "Sinking-fund requirements in the current period",
+                "protected_savings": "Protected savings",
+                "protected_cash_held_and_deducted": "Protected cash held and deducted",
+                "remaining_mandatory_allocations": "Remaining mandatory allocations",
+                "future_unfunded_obligations_in_period": "Future unfunded obligations in the current period",
+                "unfunded_obligations_in_90_day_horizon": "Unfunded obligations in the 90-day horizon",
+                "sinking_fund_requirements_in_90_day_horizon": "Sinking-fund requirements in the 90-day horizon",
+                "upcoming_bills_in_90_day_horizon": "Upcoming bills in the 90-day horizon",
+                "pending_outbound_transactions": "Pending outbound transactions",
+            }
+            lines = [
+                f"{labels[key]}: {currency} {value}"
+                for key, value in components.items()
+                if key in labels and value is not None
+            ]
+            if lines:
+                return "Safe-to-Spend calculation components (including zero values):\n" + "\n".join(lines)
+    return None
 
 def _safe_message(value: str) -> str:
     safe = sanitize_provider_context(value)
@@ -332,6 +403,20 @@ def orchestrate_assistant_message(
             answer = sanitize_provider_context(completion.text)
             if not isinstance(answer, str) or not answer.strip():
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
+            # For direct requests for calculation evidence, prefer the verified
+            # deterministic payload over a model paraphrase that might omit fields.
+            safe_component_answer = _safe_to_spend_fallback(message, verified_tool_facts)
+            if safe_component_answer and re.search(
+                r"pending (outbound|outgoing) transactions?|(?:all|every|complete).{0,30}(?:safe.to.spend|calculation) components",
+                message, re.IGNORECASE,
+            ):
+                answer = safe_component_answer
+            health_component_answer = _financial_health_fallback(verified_tool_facts)
+            if health_component_answer and re.search(
+                r"(?:show|list|break down|explain).{0,60}(?:health components|components|points and status)",
+                message, re.IGNORECASE,
+            ):
+                answer = health_component_answer
             try:
                 _validate_absence_claims(answer, verified_tool_facts)
             except AssistantRuntimeError:
@@ -342,7 +427,8 @@ def orchestrate_assistant_message(
                     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\b", message, re.IGNORECASE)
                     else None
                 )
-                answer = health_fallback or (
+                safe_to_spend_fallback = _safe_to_spend_fallback(message, verified_tool_facts)
+                answer = health_fallback or safe_to_spend_fallback or (
                     "I can't verify that conclusion from the records returned. "
                     "A missing or empty data section does not prove that the relevant "
                     "financial item is zero or absent. Please review the specific Money "
