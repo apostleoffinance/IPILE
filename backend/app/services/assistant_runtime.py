@@ -204,7 +204,7 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             "Coverage is the share of applicable assessment weight with sufficient data; "
             "it is not the percentage of all household finances, accounts, or transactions reviewed."
         )
-        return "\\n".join(str(line) for line in lines)
+        return "\n".join(str(line) for line in lines)
     return None
 
 
@@ -339,7 +339,7 @@ def orchestrate_assistant_message(
                 # Return a safe, actionable clarification instead of surfacing 502.
                 health_fallback = (
                     _financial_health_fallback(verified_tool_facts)
-                    if re.search(r"\\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\\b", message, re.IGNORECASE)
+                    if re.search(r"\b(health score|financial health|health assessment|assessment coverage|health components|contributing factors)\b", message, re.IGNORECASE)
                     else None
                 )
                 answer = health_fallback or (
