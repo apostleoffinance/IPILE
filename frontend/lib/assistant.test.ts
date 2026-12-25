@@ -50,3 +50,30 @@ test("postAssistantMessage sends bounded conversation history through the authen
     globalThis.fetch = originalFetch;
   }
 });
+
+
+
+test("assistant verification failures are not described as service outages", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).endsWith("/api/v1/auth/csrf")) {
+      return new Response(JSON.stringify({ csrf_token: "test-csrf-token" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ detail: "The assistant response could not be verified." }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    await assert.rejects(
+      postAssistantMessage("What are my commitments?"),
+      /couldn't safely verify/i,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
