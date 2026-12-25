@@ -104,7 +104,15 @@ def tool_catalog() -> list[dict[str, Any]]:
                     "additionalProperties": False,
                 }
                 if name == "preview_allocation"
-                else {"type": "object", "properties": {}, "additionalProperties": False}
+                else ({
+                    "type": "object",
+                    "properties": {
+                        "scenario_type": {"type": "string", "enum": ["expense", "income"]},
+                        "amount": {"type": "string", "description": "Non-negative decimal amount in household base currency."},
+                    },
+                    "required": ["scenario_type", "amount"],
+                    "additionalProperties": False,
+                } if name == "simulate_safe_to_spend" else {"type": "object", "properties": {}, "additionalProperties": False})
             ),
         }
         for name in sorted(TOOL_NAMES)
