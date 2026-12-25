@@ -400,6 +400,7 @@ def compute_safe_to_spend(
             upcoming_bills=bills_period,
             sinking_fund_requirements=remaining_funds,
             protected_savings=protected_savings(accounts, funds),
+            protected_cash_held=protected_held,
             pending_transactions=pending,
         ),
     )
