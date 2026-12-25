@@ -281,8 +281,8 @@ export type HealthComponent = {
   key: string;
   weight: string;
   points: string;
-  status: "assessed" | "not_applicable" | "insufficient_data";
-  reason: string | null;
+  status?: "assessed" | "not_applicable" | "insufficient_data";
+  reason?: string | null;
   inputs: Record<string, string | number | boolean | null>;
 };
 
@@ -292,7 +292,7 @@ export type HealthScore = {
   period_start: string;
   period_end: string;
   components: HealthComponent[];
-  assessment: {
+  assessment?: {
     score_status: "complete" | "provisional";
     applicable_weight: string;
     not_applicable_weight: string;
