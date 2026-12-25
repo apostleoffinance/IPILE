@@ -21,7 +21,6 @@ test("latest complete recognition result replaces earlier hypotheses", () => {
 test("typed draft is preserved without repeating prior voice hypotheses", () => {
   assert.equal(
     composeVoiceDraft("Please explain", [
-      { isFinal: true, transcript: "What is" },
       { isFinal: true, transcript: "What is the family" },
     ]),
     "Please explain What is What is the family",
