@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { getAssistantTools, postAssistantMessage, type AssistantHistoryTurn, type AssistantToolTrace } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { composeVoiceDraft } from "@/lib/assistantVoice";
 
 type ChatMessage = {
   id: string;
@@ -172,15 +173,15 @@ export function AssistantWorkspace() {
       // duplicates earlier hypotheses.
       voiceBaseDraftRef.current = draft.trim();
       recognition.onresult = (event) => {
-        const transcript = Array.from(event.results)
-          .filter((result) => result.isFinal)
-          .map((result) => result[0]?.transcript?.trim() ?? "")
-          .filter(Boolean)
-          .join(" ")
-          .trim();
-        if (transcript) {
-          const base = voiceBaseDraftRef.current;
-          setDraft(base ? `${base} ${transcript}` : transcript);
+        const nextDraft = composeVoiceDraft(
+          voiceBaseDraftRef.current,
+          Array.from(event.results).map((result) => ({
+            isFinal: result.isFinal,
+            transcript: result[0]?.transcript ?? "",
+          })),
+        );
+        if (nextDraft !== voiceBaseDraftRef.current) {
+          setDraft(nextDraft);
           setVoiceNotice("Transcript ready. Review and edit it before sending.");
         }
       };
