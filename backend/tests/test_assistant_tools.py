@@ -185,6 +185,24 @@ def test_assistant_api_exposes_read_only_tools_and_executes_preview(client):
     assert intelligence.json()["data"]["intelligence"]["financial_health"]["source"] == (
         "IPILE_deterministic_health_engine"
     )
+    health = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={"tool_name": "get_financial_health", "arguments": {}},
+    )
+    assert health.status_code == 200, health.text
+    assert health.json()["data"]["financial_health"]["assessment"]["coverage_definition"]
+
+    simulation = client.post(
+        "/api/v1/assistant/tools/execute",
+        json={
+            "tool_name": "simulate_safe_to_spend",
+            "arguments": {"scenario_type": "expense", "amount": "500000"},
+        },
+    )
+    assert simulation.status_code == 200, simulation.text
+    assert simulation.json()["read_only"] is True
+    assert simulation.json()["data"]["persisted"] is False
+
     safe_to_spend = client.post(
         "/api/v1/assistant/tools/execute",
         json={"tool_name": "get_safe_to_spend", "arguments": {}},
