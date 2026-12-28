@@ -105,7 +105,7 @@ def _known_commitments(
             if gap:
                 events.append({
                     "date": due_date, "kind": "obligation",
-                    "label": obligation.name,
+                    "label": obligation.name[:120],
                     "amount": _money(db, household, gap, obligation.currency, due_date),
                 })
         # When materialized occurrences exist, continue recurring cycles after
@@ -142,7 +142,7 @@ def _known_commitments(
         while due <= end:
             events.append({
                 "date": due, "kind": "upcoming_bill",
-                "label": bill.description or bill.merchant or "Scheduled recurring bill",
+                "label": (bill.description or bill.merchant or "Scheduled recurring bill")[:120],
                 "amount": _money(db, household, Decimal(str(bill.amount)), bill.currency, due),
             })
             due = _advance(due, bill.frequency)
@@ -221,7 +221,7 @@ def simulate_time_aware_safe_to_spend(
         if event["scenario"] and event["occurrence"] == 1:
             first_after = balance
         lowest = min(lowest, balance)
-        if len(timeline) < 50:
+        if len(timeline) < 30:
             timeline.append({
                 "date": event["date"].isoformat(),
                 "kind": event["kind"],
@@ -260,7 +260,7 @@ def simulate_time_aware_safe_to_spend(
             "Scenario income is not available before its effective date.",
             "Recurring scenario amounts are applied once per occurrence at the selected frequency.",
             "Current Safe-to-Spend already reflects current/overdue commitments, pending outbound transactions, and protected cash deductions.",
-            "Unscheduled household income, unrecorded bills, taxes, fees, and unmodelled events are not invented or forecast.",
+            "No future household income is added unless it has a recorded date; monthly income run-rates are not assigned invented pay dates. Unrecorded bills, taxes, fees, and unmodelled events are not invented or forecast.",
             "A negative projected balance indicates a funding shortfall, not permission to spend.",
         ],
         "read_only": True,
