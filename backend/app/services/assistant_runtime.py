@@ -257,7 +257,7 @@ def _parse_scenario_schedule(message: str, today: date | None = None) -> dict[st
     }
 
 
-def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
+def _route_financial_intent(message: str, role: str, today: date | None = None) -> list[tuple[str, dict[str, Any]]]:
     """Deterministically prefetch the authoritative tool for high-confidence intents."""
     text = message.casefold()
     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|percentage.{0,60}assessed|actually been assessed|health components|contributing factors)\b", text):
@@ -272,7 +272,7 @@ def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
                 "amount": amount,
-                **_parse_scenario_schedule(message),
+                **_parse_scenario_schedule(message, today=today),
             })]
     if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
