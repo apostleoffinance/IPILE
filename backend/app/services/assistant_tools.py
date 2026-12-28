@@ -222,8 +222,8 @@ def execute_assistant_tool(
             raise ValueError("Simulation amount must be between 0 and 1,000,000,000,000.")
         if parsed.effective_date is not None and parsed.effective_date < today:
             raise ValueError("Scenario date cannot be in the past.")
-        if (parsed.effective_date or today).toordinal() - today.toordinal() > 365:
-            raise ValueError("Scenario date must be within the next 365 days.")
+        if (parsed.effective_date or today).toordinal() - today.toordinal() > 730:
+            raise ValueError("Scenario date must be within the next 730 days.")
         return sanitize_provider_context(
             simulate_time_aware_safe_to_spend(
                 db,
