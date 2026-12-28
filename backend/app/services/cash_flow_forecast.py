@@ -179,7 +179,7 @@ def _contribution_events(
         db, household.id, household.base_currency, today=today, horizon_days=horizon_days
     )
     events: list[dict[str, Any]] = []
-    excluded_currencies: dict[str, str] = {}
+    excluded_currencies: dict[str, Decimal] = {}
     for row in forecast.get("rows", []):
         currency = str(row.get("currency", "")).upper()
         outstanding = Decimal(str(row.get("outstanding_amount", ZERO)))
@@ -187,7 +187,7 @@ def _contribution_events(
         if outstanding <= 0 or not isinstance(due, date):
             continue
         if currency != household.base_currency.upper():
-            excluded_currencies[currency] = format_money(outstanding)
+            excluded_currencies[currency] = excluded_currencies.get(currency, ZERO) + outstanding
             continue
         events.append(_event(
             due, "expected_contribution", str(row.get("name") or "Household contribution"),
@@ -197,7 +197,10 @@ def _contribution_events(
         "expected_contributions": format_money(forecast.get("expected", ZERO)),
         "verified_received": format_money(forecast.get("verified_received", ZERO)),
         "outstanding": format_money(forecast.get("outstanding", ZERO)),
-        "other_currency_outstanding": excluded_currencies,
+        "other_currency_outstanding": {
+            currency: format_money(amount)
+            for currency, amount in sorted(excluded_currencies.items())
+        },
     }
 
 
