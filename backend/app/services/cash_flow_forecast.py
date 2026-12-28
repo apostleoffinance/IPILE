@@ -275,6 +275,7 @@ def build_cash_flow_forecast(
         })
         if bucket["opening_cash"] is None:
             bucket["opening_cash"] = quantize_money(cash - delta)
+            bucket["opening_safe_to_spend"] = quantize_money(safe - delta)
         if kind == "scheduled_income":
             bucket["income"] += amount
         elif kind == "expected_contribution":
@@ -291,6 +292,7 @@ def build_cash_flow_forecast(
         else:
             bucket["outflows"] += amount
         bucket["closing_cash"] = cash
+        bucket["closing_safe_to_spend"] = safe
         bucket["lowest_projected_safe_to_spend"] = (
             safe if bucket["lowest_projected_safe_to_spend"] is None
             else min(bucket["lowest_projected_safe_to_spend"], safe)
@@ -320,12 +322,13 @@ def build_cash_flow_forecast(
             "expenses": ZERO, "giving": ZERO, "obligations": ZERO,
             "inflows": ZERO, "outflows": ZERO, "net": ZERO,
             "opening_cash": None, "closing_cash": None,
+            "opening_safe_to_spend": None, "closing_safe_to_spend": None,
             "lowest_projected_safe_to_spend": None, "event_count": 0,
         })
         month_cursor = add_months(month_cursor, 1)
 
     previous_closing = opening_cash
-    previous_lowest_safe = opening_sts
+    previous_closing_safe = opening_sts
     monthly_rows = []
     for key in sorted(monthly):
         row = monthly[key]
@@ -333,19 +336,22 @@ def build_cash_flow_forecast(
             row["opening_cash"] = previous_closing
         if row["closing_cash"] is None:
             row["closing_cash"] = previous_closing
+        if row["opening_safe_to_spend"] is None:
+            row["opening_safe_to_spend"] = previous_closing_safe
+        if row["closing_safe_to_spend"] is None:
+            row["closing_safe_to_spend"] = previous_closing_safe
         if row["lowest_projected_safe_to_spend"] is None:
-            row["lowest_projected_safe_to_spend"] = previous_lowest_safe
+            row["lowest_projected_safe_to_spend"] = previous_closing_safe
         previous_closing = row["closing_cash"]
-        previous_lowest_safe = min(
-            previous_lowest_safe, row["lowest_projected_safe_to_spend"]
-        )
+        previous_closing_safe = row["closing_safe_to_spend"]
         monthly_rows.append({
             **row,
             **{
                 name: format_money(row[name])
                 for name in (
                     "income", "contributions", "expenses", "giving", "obligations", "inflows", "outflows",
-                    "net", "opening_cash", "closing_cash", "lowest_projected_safe_to_spend",
+                    "net", "opening_cash", "closing_cash", "opening_safe_to_spend",
+                    "closing_safe_to_spend", "lowest_projected_safe_to_spend",
                 )
             },
         })
