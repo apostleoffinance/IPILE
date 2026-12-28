@@ -896,7 +896,9 @@ def test_cash_flow_forecast_fallback_distinguishes_cash_and_safe_to_spend():
         "projected_closing_cash": "2400000.00",
         "opening_safe_to_spend": "1500000.00",
         "projected_closing_safe_to_spend": "1900000.00",
+        "projected_closing_after_minimum_buffer": "1800000.00",
         "lowest_projected_safe_to_spend": "1450000.00",
+        "lowest_projected_after_minimum_buffer": "1350000.00",
         "event_count": 2,
         "event_totals": {
             "scheduled_income": "500000.00",
