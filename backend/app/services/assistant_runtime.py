@@ -350,8 +350,9 @@ def _simulation_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             before = result.get("safe_to_spend_before_first_scenario_event")
             after = result.get("safe_to_spend_after_first_scenario_event")
             ending = result.get("projected_safe_to_spend_at_horizon_end")
+            lowest = result.get("lowest_projected_safe_to_spend")
             reserved = result.get("known_commitments_before_first_scenario")
-            if not all(isinstance(value, str) and value.strip() for value in (amount, currency, effective, before, after, ending, reserved)):
+            if not all(isinstance(value, str) and value.strip() for value in (amount, currency, effective, before, after, ending, lowest, reserved)):
                 continue
             recurrence_text = "one-off" if recurrence == "once" else f"{count} {recurrence} occurrences"
             return (
@@ -360,8 +361,10 @@ def _simulation_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
                 f"are reserved before the first scenario event. Safe-to-Spend is {currency} {before} "
                 f"immediately before the first event and {currency} {after} immediately after it. "
                 f"After all listed scenario events and known commitments through {result.get('horizon_end')}, "
-                f"projected Safe-to-Spend is {currency} {ending}. This is a read-only scenario, "
-                "not a payment instruction or guarantee; unrecorded bills and unscheduled income are excluded."
+                f"projected Safe-to-Spend is {currency} {ending}; the lowest projected point is {currency} {lowest}. "
+                + ("The negative projection indicates a funding shortfall. " if Decimal(ending) < 0 else "")
+                + "This is a read-only scenario, not a payment instruction or guarantee; "
+                "unrecorded bills and unscheduled income are excluded."
             )
         if result.get("source") != "IPILE_safe_to_spend_engine":
             continue
