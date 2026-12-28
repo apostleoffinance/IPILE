@@ -132,7 +132,7 @@ def _known_commitments(
             RecurringTransaction.deleted_at.is_(None),
             RecurringTransaction.is_active.is_(True),
             RecurringTransaction.type.in_(("expense", "giving")),
-            RecurringTransaction.next_date > today,
+            RecurringTransaction.next_date >= today,
             RecurringTransaction.next_date <= end,
         )
         .all()
