@@ -810,6 +810,9 @@ def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
         ("What if I receive 1 million naira in 2 weeks?", {
             "effective_date": "2027-01-08", "recurrence": "once", "recurrence_count": 1,
         }),
+        ("What if I receive 1 million naira next Friday?", {
+            "effective_date": "2026-12-25", "recurrence": "once", "recurrence_count": 1,
+        }),
         ("What if I receive 1 million naira every month for 6 months?", {
             "effective_date": "2026-12-25", "recurrence": "monthly", "recurrence_count": 6,
         }),
@@ -822,3 +825,9 @@ def test_time_aware_scenario_intent_parses_dates_and_recurrence(message, expecte
     from datetime import date
     from app.services.assistant_runtime import _parse_scenario_schedule
     assert _parse_scenario_schedule(message, today=date(2026, 12, 25)) == expected
+
+
+def test_invalid_explicit_scenario_date_is_not_routed_as_immediate():
+    assert _route_financial_intent(
+        "What if I receive 1 million naira on 2026-99-99?", "owner"
+    ) == []
