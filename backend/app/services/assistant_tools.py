@@ -93,8 +93,8 @@ def tool_catalog() -> list[dict[str, Any]]:
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
         "get_financial_intelligence": (
-            "Read deterministic household financial health and current-period "
-            "cash-flow intelligence."
+            "Read deterministic household financial health and "
+            "current-period cash-flow intelligence."
         ),
         "get_cash_flow_forecast": (
             "Read a dated household cash-flow forecast with recurring income, bills, obligations, "
