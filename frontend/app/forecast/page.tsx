@@ -12,12 +12,12 @@ import { AppShell } from "@/components/shared/AppShell";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Button } from "@/components/ui/button";
-import { getSafeToSpend, type SafeToSpendSnapshot } from "@/lib/api";
+import { getSafeToSpend, getCashFlowForecast, type CashFlowForecast, type SafeToSpendSnapshot } from "@/lib/api";
 
 export default function ForecastPage() {
   const [data, setData] = useState<SafeToSpendSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [checkOpen, setCheckOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);\n  const [timeline, setTimeline] = useState<CashFlowForecast | null>(null);\n  const [timelineError, setTimelineError] = useState<string | null>(null);\n  const [timelineLoading, setTimelineLoading] = useState(true);\n  const [horizonDays, setHorizonDays] = useState<7 | 30 | 90 | 180 | 365>(90);
 
   useEffect(() => {
     const openCheck =
@@ -29,6 +29,25 @@ export default function ForecastPage() {
       })
       .catch((err: Error) => setError(err.message));
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setTimelineLoading(true);
+    setTimelineError(null);
+    getCashFlowForecast(horizonDays)
+      .then((result) => {
+        if (active) setTimeline(result);
+      })
+      .catch((err: Error) => {
+        if (active) setTimelineError(err.message);
+      })
+      .finally(() => {
+        if (active) setTimelineLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [horizonDays]);
 
   return (
     <AppShell>
@@ -66,7 +85,105 @@ export default function ForecastPage() {
             <Metric label="Period" amount={data.period} currency={data.currency} />
             <Metric label="Minimum buffer" amount={data.minimum_buffer_amount} currency={data.currency} />
           </section>
-          <SectionHeader title="How your forecast is calculated" description="The money coming in and the commitments that need to be covered." />
+
+          <section className="mt-8 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <SectionHeader title="Cash-flow timeline" description="A dated view of recorded recurring income, contributions, bills and obligations. This forecast is read-only." />
+                {timeline ? <p className="text-xs text-muted">As of {timeline.as_of} · Through {timeline.horizon_end} · {timeline.event_count} dated events</p> : null}
+              </div>
+              <div className="flex flex-wrap gap-1" aria-label="Forecast horizon">
+                {([7, 30, 90, 180, 365] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    aria-pressed={horizonDays === days}
+                    onClick={() => setHorizonDays(days)}
+                    className={`border px-3 py-2 text-xs ${horizonDays === days ? "border-ink bg-ink text-white" : "border-line bg-surface text-muted"}`}
+                  >
+                    {days} days
+                  </button>
+                ))}
+              </div>
+            </div>
+            {timelineLoading ? <LoadingState /> : null}
+            {timelineError ? <ErrorState message={timelineError} /> : null}
+            {timeline ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <Metric label="Opening cash" amount={timeline.opening_cash} currency={timeline.currency} />
+                  <Metric label="Projected closing cash" amount={timeline.projected_closing_cash} currency={timeline.currency} />
+                  <Metric label="Projected closing Safe-to-Spend" amount={timeline.projected_closing_safe_to_spend} currency={timeline.currency} />
+                  <Metric label="Lowest projected Safe-to-Spend" amount={timeline.lowest_projected_safe_to_spend} currency={timeline.currency} />
+                </div>
+                {timeline.funding_shortfall ? (
+                  <div className="border border-danger/40 bg-danger/5 px-4 py-3 text-sm">
+                    <strong>Projected funding shortfall.</strong> The dated forecast falls below zero at least once. This is a warning, not a payment instruction.
+                  </div>
+                ) : null}
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <div className="border border-line bg-surface p-4">
+                    <h3 className="font-medium">Monthly forecast</h3>
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="min-w-full text-left text-xs">
+                        <thead className="border-b border-line text-muted">
+                          <tr><th className="py-2 pr-3">Month</th><th className="py-2 pr-3">Inflows</th><th className="py-2 pr-3">Outflows</th><th className="py-2">Closing cash</th></tr>
+                        </thead>
+                        <tbody>
+                          {timeline.monthly.map((month) => (
+                            <tr key={month.month} className="border-b border-line last:border-0">
+                              <td className="py-2 pr-3 whitespace-nowrap">{month.month}</td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={(Number(month.income) + Number(month.contributions)).toFixed(2)} currency={timeline.currency} /></td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={(Number(month.expenses) + Number(month.giving) + Number(month.obligations)).toFixed(2)} currency={timeline.currency} /></td>
+                              <td className="py-2"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {!timeline.monthly.length ? <p className="mt-3 text-sm text-muted">No dated forecast events were found in this horizon.</p> : null}
+                  </div>
+                  <div className="border border-line bg-surface p-4">
+                    <h3 className="font-medium">Forecast assumptions and coverage</h3>
+                    <dl className="mt-3 space-y-2 text-sm">
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Protected cash held</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_cash_held ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Pending transactions</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.pending_transactions ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Undated expected income excluded from timeline</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.undated_expected_income_run_rate ?? "0.00"} currency={timeline.currency} /></dd></div>
+                    </dl>
+                    <p className="mt-3 text-xs leading-5 text-muted">{String(timeline.coverage.coverage_note ?? "")}</p>
+                    <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted">
+                      {timeline.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                    </ul>
+                  </div>
+                </div>
+                <div className="border border-line bg-surface p-4">
+                  <h3 className="font-medium">Dated cash-flow events</h3>
+                  {timeline.timeline.length ? (
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="min-w-full text-left text-sm">
+                        <thead className="border-b border-line bg-subtle text-muted">
+                          <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Event</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Projected cash</th><th className="px-3 py-2">Safe-to-Spend</th></tr>
+                        </thead>
+                        <tbody>
+                          {timeline.timeline.map((event, index) => (
+                            <tr key={`${event.date}-${event.kind}-${index}`} className="border-b border-line last:border-0">
+                              <td className="px-3 py-2 whitespace-nowrap">{event.date}</td>
+                              <td className="px-3 py-2"><span className="font-medium">{event.description}</span><span className="block text-xs text-muted">{event.kind.replaceAll("_", " ")}</span></td>
+                              <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.cash_delta} currency={timeline.currency} /></td>
+                              <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_cash_after_event} currency={timeline.currency} /></td>
+                              <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_safe_to_spend_after_event} currency={timeline.currency} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : <p className="mt-3 text-sm text-muted">No dated income, expenses, contributions or obligations were returned for this period. Undated income assumptions are not assigned dates.</p>}
+                </div>
+              </>
+            ) : null}
+          </section>
+
+                    <SectionHeader title="How your forecast is calculated" description="The money coming in and the commitments that need to be covered." />
           <div className="grid gap-2 md:grid-cols-2">
             {(
               [
