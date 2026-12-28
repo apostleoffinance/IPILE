@@ -811,7 +811,7 @@ def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
             "effective_date": "2027-01-08", "recurrence": "once", "recurrence_count": 1,
         }),
         ("What if I receive 1 million naira next Friday?", {
-            "effective_date": "2026-12-25", "recurrence": "once", "recurrence_count": 1,
+            "effective_date": "2027-01-01", "recurrence": "once", "recurrence_count": 1,
         }),
         ("What if I receive 1 million naira every month for 6 months?", {
             "effective_date": "2026-12-25", "recurrence": "monthly", "recurrence_count": 6,
