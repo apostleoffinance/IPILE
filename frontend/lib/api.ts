@@ -198,6 +198,7 @@ export type CashFlowForecastMonth = {
   closing_cash: string;
   opening_safe_to_spend: string;
   closing_safe_to_spend: string;
+  closing_after_minimum_buffer: string;
   lowest_projected_safe_to_spend: string;
   event_count: number;
 };
