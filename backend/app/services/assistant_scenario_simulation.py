@@ -167,7 +167,7 @@ def simulate_time_aware_safe_to_spend(
     if effective_date < today:
         raise ValueError("Scenario date cannot be in the past.")
     if (effective_date - today).days > MAX_SCENARIO_DAYS:
-        raise ValueError("Scenario date must be within the next 365 days.")
+        raise ValueError("Scenario date must be within the next 730 days.")
     if recurrence_count < 1 or recurrence_count > MAX_SCENARIO_EVENTS:
         raise ValueError("Recurring scenarios must contain between 1 and 24 occurrences.")
     if recurrence == "once" and recurrence_count != 1:
@@ -182,7 +182,7 @@ def simulate_time_aware_safe_to_spend(
     for _ in range(recurrence_count - 1):
         next_date = _advance(scenario_dates[-1], recurrence)
         if next_date is None or (next_date - today).days > MAX_SCENARIO_DAYS:
-            raise ValueError("All recurring scenario occurrences must fall within 365 days.")
+            raise ValueError("All recurring scenario occurrences must fall within 730 days.")
         scenario_dates.append(next_date)
     horizon_end = max(today + timedelta(days=90), scenario_dates[-1])
     sts = compute_safe_to_spend(db, household, today=today)
