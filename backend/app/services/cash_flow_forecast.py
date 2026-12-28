@@ -78,9 +78,21 @@ def _recurring_events(
     )
     events: list[dict[str, Any]] = []
     for row in rows:
-        if row.account_id not in spendable_account_ids or row.next_date < start:
+        if row.account_id not in spendable_account_ids:
             continue
         due = row.next_date
+        # Advance stale templates to their next scheduled occurrence; do not
+        # silently omit a still-active monthly/weekly series just because its
+        # next_date was not advanced by a prior missed posting.
+        catch_up = 0
+        while due < start and catch_up < 400:
+            next_due = _advance(due, row.frequency)
+            if next_due is None:
+                break
+            due = next_due
+            catch_up += 1
+        if due < start:
+            continue
         count = 0
         while due <= end and count < 400:
             amount = amount_in_base_currency(
@@ -216,7 +228,9 @@ def build_cash_flow_forecast(
     opening_cash = liquid_cash(db, household, accounts, today)
     opening_sts = quantize_money(Decimal(str(sts.current)))
 
-    events = _recurring_events(db, household, today + timedelta(days=1), end, spendable_ids)
+    events = _recurring_events(db, household, today, end, spendable_ids)
+    # Current Safe-to-Spend already deducts due-today and overdue obligations;
+    # only later obligation events should be applied to the forward timeline.
     events.extend(_obligation_events(db, household, today + timedelta(days=1), end))
     contribution_rows, contribution_summary = _contribution_events(db, household, today, end)
     events.extend(contribution_rows)
@@ -258,7 +272,7 @@ def build_cash_flow_forecast(
             "month": month_key, "income": ZERO, "contributions": ZERO,
             "expenses": ZERO, "giving": ZERO, "obligations": ZERO,
             "net": ZERO, "opening_cash": None, "closing_cash": None,
-            "lowest_projected_safe_to_spend": None, "event_count": 0,
+            "lowest_projected_safe_to_spend": safe, "event_count": 0,
         })
         if bucket["opening_cash"] is None:
             bucket["opening_cash"] = quantize_money(cash - delta)
