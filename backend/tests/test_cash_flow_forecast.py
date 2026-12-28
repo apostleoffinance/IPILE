@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
@@ -91,8 +92,7 @@ def test_cash_flow_forecast_includes_empty_months_and_buffer_adjustment(client: 
     assert len(body["monthly"]) >= 3
     assert all(row["inflows"] == "0.00" for row in body["monthly"])
     assert all(row["outflows"] == "0.00" for row in body["monthly"])
-    assert body["projected_closing_after_minimum_buffer"] == (
-        float(body["projected_closing_safe_to_spend"]) - float(
-            body["safe_to_spend_context"]["minimum_buffer"]
-        )
-    ).__format__(".2f")
+    assert Decimal(body["projected_closing_after_minimum_buffer"]) == (
+        Decimal(body["projected_closing_safe_to_spend"])
+        - Decimal(body["safe_to_spend_context"]["minimum_buffer"])
+    )
