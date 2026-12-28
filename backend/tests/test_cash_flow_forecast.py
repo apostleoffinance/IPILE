@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import register
@@ -107,3 +108,22 @@ def test_cash_flow_forecast_includes_empty_months_and_buffer_adjustment(client: 
         Decimal(body["projected_closing_safe_to_spend"])
         - Decimal(body["safe_to_spend_context"]["minimum_buffer"])
     )
+
+
+
+@pytest.mark.parametrize("horizon_days", [7, 30, 90, 180, 365])
+def test_cash_flow_forecast_supports_all_product_horizons(
+    client: TestClient, horizon_days: int
+):
+    register(client, f"forecast-horizon-{horizon_days}@example.com")
+    response = client.get(
+        f"/api/v1/cash-flow/forecast?horizon_days={horizon_days}"
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["horizon_days"] == horizon_days
+    assert body["horizon_end"] == (
+        date.today() + timedelta(days=horizon_days)
+    ).isoformat()
+    assert body["cash_basis"]
+    assert body["timeline_truncated"] is False
