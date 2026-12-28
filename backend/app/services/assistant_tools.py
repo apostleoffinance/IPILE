@@ -257,8 +257,8 @@ def execute_assistant_tool(
             db, ctx.household, horizon_days=parsed.horizon_days, today=today
         )
         # Keep provider context bounded; the API returns the full event timeline.
-        forecast["timeline"] = forecast["timeline"][:25]
-        forecast["timeline_truncated"] = forecast["event_count"] > 25
+        forecast["timeline"] = forecast["timeline"][:12]
+        forecast["timeline_truncated"] = forecast["event_count"] > 12
         return sanitize_provider_context(forecast)
 
     if tool_name == "get_financial_health":
