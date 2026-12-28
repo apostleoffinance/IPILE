@@ -831,3 +831,27 @@ def test_invalid_explicit_scenario_date_is_not_routed_as_immediate():
     assert _route_financial_intent(
         "What if I receive 1 million naira on 2026-99-99?", "owner"
     ) == []
+
+
+def test_time_aware_simulation_fallback_uses_timeline_and_shortfall_evidence():
+    from app.services.assistant_runtime import _simulation_fallback
+
+    answer = _simulation_fallback([{
+        "source": "IPILE_time_aware_scenario_engine",
+        "scenario_type": "income",
+        "scenario_amount_per_occurrence": "1000000.00",
+        "currency": "NGN",
+        "effective_date": "2027-01-01",
+        "recurrence": "once",
+        "recurrence_count": 1,
+        "safe_to_spend_before_first_scenario_event": "-50000.00",
+        "safe_to_spend_after_first_scenario_event": "950000.00",
+        "projected_safe_to_spend_at_horizon_end": "900000.00",
+        "lowest_projected_safe_to_spend": "-50000.00",
+        "known_commitments_before_first_scenario": "50000.00",
+        "horizon_end": "2027-03-25",
+    }])
+    assert answer is not None
+    assert "NGN 50000.00" in answer
+    assert "NGN 950000.00" in answer
+    assert "funding shortfall" in answer
