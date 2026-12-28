@@ -64,7 +64,7 @@ When the score status is provisional, qualify the label in the first sentence
 (for example, "Provisional assessment: 100, currently labelled Healthy, with
 70% assessment coverage"). Never headline a provisional score as simply
 "Healthy" or imply the household has been fully assessed. Do not
-describe cash or Safe-to-Spend as total assets or net worth. For Safe-to-Spend,
+describe cash or Safe-to-Spend as total assets or net worth. For cash-flow forecasts, distinguish projected cash balance from projected Safe-to-Spend. Use only dated recurring transactions, dated obligations and dated contribution agreements as timeline events. Do not assign dates to undated expected-income run-rates or monthly reserve rules. Explain the forecast horizon, event coverage, and any exclusions or overlap warnings. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
 missing deductions or claim that all liquid cash is safe to spend. When the user
 asks for a breakdown, enumerate every component returned by the Safe-to-Spend
@@ -296,6 +296,18 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
             })]
     if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
+    if re.search(r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses)|project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|cash position.{0,30}(?:next|days|month))\b", text):
+        horizon = 90
+        match = re.search(r"\b(7|30|90|180|365)[ -]?(?:day|days)\b", text)
+        if match:
+            horizon = int(match.group(1))
+        elif re.search(r"\b(?:next|coming) week\b", text):
+            horizon = 7
+        elif re.search(r"\b(?:next|coming) month\b", text):
+            horizon = 30
+        elif re.search(r"\b(?:next|coming) year\b", text):
+            horizon = 365
+        return [("get_cash_flow_forecast", {"horizon_days": horizon})]
     if re.search(r"\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\b", text):
         return [("get_financial_intelligence", {})]
     if re.search(r"\b(commitments|upcoming bills|financial obligations|mandatory allocations|savings contributions)\b", text):
@@ -337,6 +349,56 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             "it is not the percentage of all household finances, accounts, or transactions reviewed."
         )
         return "\n".join(str(line) for line in lines)
+    return None
+
+
+def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
+    for result in tool_facts:
+        if result.get("source") != "IPILE_cash_flow_forecast_engine":
+            continue
+        currency = result.get("currency")
+        if not isinstance(currency, str):
+            continue
+        required = (
+            "as_of", "horizon_end", "opening_cash", "projected_closing_cash",
+            "opening_safe_to_spend", "projected_closing_safe_to_spend",
+            "lowest_projected_safe_to_spend",
+        )
+        if not all(isinstance(result.get(key), str) and result[key] for key in required):
+            continue
+        lines = [
+            f"Household cash-flow forecast ({result.get('horizon_days')} days, {result['as_of']} to {result['horizon_end']}):",
+            f"- Opening projected cash: {currency} {result['opening_cash']}",
+            f"- Closing projected cash: {currency} {result['projected_closing_cash']}",
+            f"- Opening Safe-to-Spend: {currency} {result['opening_safe_to_spend']}",
+            f"- Closing projected Safe-to-Spend: {currency} {result['projected_closing_safe_to_spend']}",
+            f"- Lowest projected Safe-to-Spend: {currency} {result['lowest_projected_safe_to_spend']}",
+            f"- Dated events included: {result.get('event_count', 0)}",
+        ]
+        totals = result.get("event_totals") or {}
+        labels = {
+            "scheduled_income": "Scheduled recurring income",
+            "expected_contribution": "Expected household contributions",
+            "scheduled_expense": "Scheduled recurring expenses",
+            "scheduled_giving": "Scheduled giving",
+            "obligation": "Unfunded obligations",
+        }
+        for key, label in labels.items():
+            if key in totals:
+                lines.append(f"- {label}: {currency} {totals[key]}")
+        context = result.get("safe_to_spend_context") or {}
+        if context.get("undated_expected_income_run_rate") is not None:
+            lines.append(
+                f"- Undated expected-income run-rate excluded from dated events: {currency} {context['undated_expected_income_run_rate']}"
+            )
+        coverage = result.get("coverage") or {}
+        if coverage.get("coverage_note"):
+            lines.append(str(coverage["coverage_note"]))
+        if result.get("funding_shortfall"):
+            lines.append("Warning: the forecast contains a projected funding shortfall.")
+        for warning in (result.get("warnings") or [])[:3]:
+            lines.append(f"Note: {warning}")
+        return "\n".join(lines)
     return None
 
 
@@ -578,6 +640,9 @@ def orchestrate_assistant_message(
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
             # For direct requests for calculation evidence, prefer the verified
             # deterministic payload over a model paraphrase that might omit fields.
+            forecast_answer = _cash_flow_forecast_fallback(verified_tool_facts)
+            if forecast_answer and re.search(r"\b(forecast|projected cash|cash position|upcoming income and expenses)\b", message, re.IGNORECASE):
+                answer = forecast_answer
             simulation_answer = _simulation_fallback(verified_tool_facts)
             if simulation_answer and re.search(
                 r"\b(simulate|what happens if|what if)\b", message, re.IGNORECASE
