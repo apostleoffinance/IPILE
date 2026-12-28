@@ -245,6 +245,7 @@ def build_cash_flow_forecast(
     safe = opening_sts
     lowest_cash = cash
     lowest_safe = safe
+    minimum_buffer = quantize_money(Decimal(str(sts.minimum_buffer_amount)))
     daily: list[dict[str, Any]] = []
     monthly: dict[str, dict[str, Any]] = {}
     event_totals = {
@@ -311,7 +312,9 @@ def build_cash_flow_forecast(
             "cash_delta": format_money(delta),
             "projected_cash_after_event": format_money(cash),
             "projected_safe_to_spend_after_event": format_money(safe),
+            "projected_spendable_after_buffer": format_money(safe - minimum_buffer),
             "funding_shortfall": safe < 0,
+            "minimum_buffer_breached": safe < minimum_buffer,
         })
 
     # Return every calendar month in the horizon, including months with no
@@ -369,15 +372,19 @@ def build_cash_flow_forecast(
         "opening_safe_to_spend": format_money(opening_sts),
         "projected_closing_cash": format_money(cash),
         "projected_closing_safe_to_spend": format_money(safe),
+        "projected_closing_after_minimum_buffer": format_money(safe - minimum_buffer),
         "lowest_projected_cash": format_money(lowest_cash),
         "lowest_projected_safe_to_spend": format_money(lowest_safe),
+        "lowest_projected_after_minimum_buffer": format_money(lowest_safe - minimum_buffer),
         "funding_shortfall": lowest_safe < 0,
+        "minimum_buffer_breached": lowest_safe < minimum_buffer,
         "event_count": len(events),
         "event_totals": {key: format_money(value) for key, value in event_totals.items()},
         "monthly": monthly_rows,
-        "timeline": daily,
+        "timeline": daily[:500],
+        "timeline_truncated": len(daily) > 500,
         "safe_to_spend_context": {
-            "minimum_buffer": format_money(sts.minimum_buffer_amount),
+            "minimum_buffer": format_money(minimum_buffer),
             "protected_cash_held": format_money(components.protected_cash_held),
             "pending_transactions": format_money(components.pending_transactions),
             "committed_obligations_due_or_overdue": format_money(components.committed_obligations),
@@ -404,6 +411,7 @@ def build_cash_flow_forecast(
         "warnings": [
             "This is a projection based on records currently available, not a guarantee.",
             "A recurring bill and a separately configured obligation may describe the same real-world payment; review similar same-date events to avoid duplicate modelling.",
+            "A contribution agreement and a recurring income template may represent the same inflow; ensure the same expected contribution is not entered in both places.",
             "Foreign-currency contribution agreements are shown as excluded from the household-currency event timeline unless a verified conversion is available.",
         ],
         "read_only": True,
