@@ -362,7 +362,8 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
         required = (
             "as_of", "horizon_end", "opening_cash", "projected_closing_cash",
             "opening_safe_to_spend", "projected_closing_safe_to_spend",
-            "lowest_projected_safe_to_spend",
+            "lowest_projected_safe_to_spend", "projected_closing_after_minimum_buffer",
+            "lowest_projected_after_minimum_buffer",
         )
         if not all(isinstance(result.get(key), str) and result[key] for key in required):
             continue
@@ -371,8 +372,10 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
             f"- Opening projected cash: {currency} {result['opening_cash']}",
             f"- Closing projected cash: {currency} {result['projected_closing_cash']}",
             f"- Opening Safe-to-Spend: {currency} {result['opening_safe_to_spend']}",
-            f"- Closing projected Safe-to-Spend: {currency} {result['projected_closing_safe_to_spend']}",
-            f"- Lowest projected Safe-to-Spend: {currency} {result['lowest_projected_safe_to_spend']}",
+            f"- Closing projected Safe-to-Spend before buffer: {currency} {result['projected_closing_safe_to_spend']}",
+            f"- Closing spendable after minimum buffer: {currency} {result['projected_closing_after_minimum_buffer']}",
+            f"- Lowest projected Safe-to-Spend before buffer: {currency} {result['lowest_projected_safe_to_spend']}",
+            f"- Lowest spendable after minimum buffer: {currency} {result['lowest_projected_after_minimum_buffer']}",
             f"- Dated events included: {result.get('event_count', 0)}",
         ]
         totals = result.get("event_totals") or {}
@@ -396,6 +399,8 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
             lines.append(str(coverage["coverage_note"]))
         if result.get("funding_shortfall"):
             lines.append("Warning: the forecast contains a projected funding shortfall.")
+        if result.get("minimum_buffer_breached"):
+            lines.append("Warning: the projected balance falls below the household minimum buffer.")
         for warning in (result.get("warnings") or [])[:3]:
             lines.append(f"Note: {warning}")
         return "\n".join(lines)
