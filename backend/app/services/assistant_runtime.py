@@ -379,6 +379,7 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
             f"- Lowest projected Safe-to-Spend before buffer: {currency} {result['lowest_projected_safe_to_spend']}",
             f"- Lowest spendable after minimum buffer: {currency} {result['lowest_projected_after_minimum_buffer']}",
             f"- Dated events included: {result.get('event_count', 0)}",
+            f"- Cash basis: {result.get('cash_basis', 'not specified')}",
         ]
         totals = result.get("event_totals") or {}
         labels = {
@@ -392,6 +393,12 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
             if key in totals:
                 lines.append(f"- {label}: {currency} {totals[key]}")
         context = result.get("safe_to_spend_context") or {}
+        if context.get("minimum_buffer") is not None:
+            lines.append(f"- Household minimum buffer: {currency} {context['minimum_buffer']}")
+        if context.get("undated_mandatory_allocations") is not None:
+            lines.append(f"- Undated mandatory allocations excluded from dated timeline: {currency} {context['undated_mandatory_allocations']}")
+        if context.get("undated_sinking_fund_requirements") is not None:
+            lines.append(f"- Undated sinking-fund requirements excluded from dated timeline: {currency} {context['undated_sinking_fund_requirements']}")
         if context.get("undated_expected_income_run_rate") is not None:
             lines.append(
                 f"- Undated expected-income run-rate excluded from dated events: {currency} {context['undated_expected_income_run_rate']}"
