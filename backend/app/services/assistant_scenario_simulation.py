@@ -19,7 +19,7 @@ from app.models.obligation import Obligation, ObligationOccurrence
 from app.models.recurring import RecurringTransaction
 from app.money import format_money, quantize_money
 from app.services.currencies import amount_in_base_currency
-from app.services.safe_to_spend import OPEN_OCCURRENCE, compute_safe_to_spend
+from app.services.safe_to_spend import compute_safe_to_spend
 
 MAX_SCENARIO_DAYS = 730
 MAX_SCENARIO_EVENTS = 24
