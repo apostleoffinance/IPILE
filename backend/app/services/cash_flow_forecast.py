@@ -309,11 +309,36 @@ def build_cash_flow_forecast(
             "funding_shortfall": safe < 0,
         })
 
-    # Ensure months with no scheduled events are not misrepresented as missing
-    # data: only months with actual forecast events are returned in the event ledger.
+    # Return every calendar month in the horizon, including months with no
+    # dated events. A flat month is an explicit zero-movement projection, not
+    # missing data.
+    month_cursor = date(today.year, today.month, 1)
+    while month_cursor <= end:
+        key = month_cursor.strftime("%Y-%m")
+        monthly.setdefault(key, {
+            "month": key, "income": ZERO, "contributions": ZERO,
+            "expenses": ZERO, "giving": ZERO, "obligations": ZERO,
+            "inflows": ZERO, "outflows": ZERO, "net": ZERO,
+            "opening_cash": None, "closing_cash": None,
+            "lowest_projected_safe_to_spend": None, "event_count": 0,
+        })
+        month_cursor = add_months(month_cursor, 1)
+
+    previous_closing = opening_cash
+    previous_lowest_safe = opening_sts
     monthly_rows = []
     for key in sorted(monthly):
         row = monthly[key]
+        if row["opening_cash"] is None:
+            row["opening_cash"] = previous_closing
+        if row["closing_cash"] is None:
+            row["closing_cash"] = previous_closing
+        if row["lowest_projected_safe_to_spend"] is None:
+            row["lowest_projected_safe_to_spend"] = previous_lowest_safe
+        previous_closing = row["closing_cash"]
+        previous_lowest_safe = min(
+            previous_lowest_safe, row["lowest_projected_safe_to_spend"]
+        )
         monthly_rows.append({
             **row,
             **{
