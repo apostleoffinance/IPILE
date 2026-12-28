@@ -210,13 +210,17 @@ export type CashFlowForecast = {
   opening_safe_to_spend: string;
   projected_closing_cash: string;
   projected_closing_safe_to_spend: string;
+  projected_closing_after_minimum_buffer: string;
   lowest_projected_cash: string;
   lowest_projected_safe_to_spend: string;
+  lowest_projected_after_minimum_buffer: string;
   funding_shortfall: boolean;
+  minimum_buffer_breached: boolean;
   event_count: number;
   event_totals: Record<string, string>;
   monthly: CashFlowForecastMonth[];
   timeline: CashFlowForecastEvent[];
+  timeline_truncated: boolean;
   safe_to_spend_context: Record<string, string>;
   contributions: Record<string, unknown>;
   coverage: Record<string, boolean | string>;
