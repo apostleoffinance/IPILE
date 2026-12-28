@@ -113,10 +113,10 @@ export default function ForecastPage() {
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <Metric label="Opening cash" amount={timeline.opening_cash} currency={timeline.currency} />
                   <Metric label="Projected closing cash" amount={timeline.projected_closing_cash} currency={timeline.currency} />
-                  <Metric label="Projected closing Safe-to-Spend" amount={timeline.projected_closing_safe_to_spend} currency={timeline.currency} />
-                  <Metric label="Lowest projected Safe-to-Spend" amount={timeline.lowest_projected_safe_to_spend} currency={timeline.currency} />
+                  <Metric label="Closing spendable after buffer" amount={timeline.projected_closing_after_minimum_buffer} currency={timeline.currency} />
+                  <Metric label="Lowest spendable after buffer" amount={timeline.lowest_projected_after_minimum_buffer} currency={timeline.currency} />
                 </div>
-                {timeline.funding_shortfall ? (
+                {timeline.minimum_buffer_breached ? (\n                  <div className="border border-warning/40 bg-warning/5 px-4 py-3 text-sm">\n                    <strong>Minimum buffer at risk.</strong> The projected Safe-to-Spend falls below the household minimum buffer during this horizon.\n                  </div>\n                ) : null}\n                {timeline.funding_shortfall ? (
                   <div className="border border-danger/40 bg-danger/5 px-4 py-3 text-sm">
                     <strong>Projected funding shortfall.</strong> The dated forecast falls below zero at least once. This is a warning, not a payment instruction.
                   </div>
@@ -158,11 +158,11 @@ export default function ForecastPage() {
                 </div>
                 <div className="border border-line bg-surface p-4">
                   <h3 className="font-medium">Dated cash-flow events</h3>
-                  {timeline.timeline.length ? (
+                  {timeline.timeline_truncated ? <p className="mt-2 text-xs text-muted">Showing the first 500 dated events. Monthly totals and closing projections include all returned forecast events.</p> : null}\n                  {timeline.timeline.length ? (
                     <div className="mt-3 overflow-x-auto">
                       <table className="min-w-full text-left text-sm">
                         <thead className="border-b border-line bg-subtle text-muted">
-                          <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Event</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Projected cash</th><th className="px-3 py-2">Safe-to-Spend</th></tr>
+                          <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Event</th><th className="px-3 py-2">Amount</th><th className="px-3 py-2">Projected cash</th><th className="px-3 py-2">Safe-to-Spend</th><th className="px-3 py-2">After buffer</th></tr>
                         </thead>
                         <tbody>
                           {timeline.timeline.map((event, index) => (
@@ -171,7 +171,7 @@ export default function ForecastPage() {
                               <td className="px-3 py-2"><span className="font-medium">{event.description}</span><span className="block text-xs text-muted">{event.kind.replaceAll("_", " ")}</span></td>
                               <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.cash_delta} currency={timeline.currency} /></td>
                               <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_cash_after_event} currency={timeline.currency} /></td>
-                              <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_safe_to_spend_after_event} currency={timeline.currency} /></td>
+                              <td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_safe_to_spend_after_event} currency={timeline.currency} /></td><td className="px-3 py-2 whitespace-nowrap"><MoneyAmount amount={event.projected_spendable_after_buffer} currency={timeline.currency} /></td>
                             </tr>
                           ))}
                         </tbody>
