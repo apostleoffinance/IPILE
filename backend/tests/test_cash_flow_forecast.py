@@ -63,7 +63,10 @@ def test_cash_flow_forecast_returns_dated_recurring_and_obligation_events(client
     assert "obligation" in kinds
     assert any(row["description"] == "Salary" for row in body["timeline"])
     assert any(row["description"] == "School fees" for row in body["timeline"])
+    same_day = [row for row in body["timeline"] if row["date"] == first_due.isoformat()]
+    assert [row["kind"] for row in same_day[:2]] == ["scheduled_expense", "scheduled_income"]
     assert body["projected_closing_cash"] != body["opening_cash"]
+    assert body["timeline_truncated"] is False
 
 
 def test_cash_flow_forecast_rejects_unsupported_horizons(client: TestClient):
@@ -77,3 +80,19 @@ def test_cash_flow_forecast_is_owner_partner_only(client: TestClient):
     register(client, "forecast-role-owner@example.com")
     response = client.get("/api/v1/cash-flow/forecast?horizon_days=30")
     assert response.status_code == 200
+
+
+
+def test_cash_flow_forecast_includes_empty_months_and_buffer_adjustment(client: TestClient):
+    register(client, "forecast-flat-months@example.com")
+    response = client.get("/api/v1/cash-flow/forecast?horizon_days=90")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["monthly"]) >= 3
+    assert all(row["inflows"] == "0.00" for row in body["monthly"])
+    assert all(row["outflows"] == "0.00" for row in body["monthly"])
+    assert body["projected_closing_after_minimum_buffer"] == (
+        float(body["projected_closing_safe_to_spend"]) - float(
+            body["safe_to_spend_context"]["minimum_buffer"]
+        )
+    ).__format__(".2f")
