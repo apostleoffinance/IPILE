@@ -231,6 +231,20 @@ def _parse_scenario_schedule(message: str, today: date | None = None) -> dict[st
         effective = _add_scenario_months(today, 1)
     elif re.search(r"\bin (\d{1,2}) months?\b", text):
         effective = _add_scenario_months(today, int(re.search(r"\bin (\d{1,2}) months?\b", text).group(1)))
+    else:
+        weekdays = {
+            "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+            "friday": 4, "saturday": 5, "sunday": 6,
+        }
+        weekday_match = re.search(r"\b(next|this|on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", text)
+        if weekday_match:
+            target = weekdays[weekday_match.group(2)]
+            days_ahead = (target - today.weekday()) % 7
+            if weekday_match.group(1) == "next" and days_ahead == 0:
+                days_ahead = 7
+            if weekday_match.group(1) == "next" and days_ahead == 0:
+                days_ahead = 7
+            effective = today + timedelta(days=days_ahead)
 
     recurrence = "once"
     count = 1
@@ -269,10 +283,15 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
         amount = _parse_spoken_money_amount(message)
         if amount is not None:
             scenario = "income" if re.search(r"\b(receive|income)\b", text) else "expense"
+            try:
+                schedule = _parse_scenario_schedule(message, today=today)
+            except ValueError:
+                # Do not turn an invalid explicit date into an immediate scenario.
+                return []
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
                 "amount": amount,
-                **_parse_scenario_schedule(message, today=today),
+                **schedule,
             })]
     if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
