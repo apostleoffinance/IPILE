@@ -17,9 +17,9 @@ from app.api.deps import HouseholdContext
 from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
+from app.services.assistant_scenario_simulation import simulate_time_aware_safe_to_spend
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
-from app.services.assistant_scenario_simulation import simulate_time_aware_safe_to_spend
 from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.privacy_gateway import (
     PrivacyPolicyError,
