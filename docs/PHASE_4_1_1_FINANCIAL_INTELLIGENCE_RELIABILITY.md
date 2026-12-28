@@ -67,11 +67,11 @@ The deterministic time-aware engine:
 5. Returns the before/after amount at the first scenario event, the known commitments reserved before it, the ending projection, the lowest projected balance, and an event timeline.
 6. Supports up to 24 scenario occurrences over a maximum 730-day horizon.
 
-A negative projected balance is surfaced as a funding shortfall, not an approval to spend. Unrecorded bills, unscheduled income, taxes, fees and unmodelled life events are not guessed. The engine is deterministic and read-only: no transactions, allocations, obligations or simulation records are created.
+A negative projected balance is surfaced as a funding shortfall, not an approval to spend. Future household income is not added unless it has a recorded date; monthly income run-rates are not assigned invented pay dates. Unrecorded bills, taxes, fees and unmodelled life events are not guessed. The engine is deterministic and read-only: no transactions, allocations, obligations or simulation records are created.
 
 ### Intent and date interpretation
 
-The assistant resolves clear relative timing expressions such as today, tomorrow, next week, next month, in N days/weeks/months, and ISO dates. It recognizes weekly, monthly and yearly recurrence, including an explicit duration such as "every month for 6 months". Ambiguous dates are not silently converted to a guessed date; the provider should ask for clarification when it cannot resolve a date safely.
+The assistant resolves clear relative timing expressions such as today, tomorrow, next week, next month, in N days/weeks/months, named weekdays, and ISO dates. It recognizes weekly, monthly and yearly recurrence, including an explicit duration such as "every month for 6 months". Ambiguous dates are not silently converted to a guessed date; the provider should ask for clarification when it cannot resolve a date safely.
 
 ### Validation required before production
 
