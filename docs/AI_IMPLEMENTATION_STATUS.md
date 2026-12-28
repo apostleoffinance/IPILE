@@ -119,3 +119,18 @@ Phase 4.1.3 can be marked complete only when all of the following are true:
 - [ ] Staging release commit and test evidence are recorded.
 
 Production remains gated until this checklist is complete and the production release is separately authorised.
+
+
+## Phase 4.1.4 — Forecast-aware financial intelligence
+**Status: specification drafted on feature branch; implementation not started.**
+
+- Detailed design: `docs/PHASE_4_1_4_FORECAST_INTELLIGENCE_SPEC.md`.
+- Defines input/output semantics, risk taxonomy, trend rules, evidence provenance, confidence/coverage, recommendation constraints, assistant integration, presentation contract and acceptance tests.
+- Preserves deterministic financial engines as the monetary source of truth.
+- Requires a full internal forecast timeline for analysis; provider-facing truncation happens only after analysis.
+- Keeps all insights read-only and non-persisted.
+- Explicitly separates on-demand analysis (4.1.4) from scheduled monitoring, persisted alert lifecycle and notifications (4.2).
+- Numeric thresholds for concentration, materiality and trend significance remain unapproved; do not introduce hidden defaults.
+- No application runtime, schema, migration or deployment changes are included in this specification step.
+
+**Next gate:** reconcile the proposed contract with the exact forecast serializer and privacy/provider payload limits, then implement the pure analysis engine after Phase 4.1.3 acceptance evidence is closed. The feature branch is not a production release.
