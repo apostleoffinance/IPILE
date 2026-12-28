@@ -64,7 +64,12 @@ When the score status is provisional, qualify the label in the first sentence
 (for example, "Provisional assessment: 100, currently labelled Healthy, with
 70% assessment coverage"). Never headline a provisional score as simply
 "Healthy" or imply the household has been fully assessed. Do not
-describe cash or Safe-to-Spend as total assets or net worth. For cash-flow forecasts,\ndistinguish projected cash balance from projected Safe-to-Spend. Use only dated\nrecurring transactions, dated obligations and dated contribution agreements as\ntimeline events. Do not assign dates to undated expected-income run-rates or\nmonthly reserve rules. Explain the forecast horizon, event coverage, and any\nexclusions or overlap warnings. For Safe-to-Spend,
+describe cash or Safe-to-Spend as total assets or net worth. For cash-flow forecasts,
+distinguish projected cash balance from projected Safe-to-Spend. Use only dated
+recurring transactions, dated obligations and dated contribution agreements as
+timeline events. Do not assign dates to undated expected-income run-rates or
+monthly reserve rules. Explain the forecast horizon, event coverage, and any
+exclusions or overlap warnings. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
 missing deductions or claim that all liquid cash is safe to spend. When the user
 asks for a breakdown, enumerate every component returned by the Safe-to-Spend
