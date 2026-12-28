@@ -50,6 +50,11 @@ def test_cash_flow_forecast_returns_dated_recurring_and_obligation_events(client
     )
     assert obligation.status_code == 201, obligation.text
 
+    before = (
+        len(client.get("/api/v1/transactions").json()),
+        len(client.get("/api/v1/recurring").json()),
+        len(client.get("/api/v1/obligations").json()),
+    )
     response = client.get("/api/v1/cash-flow/forecast?horizon_days=30")
     assert response.status_code == 200, response.text
     body = response.json()
@@ -58,6 +63,12 @@ def test_cash_flow_forecast_returns_dated_recurring_and_obligation_events(client
     assert body["opening_cash"] == "2000000.00"
     assert body["read_only"] is True
     assert body["persisted"] is False
+    after = (
+        len(client.get("/api/v1/transactions").json()),
+        len(client.get("/api/v1/recurring").json()),
+        len(client.get("/api/v1/obligations").json()),
+    )
+    assert before == after
     kinds = {row["kind"] for row in body["timeline"]}
     assert "scheduled_income" in kinds
     assert "scheduled_expense" in kinds
