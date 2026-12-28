@@ -358,13 +358,28 @@ def _simulation_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             if not all(isinstance(value, str) and value.strip() for value in (amount, currency, effective, before, after, ending, lowest, reserved)):
                 continue
             recurrence_text = "one-off" if recurrence == "once" else f"{count} {recurrence} occurrences"
+            timeline = result.get("timeline") or []
+            due_before = [
+                f"{row.get('description')} ({row.get('date')}): {currency} {row.get('amount')}"
+                for row in timeline
+                if isinstance(row, dict)
+                and not row.get("scenario_event")
+                and isinstance(row.get("date"), str)
+                and row["date"] <= effective
+            ][:6]
+            commitment_detail = (
+                "Known commitments before the scenario date: " + "; ".join(due_before) + ". "
+                if due_before
+                else "No dated commitment events before the scenario date were returned. "
+            )
             return (
-                f"Your hypothetical {scenario} of {currency} {amount} is scheduled for {effective} "
+                f"Your hypothetical {scenario} of {currency} {amount} per occurrence is scheduled for {effective} "
                 f"({recurrence_text}). Known obligations and scheduled bills totalling {currency} {reserved} "
-                f"are reserved before the first scenario event. Safe-to-Spend is {currency} {before} "
-                f"immediately before the first event and {currency} {after} immediately after it. "
-                f"After all listed scenario events and known commitments through {result.get('horizon_end')}, "
-                f"projected Safe-to-Spend is {currency} {ending}; the lowest projected point is {currency} {lowest}. "
+                f"are reserved before the first scenario event. {commitment_detail}"
+                f"Safe-to-Spend is {currency} {before} immediately before the first event and "
+                f"{currency} {after} immediately after it. After all listed scenario events and known "
+                f"commitments through {result.get('horizon_end')}, projected Safe-to-Spend is {currency} "
+                f"{ending}; the lowest projected point is {currency} {lowest}. "
                 + ("The negative projection indicates a funding shortfall. " if Decimal(ending) < 0 else "")
                 + "This is a read-only scenario, not a payment instruction or guarantee; "
                 "unrecorded bills and unscheduled income are excluded."
