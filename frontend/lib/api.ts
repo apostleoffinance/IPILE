@@ -1306,6 +1306,10 @@ export function getSafeToSpend() {
   return request<SafeToSpendSnapshot>("/api/v1/safe-to-spend");
 }
 
+export function getCashFlowForecast(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
+  return request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`);
+}
+
 export function runPurchaseCheck(body: { amount: string; category_id?: string; account_id?: string }) {
   return request<PurchaseCheckResult>("/api/v1/purchase-checks", {
     method: "POST",
