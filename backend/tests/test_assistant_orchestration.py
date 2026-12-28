@@ -735,9 +735,14 @@ def test_provisional_health_fallback_qualifies_health_label():
 
 
 def test_voice_simulation_routes_millionaire_as_one_million():
+    from datetime import date
     assert _route_financial_intent(
-        "What if I receive another 1 millionaire next week?", "owner"
-    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+        "What if I receive another 1 millionaire next week?", "owner",
+        today=date(2026, 12, 25),
+    ) == [("simulate_safe_to_spend", {
+        "scenario_type": "income", "amount": "1000000",
+        "effective_date": "2027-01-01", "recurrence": "once", "recurrence_count": 1,
+    })]
 
 
 def test_voice_simulation_routes_million_naira_and_two_million_expense():
