@@ -64,7 +64,7 @@ When the score status is provisional, qualify the label in the first sentence
 (for example, "Provisional assessment: 100, currently labelled Healthy, with
 70% assessment coverage"). Never headline a provisional score as simply
 "Healthy" or imply the household has been fully assessed. Do not
-describe cash or Safe-to-Spend as total assets or net worth. For cash-flow forecasts, distinguish projected cash balance from projected Safe-to-Spend. Use only dated recurring transactions, dated obligations and dated contribution agreements as timeline events. Do not assign dates to undated expected-income run-rates or monthly reserve rules. Explain the forecast horizon, event coverage, and any exclusions or overlap warnings. For Safe-to-Spend,
+describe cash or Safe-to-Spend as total assets or net worth. For cash-flow forecasts,\ndistinguish projected cash balance from projected Safe-to-Spend. Use only dated\nrecurring transactions, dated obligations and dated contribution agreements as\ntimeline events. Do not assign dates to undated expected-income run-rates or\nmonthly reserve rules. Explain the forecast horizon, event coverage, and any\nexclusions or overlap warnings. For Safe-to-Spend,
 use the returned deterministic component breakdown and formulas; do not fabricate
 missing deductions or claim that all liquid cash is safe to spend. When the user
 asks for a breakdown, enumerate every component returned by the Safe-to-Spend
@@ -294,7 +294,13 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
                 "amount": amount,
                 **schedule,
             })]
-    if re.search(r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses|safe.to.spend)|project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|cash position.{0,30}(?:next|days|month))\b", text):
+    forecast_intent = re.search(
+        r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses|safe.to.spend)|"
+        r"project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|"
+        r"cash position.{0,30}(?:next|days|month))\b",
+        text,
+    )
+    if forecast_intent:
         if role not in {"owner", "partner"}:
             return [("get_financial_intelligence", {})]
         horizon = 90
@@ -370,14 +376,19 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
         if not all(isinstance(result.get(key), str) and result[key] for key in required):
             continue
         lines = [
-            f"Household cash-flow forecast ({result.get('horizon_days')} days, {result['as_of']} to {result['horizon_end']}):",
+            f"Household cash-flow forecast ({result.get('horizon_days')} days, "
+            f"{result['as_of']} to {result['horizon_end']}):",
             f"- Opening projected cash: {currency} {result['opening_cash']}",
             f"- Closing projected cash: {currency} {result['projected_closing_cash']}",
             f"- Opening Safe-to-Spend: {currency} {result['opening_safe_to_spend']}",
-            f"- Closing projected Safe-to-Spend before buffer: {currency} {result['projected_closing_safe_to_spend']}",
-            f"- Closing spendable after minimum buffer: {currency} {result['projected_closing_after_minimum_buffer']}",
-            f"- Lowest projected Safe-to-Spend before buffer: {currency} {result['lowest_projected_safe_to_spend']}",
-            f"- Lowest spendable after minimum buffer: {currency} {result['lowest_projected_after_minimum_buffer']}",
+            f"- Closing projected Safe-to-Spend before buffer: {currency} "
+            f"{result['projected_closing_safe_to_spend']}",
+            f"- Closing spendable after minimum buffer: {currency} "
+            f"{result['projected_closing_after_minimum_buffer']}",
+            f"- Lowest projected Safe-to-Spend before buffer: {currency} "
+            f"{result['lowest_projected_safe_to_spend']}",
+            f"- Lowest spendable after minimum buffer: {currency} "
+            f"{result['lowest_projected_after_minimum_buffer']}",
             f"- Dated events included: {result.get('event_count', 0)}",
             f"- Cash basis: {result.get('cash_basis', 'not specified')}",
         ]
@@ -396,9 +407,15 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
         if context.get("minimum_buffer") is not None:
             lines.append(f"- Household minimum buffer: {currency} {context['minimum_buffer']}")
         if context.get("undated_mandatory_allocations") is not None:
-            lines.append(f"- Undated mandatory allocations excluded from dated timeline: {currency} {context['undated_mandatory_allocations']}")
+            lines.append(
+                "- Undated mandatory allocations excluded from dated timeline: "
+                f"{currency} {context['undated_mandatory_allocations']}"
+            )
         if context.get("undated_sinking_fund_requirements") is not None:
-            lines.append(f"- Undated sinking-fund requirements excluded from dated timeline: {currency} {context['undated_sinking_fund_requirements']}")
+            lines.append(
+                "- Undated sinking-fund requirements excluded from dated timeline: "
+                f"{currency} {context['undated_sinking_fund_requirements']}"
+            )
         if context.get("undated_expected_income_run_rate") is not None:
             lines.append(
                 f"- Undated expected-income run-rate excluded from dated events: {currency} {context['undated_expected_income_run_rate']}"
@@ -655,7 +672,11 @@ def orchestrate_assistant_message(
             # For direct requests for calculation evidence, prefer the verified
             # deterministic payload over a model paraphrase that might omit fields.
             forecast_answer = _cash_flow_forecast_fallback(verified_tool_facts)
-            if forecast_answer and re.search(r"\b(forecast|projected cash|cash position|upcoming income and expenses)\b", message, re.IGNORECASE):
+            if forecast_answer and re.search(
+                r"\b(forecast|projected cash|cash position|upcoming income and expenses)\b",
+                message,
+                re.IGNORECASE,
+            ):
                 answer = forecast_answer
             simulation_answer = _simulation_fallback(verified_tool_facts)
             if simulation_answer and re.search(
