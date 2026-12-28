@@ -88,6 +88,75 @@ TOOL_NAMES = frozenset(
 )
 
 
+def _tool_parameters(name: str) -> dict[str, Any]:
+    """Return the provider schema for one allowlisted assistant tool."""
+    if name == "preview_allocation":
+        return {
+            "type": "object",
+            "properties": {
+                "income_mode": {
+                    "type": "string",
+                    "enum": ["recognized", "hypothetical"],
+                },
+                "hypothetical_income": {
+                    "type": ["string", "null"],
+                    "description": "Required only when income_mode is hypothetical.",
+                },
+            },
+            "additionalProperties": False,
+        }
+    if name == "get_cash_flow_forecast":
+        return {
+            "type": "object",
+            "properties": {
+                "horizon_days": {
+                    "type": "integer",
+                    "enum": [7, 30, 90, 180, 365],
+                }
+            },
+            "additionalProperties": False,
+        }
+    if name == "simulate_safe_to_spend":
+        return {
+            "type": "object",
+            "properties": {
+                "scenario_type": {
+                    "type": "string",
+                    "enum": ["expense", "income"],
+                },
+                "amount": {
+                    "type": "string",
+                    "description": (
+                        "Non-negative decimal amount per occurrence in household base currency."
+                    ),
+                },
+                "effective_date": {
+                    "type": "string",
+                    "format": "date",
+                    "description": (
+                        "Optional ISO date when the first scenario event occurs; defaults to today."
+                    ),
+                },
+                "recurrence": {
+                    "type": "string",
+                    "enum": ["once", "weekly", "monthly", "yearly"],
+                    "description": "Frequency of the hypothetical event.",
+                },
+                "recurrence_count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24,
+                    "description": (
+                        "Number of occurrences, including the first; recurring scenarios require at least two."
+                    ),
+                },
+            },
+            "required": ["scenario_type", "amount"],
+            "additionalProperties": False,
+        }
+    return {"type": "object", "properties": {}, "additionalProperties": False}
+
+
 def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
@@ -126,48 +195,10 @@ def tool_catalog() -> list[dict[str, Any]]:
         {
             "name": name,
             "description": descriptions[name],
-            "parameters": (
-                {
-                    "type": "object",
-                    "properties": {
-                        "income_mode": {
-                            "type": "string",
-                            "enum": ["recognized", "hypothetical"],
-                        },
-                        "hypothetical_income": {
-                            "type": ["string", "null"],
-                            "description": "Required only when income_mode is hypothetical.",
-                        },
-                    },
-                    "additionalProperties": False,
-                }
-                if name == "preview_allocation"
-                else ({
-                    "type": "object",
-                    "properties": {
-                        "horizon_days": {
-                            "type": "integer",
-                            "enum": [7, 30, 90, 180, 365],
-                        }
-                    },
-                    "additionalProperties": False,
-                } if name == "get_cash_flow_forecast" else ({
-                    "type": "object",
-                    "properties": {
-                        "scenario_type": {"type": "string", "enum": ["expense", "income"]},
-                        "amount": {"type": "string", "description": "Non-negative decimal amount per occurrence in household base currency."},
-                        "effective_date": {"type": "string", "format": "date", "description": "Optional ISO date when the first scenario event occurs; defaults to today."},
-                        "recurrence": {"type": "string", "enum": ["once", "weekly", "monthly", "yearly"], "description": "Frequency of the hypothetical event."},
-                        "recurrence_count": {"type": "integer", "minimum": 1, "maximum": 24, "description": "Number of occurrences, including the first; recurring scenarios require at least two."},
-                    },
-                    "required": ["scenario_type", "amount"],
-                    "additionalProperties": False,
-                } if name == "simulate_safe_to_spend" else {"type": "object", "properties": {}, "additionalProperties": False})
-            ),
+            "parameters": _tool_parameters(name),
         }
         for name in sorted(TOOL_NAMES)
     ]
-
 
 def _parse_hypothetical_income(raw: str | None) -> Decimal:
     if raw is None:
