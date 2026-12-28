@@ -127,3 +127,147 @@ def test_cash_flow_forecast_supports_all_product_horizons(
     ).isoformat()
     assert body["cash_basis"]
     assert body["timeline_truncated"] is False
+
+
+
+def test_cash_flow_forecast_flags_negative_balance_after_scheduled_bill(client: TestClient):
+    register(client, "forecast-negative-balance@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Low-balance current", "type": "bank", "current_balance": "10000.00"},
+    )
+    assert account.status_code == 201, account.text
+    due = date.today() + timedelta(days=1)
+    recurring = client.post(
+        "/api/v1/recurring",
+        json={
+            "account_id": account.json()["id"],
+            "amount": "25000.00",
+            "type": "expense",
+            "frequency": "once",
+            "next_date": due.isoformat(),
+            "description": "Rent top-up",
+        },
+    )
+    assert recurring.status_code == 201, recurring.text
+
+    response = client.get("/api/v1/cash-flow/forecast?horizon_days=7")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["funding_shortfall"] is True
+    assert Decimal(body["lowest_projected_safe_to_spend"]) < Decimal("0.00")
+    event = next(row for row in body["timeline"] if row["description"] == "Rent top-up")
+    assert event["funding_shortfall"] is True
+
+
+def test_cash_flow_forecast_flags_minimum_buffer_breach(client: TestClient):
+    from tests.conftest import TestingSessionLocal
+    from app.models.household import Household
+
+    register(client, "forecast-buffer-breach@example.com")
+    db = TestingSessionLocal()
+    try:
+        household = db.query(Household).first()
+        assert household is not None
+        household.minimum_buffer_amount = Decimal("50000.00")
+        db.commit()
+    finally:
+        db.close()
+
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Buffer test account", "type": "bank", "current_balance": "100000.00"},
+    )
+    assert account.status_code == 201, account.text
+    due = date.today() + timedelta(days=1)
+    recurring = client.post(
+        "/api/v1/recurring",
+        json={
+            "account_id": account.json()["id"],
+            "amount": "60000.00",
+            "type": "expense",
+            "frequency": "once",
+            "next_date": due.isoformat(),
+            "description": "Buffer test bill",
+        },
+    )
+    assert recurring.status_code == 201, recurring.text
+
+    response = client.get("/api/v1/cash-flow/forecast?horizon_days=7")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["minimum_buffer_breached"] is True
+    assert Decimal(body["lowest_projected_after_minimum_buffer"]) < Decimal("0.00")
+    event = next(row for row in body["timeline"] if row["description"] == "Buffer test bill")
+    assert event["minimum_buffer_breached"] is True
+
+
+def test_forecast_is_read_only_for_financial_rows_and_recurring_schedule(client: TestClient):
+    from tests.conftest import TestingSessionLocal
+    from app.models.account import Account
+    from app.models.obligation import Obligation, ObligationOccurrence
+    from app.models.recurring import RecurringTransaction
+    from app.models.transaction import Transaction
+
+    register(client, "forecast-read-only-deep@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Read-only account", "type": "bank", "current_balance": "500000.00"},
+    )
+    assert account.status_code == 201, account.text
+    due = date.today() + timedelta(days=1)
+    recurring = client.post(
+        "/api/v1/recurring",
+        json={
+            "account_id": account.json()["id"],
+            "amount": "10000.00",
+            "type": "expense",
+            "frequency": "weekly",
+            "next_date": due.isoformat(),
+            "description": "Read-only recurring expense",
+        },
+    )
+    assert recurring.status_code == 201, recurring.text
+    obligation = client.post(
+        "/api/v1/obligations",
+        json={
+            "name": "Read-only obligation",
+            "amount": "20000.00",
+            "frequency": "one_time",
+            "next_due_date": (due + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert obligation.status_code == 201, obligation.text
+
+    def snapshot():
+        db = TestingSessionLocal()
+        try:
+            return {
+                "transactions": db.query(Transaction).count(),
+                "accounts": db.query(Account).count(),
+                "recurring": [
+                    (str(row.id), row.next_date.isoformat(), row.is_active)
+                    for row in db.query(RecurringTransaction).order_by(RecurringTransaction.id)
+                ],
+                "obligations": [
+                    (str(row.id), row.status, row.next_due_date.isoformat())
+                    for row in db.query(Obligation).order_by(Obligation.id)
+                ],
+                "occurrences": [
+                    (str(row.id), row.status, row.due_date.isoformat(), str(row.funded_amount))
+                    for row in db.query(ObligationOccurrence).order_by(ObligationOccurrence.id)
+                ],
+            }
+        finally:
+            db.close()
+
+    before = snapshot()
+    first = client.get("/api/v1/cash-flow/forecast?horizon_days=30")
+    second = client.get("/api/v1/cash-flow/forecast?horizon_days=30")
+    after = snapshot()
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json() == second.json()
+    assert first.json()["read_only"] is True
+    assert first.json()["persisted"] is False
+    assert before == after
