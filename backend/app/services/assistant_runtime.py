@@ -294,9 +294,9 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
                 "amount": amount,
                 **schedule,
             })]
-    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
-        return [("get_safe_to_spend", {})]
-    if re.search(r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses)|project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|cash position.{0,30}(?:next|days|month))\b", text):
+    if re.search(r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses|safe.to.spend)|project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|cash position.{0,30}(?:next|days|month))\b", text):
+        if role not in {"owner", "partner"}:
+            return [("get_financial_intelligence", {})]
         horizon = 90
         match = re.search(r"\b(7|30|90|180|365)[ -]?(?:day|days)\b", text)
         if match:
@@ -308,6 +308,8 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
         elif re.search(r"\b(?:next|coming) year\b", text):
             horizon = 365
         return [("get_cash_flow_forecast", {"horizon_days": horizon})]
+    if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
+        return [("get_safe_to_spend", {})]
     if re.search(r"\b(cash flow|cashflow|income and expenses|monthly income|monthly expenses)\b", text):
         return [("get_financial_intelligence", {})]
     if re.search(r"\b(commitments|upcoming bills|financial obligations|mandatory allocations|savings contributions)\b", text):
