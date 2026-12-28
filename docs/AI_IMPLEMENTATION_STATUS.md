@@ -1,0 +1,121 @@
+# IPÌLẸ̀ AI & Financial Intelligence — Implementation Status
+
+**Last reviewed:** 2026-12-28  
+**Repository:** `apostleoffinance/IPILE`  
+**Status:** Phase 4 Intelligence is in progress. Phase 4.1 forecasting acceptance is not yet signed off.
+
+## Executive position
+
+IPÌLẸ̀ has moved beyond a generic AI chat interface. Its current direction is a governed financial intelligence layer that assembles household context, invokes allowlisted domain tools, relies on deterministic financial engines for arithmetic, and explains the results through the assistant.
+
+The current release gate is **Phase 4.1.3 — Cash-flow forecasting acceptance closure**. The forecast engine and API are implemented and deployed to staging. The acceptance-closure pull request adds missing negative-balance, minimum-buffer and no-mutation regression tests and restores PR/main CI triggers. It must not be treated as complete until CI actually executes successfully and authenticated staging checks are evidenced.
+
+## Current implementation map
+
+| Capability | Current state | Evidence / boundary |
+|---|---|---|
+| Governed assistant runtime | Implemented | Fixed tool allowlist, schema validation, authenticated household membership and role checks |
+| Financial context gateway | Implemented | Existing context assembly and privacy sanitizer |
+| Deterministic Safe-to-Spend | Implemented | Dedicated calculation engine; authoritative arithmetic remains outside the LLM |
+| Time-aware scenario simulation | Implemented | Immediate, future-dated and bounded recurring hypothetical events; read-only |
+| Financial health intelligence | Implemented | Deterministic health scoring and component provenance |
+| Unified financial intelligence context | Implemented | Aggregates health and current-period cash-flow facts |
+| Dated cash-flow forecast | Implemented | Recurring schedules, obligations, dated contributions, daily timeline and monthly rollups |
+| Assistant forecast tool | Implemented | `get_cash_flow_forecast`, owner/partner gated and context bounded |
+| Proactive monitoring / alerts | Partial / separate work | Existing alert and notification foundations do not yet constitute a fully evaluated proactive AI agent |
+| Multi-agent orchestration | Not yet complete | No production-grade specialist-agent supervisor with delegated plans, budgets and cross-agent evaluation is claimed |
+| Wealth / investment intelligence agent | Not yet complete | Requires portfolio/holdings source-of-truth, valuation, risk and provider coverage |
+| Autonomous execution agent | Not started as a production capability | Must follow mandate, consent, policy, confirmation, idempotency and provider controls |
+
+## Phase 4.1 milestone sequence
+
+### 4.1.1 — Unified financial context and household health
+**Implementation status: complete and merged.**
+
+- Unified read-only financial intelligence aggregation.
+- Deterministic household financial health score and component provenance.
+- Current-period cash-flow facts and explanations.
+- Governed assistant tool and role restrictions.
+- No parallel ledger or LLM-owned financial arithmetic.
+
+### 4.1.2 — Safe-to-Spend and time-aware scenario intelligence
+**Implementation status: implemented in the existing codebase.**
+
+- Deterministic Safe-to-Spend engine.
+- Hypothetical income and expense simulations.
+- Future-dated and recurring scenarios.
+- Known obligations and scheduled bills applied chronologically.
+- Read-only scenario execution.
+
+### 4.1.3 — Cash-flow forecasting and acceptance closure
+**Implementation status: feature deployed to staging; acceptance pending.**
+
+Feature scope:
+- Forecast horizons of 7, 30, 90, 180 and 365 days.
+- Dated recurring income, expenses and giving.
+- Obligation occurrences and future obligation schedules.
+- Dated contribution agreements.
+- Conservative same-day outflow-before-inflow ordering.
+- Daily and monthly projected cash and Safe-to-Spend.
+- Minimum-buffer and funding-shortfall indicators.
+- Assistant tool routing and grounded forecast explanations.
+
+Acceptance closure:
+- Regression tests for all supported horizons.
+- Recurring schedule and obligation timeline assertions.
+- Negative projected balance regression.
+- Minimum-buffer breach regression.
+- Before/after database snapshots proving forecast calls do not mutate transactions, accounts, recurring schedules, obligations or occurrences.
+- Backend and frontend CI execution.
+- Authenticated staging API evidence.
+
+The acceptance PR is not a production release and does not change production data or schema. GitHub Actions was triggered, but the initial run failed before any job steps were recorded. A retry was requested; passing test results are not yet available. The staging API remains on the previously verified live commit until a separately reviewed staging release is approved.
+
+### 4.1.4 — Next intelligence milestone
+**Status: not started.**
+
+Do not begin until 4.1.3 acceptance is green. The next scope should be selected explicitly from the product backlog. A sensible next increment is to convert deterministic forecasts into explainable, evaluated intelligence:
+- Forecast-aware question answering across cash flow, obligations and income timing.
+- Household-specific risk explanations and ranked upcoming funding gaps.
+- Evidence-linked insight cards with source, as-of date, confidence/coverage and calculation provenance.
+- Evaluation fixtures that compare assistant answers against deterministic forecast outputs.
+- Clear separation between observed facts, dated commitments, assumptions and uncertain estimates.
+
+This milestone should still be read-only. Multi-agent delegation and any financial execution authority should remain later milestones.
+
+## Broader AI roadmap
+
+| Stage | Product capability | Status |
+|---|---|---|
+| A. Governed AI foundation | Assistant runtime, identity, privacy gateway, allowlisted tools, validated arguments | Implemented foundation |
+| B. Financial understanding | Unified context, health score, Safe-to-Spend, deterministic cash-flow and scenario engines | Implemented; forecast acceptance pending |
+| C. Explainable intelligence | Forecast-aware answers, evidence/provenance, insight evaluation, confidence and data-quality disclosure | Next recommended increment |
+| D. Proactive intelligence | Scheduled monitoring, anomaly detection, alerts, goal/obligation risk and user-configurable notifications | Partial foundations; not complete |
+| E. Specialist agents | Cash-flow, budget, planner, wealth and risk agents under a shared supervisor | Not yet complete |
+| F. Controlled workflows | User-approved actions, mandates, policy limits, idempotent execution, reconciliation and audit | Not started as production autonomy |
+
+## Non-negotiable architecture rules
+
+1. **The ledger is the source of truth.** Forecasts and scenarios never write actual transactions or silently advance schedules.
+2. **Deterministic engines own money arithmetic.** The LLM may explain, compare and summarise engine outputs; it must not invent balances or calculate authoritative totals itself.
+3. **Every answer is permission-scoped.** Household and member visibility is checked before tools run.
+4. **Every projection discloses its assumptions.** Dated events are distinguished from undated run-rates, missing data and excluded currencies.
+5. **Every important result is traceable.** Include source engine, currency, as-of date, horizon, coverage and the relevant input facts.
+6. **No autonomy without a mandate.** Recommendations and simulations remain separate from financial execution.
+
+## Release gate for Phase 4.1.3
+
+Phase 4.1.3 can be marked complete only when all of the following are true:
+
+- [ ] Backend lint and targeted forecasting/assistant tests pass.
+- [ ] Full backend regression suite passes.
+- [ ] Frontend typecheck, unit tests and production build pass.
+- [ ] Migration smoke and release acceptance pass.
+- [ ] Authenticated staging calls return valid results for all five horizons.
+- [ ] Recurring income/expense and obligation ordering is verified with controlled staging data.
+- [ ] Negative-balance and minimum-buffer warnings are verified.
+- [ ] Before/after database evidence shows no actual financial-record mutation.
+- [ ] Assistant forecast questions select the correct tool and explain only returned facts.
+- [ ] Staging release commit and test evidence are recorded.
+
+Production remains gated until this checklist is complete and the production release is separately authorised.

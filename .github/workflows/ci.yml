@@ -2,8 +2,9 @@ name: CI
 
 # Cloudflare Workers is the only production frontend deployment target.
 
-# Run the full validation suite manually when needed. Automatic push/PR
-# runs are disabled while GitHub-hosted runner provisioning is unavailable.
+# GitHub-hosted runner provisioning was previously unavailable. Keep full CI
+# manually dispatchable until runner capacity is confirmed; do not create
+# misleading failed checks on every PR update.
 on:
   workflow_dispatch:
 
