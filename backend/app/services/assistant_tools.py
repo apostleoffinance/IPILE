@@ -46,7 +46,13 @@ SECTION_TO_TOOL = {
 }
 
 OWNER_PARTNER_TOOLS = frozenset({
-    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "get_cash_flow_forecast", "get_financial_health", "simulate_safe_to_spend", "preview_allocation"
+    "get_safe_to_spend",
+    "get_allocation_rules",
+    "get_financial_intelligence",
+    "get_cash_flow_forecast",
+    "get_financial_health",
+    "simulate_safe_to_spend",
+    "preview_allocation",
 })
 
 
@@ -84,11 +90,27 @@ def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
-        "get_financial_intelligence": "Read deterministic household financial health and current-period cash-flow intelligence.",
-        "get_cash_flow_forecast": "Read a dated household cash-flow forecast with upcoming recurring income, bills, obligations, contribution schedules, monthly rollups, projected cash and Safe-to-Spend. Read-only; undated income run-rates are not assigned invented dates.",
-        "get_financial_health": "Read the complete deterministic household financial health score, rating, period, every weighted component, component status, reason, inputs and assessment coverage.",
-        "simulate_safe_to_spend": "Run a date-aware read-only hypothetical income or expense scenario. Supports immediate or future-dated one-off and recurring events, applies known household obligations and scheduled bills chronologically, and never changes live records.",
-        "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
+        "get_financial_intelligence": (
+            "Read deterministic household financial health and current-period cash-flow intelligence."
+        ),
+        "get_cash_flow_forecast": (
+            "Read a dated household cash-flow forecast with recurring income, bills, obligations, "
+            "contribution schedules, monthly rollups, projected cash and Safe-to-Spend. "
+            "Read-only; undated income run-rates are not assigned invented dates."
+        ),
+        "get_financial_health": (
+            "Read the complete deterministic household financial health score, rating, period, "
+            "every weighted component, component status, reason, inputs and assessment coverage."
+        ),
+        "simulate_safe_to_spend": (
+            "Run a date-aware read-only hypothetical income or expense scenario. Supports "
+            "immediate or future-dated one-off and recurring events, applies known household "
+            "obligations and scheduled bills chronologically, and never changes live records."
+        ),
+        "get_safe_to_spend": (
+            "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, "
+            "protection, pending outflow, obligation, bill, allocation and fund components."
+        ),
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
         "get_savings_funds_and_goals": "Read visible savings funds and goals.",
@@ -119,7 +141,12 @@ def tool_catalog() -> list[dict[str, Any]]:
                 if name == "preview_allocation"
                 else ({
                     "type": "object",
-                    "properties": {"horizon_days": {"type": "integer", "enum": [7, 30, 90, 180, 365]}},
+                    "properties": {
+                        "horizon_days": {
+                            "type": "integer",
+                            "enum": [7, 30, 90, 180, 365],
+                        }
+                    },
                     "additionalProperties": False,
                 } if name == "get_cash_flow_forecast" else ({
                     "type": "object",
