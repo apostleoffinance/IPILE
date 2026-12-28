@@ -15,10 +15,10 @@ from app.money import format_money, quantize_money
 from app.services.contribution_forecast import contribution_forecast
 from app.services.currencies import amount_in_base_currency
 from app.services.safe_to_spend import (
+    _accounts,
     compute_safe_to_spend,
     counts_toward_current_sts,
     liquid_cash,
-    _accounts,
 )
 from app.services.obligation_engine import add_months
 
@@ -166,7 +166,9 @@ def _obligation_events(
                 amount = amount_in_base_currency(
                     db, household, Decimal(str(obligation.amount)), obligation.currency, due
                 )
-                events.append(_event(due, "obligation", obligation.name, amount, "obligation_schedule"))
+                events.append(
+                    _event(due, "obligation", obligation.name, amount, "obligation_schedule")
+                )
             due = _advance(due, obligation.frequency)
     return events
 
@@ -242,7 +244,11 @@ def build_cash_flow_forecast(
         "obligation": 0, "scheduled_expense": 0, "scheduled_giving": 0,
         "scheduled_income": 1, "expected_contribution": 1,
     }
-    events.sort(key=lambda item: (item["date"], priority.get(item["kind"], 9), item["label"].casefold()))
+    events.sort(
+        key=lambda item: (
+            item["date"], priority.get(item["kind"], 9), item["label"].casefold()
+        )
+    )
 
     cash = opening_cash
     safe = opening_sts
@@ -361,7 +367,8 @@ def build_cash_flow_forecast(
             **{
                 name: format_money(row[name])
                 for name in (
-                    "income", "contributions", "expenses", "giving", "obligations", "inflows", "outflows",
+                    "income", "contributions", "expenses", "giving", "obligations",
+                    "inflows", "outflows",
                     "net", "opening_cash", "closing_cash", "opening_safe_to_spend",
                     "closing_safe_to_spend", "closing_after_minimum_buffer",
                     "lowest_projected_safe_to_spend",
@@ -372,7 +379,10 @@ def build_cash_flow_forecast(
     return {
         "source": "IPILE_cash_flow_forecast_engine",
         "currency": household.base_currency,
-        "cash_basis": "Shared active bank, cash and wallet accounts included in Safe-to-Spend; protected balances remain in projected cash and are deducted from Safe-to-Spend.",
+        "cash_basis": (
+            "Shared active bank, cash and wallet accounts included in Safe-to-Spend; "
+            "protected balances remain in projected cash and are deducted from Safe-to-Spend."
+        ),
         "as_of": today.isoformat(),
         "horizon_days": horizon_days,
         "horizon_end": end.isoformat(),
@@ -397,7 +407,9 @@ def build_cash_flow_forecast(
             "pending_transactions": format_money(components.pending_transactions),
             "committed_obligations_due_or_overdue": format_money(components.committed_obligations),
             "undated_expected_income_run_rate": format_money(components.expected_income),
-            "undated_mandatory_allocations": format_money(components.remaining_mandatory_allocations),
+            "undated_mandatory_allocations": format_money(
+                components.remaining_mandatory_allocations
+            ),
             "undated_sinking_fund_requirements": format_money(components.sinking_fund_requirements),
         },
         "contributions": contribution_summary,
@@ -411,18 +423,21 @@ def build_cash_flow_forecast(
             "minimum_buffer_adjusted_series": True,
             "coverage_note": (
                 "Only dated recurring transactions, dated obligations and dated contribution agreements "
-                "are placed on the event timeline. Undated income run-rates, budget rules, monthly fund "
-                "reserves, unrecorded bills and future one-off income without a date are not assigned "
-                "invented dates. The raw daily Safe-to-Spend projection starts from current Safe-to-Spend and "
-                "applies dated events. A separate after-buffer measure subtracts the configured "
-                "minimum buffer at each point."
+                "are placed on the event timeline. Undated income run-rates, budget rules, "
+                "monthly fund reserves, unrecorded bills and future one-off income without a "
+                "date are not assigned invented dates. The raw daily Safe-to-Spend projection "
+                "starts from current Safe-to-Spend and applies dated events. A separate "
+                "after-buffer measure subtracts the configured minimum buffer at each point."
             ),
         },
         "warnings": [
             "This is a projection based on records currently available, not a guarantee.",
-            "A recurring bill and a separately configured obligation may describe the same real-world payment; review similar same-date events to avoid duplicate modelling.",
-            "A contribution agreement and a recurring income template may represent the same inflow; ensure the same expected contribution is not entered in both places.",
-            "Foreign-currency contribution agreements are shown as excluded from the household-currency event timeline unless a verified conversion is available.",
+            "A recurring bill and a separately configured obligation may describe the same real-world "
+            "payment; review similar same-date events to avoid duplicate modelling.",
+            "A contribution agreement and a recurring income template may represent the same inflow; "
+            "ensure the same expected contribution is not entered in both places.",
+            "Foreign-currency contribution agreements are excluded from the household-currency event "
+            "timeline unless a verified conversion is available.",
         ],
         "read_only": True,
         "persisted": False,
