@@ -411,20 +411,20 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
         context = result.get("safe_to_spend_context") or {}
         if context.get("minimum_buffer") is not None:
             lines.append(f"- Household minimum buffer: {currency} {context['minimum_buffer']}")
-        if context.get("undated_mandatory_allocations") is not None:
+        if context.get("undated_mandatory_allocations_current_period") is not None:
             lines.append(
-                "- Undated mandatory allocations excluded from dated timeline: "
-                f"{currency} {context['undated_mandatory_allocations']}"
+                "- Mandatory allocations remaining in current period (undated) excluded from dated timeline: "
+                f"{currency} {context['undated_mandatory_allocations_current_period']}"
             )
-        if context.get("undated_sinking_fund_requirements") is not None:
+        if context.get("undated_sinking_fund_requirements_current_period") is not None:
             lines.append(
-                "- Undated sinking-fund requirements excluded from dated timeline: "
-                f"{currency} {context['undated_sinking_fund_requirements']}"
+                "- Sinking-fund requirements in current period (undated) excluded from dated timeline: "
+                f"{currency} {context['undated_sinking_fund_requirements_current_period']}"
             )
-        if context.get("undated_expected_income_run_rate") is not None:
+        if context.get("undated_expected_income_remaining_current_period") is not None:
             lines.append(
-                "- Undated expected-income run-rate excluded from dated events: "
-                f"{currency} {context['undated_expected_income_run_rate']}"
+                "- Expected income remaining in current period (undated): "
+                f"{currency} {context['undated_expected_income_remaining_current_period']}"
             )
         coverage = result.get("coverage") or {}
         if coverage.get("coverage_note"):
