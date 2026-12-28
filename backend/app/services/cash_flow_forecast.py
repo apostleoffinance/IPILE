@@ -360,7 +360,8 @@ def build_cash_flow_forecast(
                 for name in (
                     "income", "contributions", "expenses", "giving", "obligations", "inflows", "outflows",
                     "net", "opening_cash", "closing_cash", "opening_safe_to_spend",
-                    "closing_safe_to_spend", "lowest_projected_safe_to_spend",
+                    "closing_safe_to_spend", "closing_after_minimum_buffer",
+                    "lowest_projected_safe_to_spend",
                 )
             },
         })
@@ -402,7 +403,8 @@ def build_cash_flow_forecast(
             "dated_contribution_agreements": True,
             "recorded_one_off_future_income": False,
             "undated_expected_income_run_rate_in_timeline": False,
-            "minimum_buffer_applied_to_daily_timeline": False,
+            "minimum_buffer_applied_to_raw_safe_to_spend": False,
+            "minimum_buffer_adjusted_series": True,
             "coverage_note": (
                 "Only dated recurring transactions, dated obligations and dated contribution agreements "
                 "are placed on the event timeline. Undated income run-rates, budget rules, monthly fund "
