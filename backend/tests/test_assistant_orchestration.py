@@ -593,8 +593,80 @@ def test_voice_money_amount_parser_preserves_scale_words(spoken, expected):
     assert _parse_spoken_money_amount(spoken) == expected
 
 
+@pytest.mark.parametrize(
+    ("spoken", "expected"),
+    [
+        ("What if I receive another 1 million naira next week?", "1000000"),
+        ("What if I receive another one million naira next week?", "1000000"),
+        ("What if I receive another 1 millionaire next week?", "1000000"),
+        ("What if I receive a million naira next week?", "1000000"),
+        ("What if I receive an additional 1 million naira next week?", "1000000"),
+        ("What if I receive an extra 1.5 million naira next week?", "1500000.0"),
+    ],
+)
+def test_spoken_amount_parser_does_not_confuse_articles_with_another(spoken, expected):
+    assert _parse_spoken_money_amount(spoken) == expected
+
+
+def test_spoken_amount_parser_does_not_treat_an_in_additional_as_one():
+    assert _parse_spoken_money_amount(
+        "What if I receive an additional 1 million naira next week?"
+    ) == "1000000"
+
+
 def test_voice_money_amount_parser_does_not_apply_scale_without_scale_word():
     assert _parse_spoken_money_amount("Simulate spending 1 naira") == "1"
+
+
+def test_simulation_answer_uses_deterministic_result_not_model_amount(client):
+    db, ctx = _owner_context()
+    try:
+        from app.services.assistant_runtime import _simulation_fallback
+        facts = [{
+            "source": "IPILE_safe_to_spend_engine",
+            "scenario_type": "income",
+            "hypothetical_amount": "1000000.00",
+            "current_safe_to_spend": "18206907.03",
+            "projected_safe_to_spend": "19206907.03",
+            "currency": "NGN",
+        }]
+        answer = _simulation_fallback(facts)
+        assert answer is not None
+        assert "NGN 1000000.00" in answer
+        assert "NGN 19206907.03" in answer
+        assert "NGN 1 " not in answer
+    finally:
+        db.close()
+
+
+def test_voice_income_simulation_prefetches_full_amount_and_overrides_model_answer(client):
+    db, ctx = _owner_context()
+    try:
+        router = FakeRouter([_answer(
+            "Your Safe-to-Spend increases by NGN 1 to NGN 18206908.03."
+        )])
+        result = orchestrate_assistant_message(
+            db,
+            ctx,
+            message="What if I receive another 1 million naira next week?",
+            router=router,
+            settings=_enabled_settings(),
+        )
+        assert result["tool_calls"][0] == {
+            "tool_name": "simulate_safe_to_spend", "status": "success"
+        }
+        tool_messages = [
+            item for item in router.requests[0]["messages"]
+            if item.get("role") == "tool" and item.get("name") == "simulate_safe_to_spend"
+        ]
+        assert len(tool_messages) == 1
+        import json
+        data = json.loads(tool_messages[0]["content"])["data"]
+        assert data["hypothetical_amount"] == "1000000.00"
+        assert "NGN 1000000.00" in result["answer"]
+        assert "NGN 1 " not in result["answer"]
+    finally:
+        db.close()
 
 
 def test_pending_outbound_question_uses_verified_safe_to_spend_component():
