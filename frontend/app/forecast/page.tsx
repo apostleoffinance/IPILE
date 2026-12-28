@@ -17,7 +17,11 @@ import { getSafeToSpend, getCashFlowForecast, type CashFlowForecast, type SafeTo
 export default function ForecastPage() {
   const [data, setData] = useState<SafeToSpendSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [checkOpen, setCheckOpen] = useState(false);\n  const [timeline, setTimeline] = useState<CashFlowForecast | null>(null);\n  const [timelineError, setTimelineError] = useState<string | null>(null);\n  const [timelineLoading, setTimelineLoading] = useState(true);\n  const [horizonDays, setHorizonDays] = useState<7 | 30 | 90 | 180 | 365>(90);
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [timeline, setTimeline] = useState<CashFlowForecast | null>(null);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(true);
+  const [horizonDays, setHorizonDays] = useState<7 | 30 | 90 | 180 | 365>(90);
 
   useEffect(() => {
     const openCheck =
@@ -116,7 +120,12 @@ export default function ForecastPage() {
                   <Metric label="Closing spendable after buffer" amount={timeline.projected_closing_after_minimum_buffer} currency={timeline.currency} />
                   <Metric label="Lowest spendable after buffer" amount={timeline.lowest_projected_after_minimum_buffer} currency={timeline.currency} />
                 </div>
-                {timeline.minimum_buffer_breached ? (\n                  <div className="border border-warning/40 bg-warning/5 px-4 py-3 text-sm">\n                    <strong>Minimum buffer at risk.</strong> The projected Safe-to-Spend falls below the household minimum buffer during this horizon.\n                  </div>\n                ) : null}\n                {timeline.funding_shortfall ? (
+                {timeline.minimum_buffer_breached ? (
+                  <div className="border border-warning/40 bg-warning/5 px-4 py-3 text-sm">
+                    <strong>Minimum buffer at risk.</strong> The projected Safe-to-Spend falls below the household minimum buffer during this horizon.
+                  </div>
+                ) : null}
+                {timeline.funding_shortfall ? (
                   <div className="border border-danger/40 bg-danger/5 px-4 py-3 text-sm">
                     <strong>Projected funding shortfall.</strong> The dated forecast falls below zero at least once. This is a warning, not a payment instruction.
                   </div>
@@ -127,7 +136,7 @@ export default function ForecastPage() {
                     <div className="mt-3 overflow-x-auto">
                       <table className="min-w-full text-left text-xs">
                         <thead className="border-b border-line text-muted">
-                          <tr><th className="py-2 pr-3">Month</th><th className="py-2 pr-3">Inflows</th><th className="py-2 pr-3">Outflows</th><th className="py-2">Closing cash</th></tr>
+                          <tr><th className="py-2 pr-3">Month</th><th className="py-2 pr-3">Inflows</th><th className="py-2 pr-3">Outflows</th><th className="py-2 pr-3">Closing cash</th><th className="py-2">Closing Safe-to-Spend</th></tr>
                         </thead>
                         <tbody>
                           {timeline.monthly.map((month) => (
@@ -158,7 +167,8 @@ export default function ForecastPage() {
                 </div>
                 <div className="border border-line bg-surface p-4">
                   <h3 className="font-medium">Dated cash-flow events</h3>
-                  {timeline.timeline_truncated ? <p className="mt-2 text-xs text-muted">Showing the first 500 dated events. Monthly totals and closing projections include all returned forecast events.</p> : null}\n                  {timeline.timeline.length ? (
+                  {timeline.timeline_truncated ? <p className="mt-2 text-xs text-muted">Showing the first 500 dated events. Monthly totals and closing projections include all returned forecast events.</p> : null}
+                  {timeline.timeline.length ? (
                     <div className="mt-3 overflow-x-auto">
                       <table className="min-w-full text-left text-sm">
                         <thead className="border-b border-line bg-subtle text-muted">
