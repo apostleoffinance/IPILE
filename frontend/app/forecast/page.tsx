@@ -135,7 +135,7 @@ export default function ForecastPage() {
                               <td className="py-2 pr-3 whitespace-nowrap">{month.month}</td>
                               <td className="py-2 pr-3"><MoneyAmount amount={month.inflows} currency={timeline.currency} /></td>
                               <td className="py-2 pr-3"><MoneyAmount amount={month.outflows} currency={timeline.currency} /></td>
-                              <td className="py-2"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td><td className="py-2"><MoneyAmount amount={month.closing_safe_to_spend} currency={timeline.currency} /></td>
                             </tr>
                           ))}
                         </tbody>
