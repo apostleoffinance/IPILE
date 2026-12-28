@@ -372,6 +372,7 @@ def build_cash_flow_forecast(
     return {
         "source": "IPILE_cash_flow_forecast_engine",
         "currency": household.base_currency,
+        "cash_basis": "Shared active bank, cash and wallet accounts included in Safe-to-Spend; protected balances remain in projected cash and are deducted from Safe-to-Spend.",
         "as_of": today.isoformat(),
         "horizon_days": horizon_days,
         "horizon_end": end.isoformat(),
