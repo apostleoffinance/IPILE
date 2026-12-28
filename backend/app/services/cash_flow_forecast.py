@@ -422,8 +422,8 @@ def build_cash_flow_forecast(
             "minimum_buffer_applied_to_raw_safe_to_spend": False,
             "minimum_buffer_adjusted_series": True,
             "coverage_note": (
-                "Only dated recurring transactions, dated obligations and dated contribution agreements "
-                "are placed on the event timeline. Undated income run-rates, budget rules, "
+                "Only dated recurring transactions, dated obligations and dated contribution "
+                "agreements are placed on the event timeline. Undated income run-rates, budget rules, "
                 "monthly fund reserves, unrecorded bills and future one-off income without a "
                 "date are not assigned invented dates. The raw daily Safe-to-Spend projection "
                 "starts from current Safe-to-Spend and applies dated events. A separate "
@@ -432,12 +432,12 @@ def build_cash_flow_forecast(
         },
         "warnings": [
             "This is a projection based on records currently available, not a guarantee.",
-            "A recurring bill and a separately configured obligation may describe the same real-world "
-            "payment; review similar same-date events to avoid duplicate modelling.",
-            "A contribution agreement and a recurring income template may represent the same inflow; "
-            "ensure the same expected contribution is not entered in both places.",
-            "Foreign-currency contribution agreements are excluded from the household-currency event "
-            "timeline unless a verified conversion is available.",
+            "A recurring bill and a separately configured obligation may describe the same "
+            "real-world payment; review similar same-date events to avoid duplicate modelling.",
+            "A contribution agreement and a recurring income template may represent the "
+            "same inflow; ensure the same expected contribution is not entered in both places.",
+            "Foreign-currency contribution agreements are excluded from the household-currency "
+            "event timeline unless a verified conversion is available.",
         ],
         "read_only": True,
         "persisted": False,
