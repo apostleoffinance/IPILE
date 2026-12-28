@@ -39,13 +39,17 @@ class CashFlowForecastOut(BaseModel):
     opening_safe_to_spend: MoneySigned
     projected_closing_cash: MoneySigned
     projected_closing_safe_to_spend: MoneySigned
+    projected_closing_after_minimum_buffer: MoneySigned
     lowest_projected_cash: MoneySigned
     lowest_projected_safe_to_spend: MoneySigned
+    lowest_projected_after_minimum_buffer: MoneySigned
     funding_shortfall: bool
+    minimum_buffer_breached: bool
     event_count: int
     event_totals: dict[str, MoneySigned]
     monthly: list[dict[str, Any]]
     timeline: list[dict[str, Any]]
+    timeline_truncated: bool
     safe_to_spend_context: dict[str, Any]
     contributions: dict[str, Any]
     coverage: dict[str, Any]
