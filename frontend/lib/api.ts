@@ -170,6 +170,69 @@ export type CashFlow = {
   daily: CashFlowDay[];
 };
 
+export type CashFlowForecastEvent = {
+  date: string;
+  kind: string;
+  description: string;
+  source: string;
+  amount: string;
+  cash_delta: string;
+  projected_cash_after_event: string;
+  projected_safe_to_spend_after_event: string;
+  projected_spendable_after_buffer: string;
+  funding_shortfall: boolean;
+  minimum_buffer_breached: boolean;
+};
+
+export type CashFlowForecastMonth = {
+  month: string;
+  income: string;
+  contributions: string;
+  expenses: string;
+  giving: string;
+  obligations: string;
+  inflows: string;
+  outflows: string;
+  net: string;
+  opening_cash: string;
+  closing_cash: string;
+  opening_safe_to_spend: string;
+  closing_safe_to_spend: string;
+  closing_after_minimum_buffer: string;
+  lowest_projected_safe_to_spend: string;
+  event_count: number;
+};
+
+export type CashFlowForecast = {
+  source: string;
+  currency: string;
+  cash_basis: string;
+  as_of: string;
+  horizon_days: number;
+  horizon_end: string;
+  opening_cash: string;
+  opening_safe_to_spend: string;
+  projected_closing_cash: string;
+  projected_closing_safe_to_spend: string;
+  projected_closing_after_minimum_buffer: string;
+  lowest_projected_cash: string;
+  lowest_projected_safe_to_spend: string;
+  lowest_projected_after_minimum_buffer: string;
+  funding_shortfall: boolean;
+  minimum_buffer_breached: boolean;
+  event_count: number;
+  event_totals: Record<string, string>;
+  monthly: CashFlowForecastMonth[];
+  timeline: CashFlowForecastEvent[];
+  timeline_truncated: boolean;
+  safe_to_spend_context: Record<string, string>;
+  contributions: Record<string, unknown>;
+  coverage: Record<string, boolean | string>;
+  warnings: string[];
+  read_only: boolean;
+  persisted: boolean;
+};
+
 export type AllocationLine = {
   id: string;
   rule_id: string | null;
@@ -1245,6 +1308,10 @@ export function getSafeToSpend() {
   return request<SafeToSpendSnapshot>("/api/v1/safe-to-spend");
 }
 
+export function getCashFlowForecast(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
+  return request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`);
+}
+
 export function runPurchaseCheck(body: { amount: string; category_id?: string; account_id?: string }) {
   return request<PurchaseCheckResult>("/api/v1/purchase-checks", {
     method: "POST",
@@ -1814,6 +1881,8 @@ export const api = {
     const query = params.toString() ? `?${params.toString()}` : "";
     return request<CashFlow>(`/api/v1/cash-flow${query}`);
   },
+  getCashFlowForecast: (horizonDays: 7 | 30 | 90 | 180 | 365 = 90) =>
+    request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`),
   givingSummary: () => request<GivingSummary>("/api/v1/giving/summary"),
   givingPolicies: () => request<GivingPolicy[]>("/api/v1/giving/policies"),
   createGivingPolicy: (body: {

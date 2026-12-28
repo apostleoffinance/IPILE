@@ -865,3 +865,54 @@ def test_scenario_month_end_rollover_is_calendar_correct():
     from app.services.assistant_runtime import _add_scenario_months
     assert _add_scenario_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
     assert _add_scenario_months(date(2028, 1, 31), 1) == date(2028, 2, 29)
+
+
+
+@pytest.mark.parametrize(
+    ("message", "horizon"),
+    [
+        ("Show my cash-flow forecast for the next 7 days", 7),
+        ("Forecast my income and expenses for the next 30 days", 30),
+        ("Show my 90-day cash flow forecast", 90),
+        ("Project my cash position for the next year", 365),
+    ],
+)
+def test_cash_flow_forecast_intent_routes_to_forecast_tool(message, horizon):
+    assert _route_financial_intent(message, "owner") == [
+        ("get_cash_flow_forecast", {"horizon_days": horizon})
+    ]
+
+
+def test_cash_flow_forecast_fallback_distinguishes_cash_and_safe_to_spend():
+    from app.services.assistant_runtime import _cash_flow_forecast_fallback
+
+    answer = _cash_flow_forecast_fallback([{
+        "source": "IPILE_cash_flow_forecast_engine",
+        "currency": "NGN",
+        "as_of": "2026-12-28",
+        "horizon_days": 30,
+        "horizon_end": "2027-01-27",
+        "opening_cash": "2000000.00",
+        "projected_closing_cash": "2400000.00",
+        "opening_safe_to_spend": "1500000.00",
+        "projected_closing_safe_to_spend": "1900000.00",
+        "projected_closing_after_minimum_buffer": "1800000.00",
+        "lowest_projected_safe_to_spend": "1450000.00",
+        "lowest_projected_after_minimum_buffer": "1350000.00",
+        "event_count": 2,
+        "event_totals": {
+            "scheduled_income": "500000.00",
+            "scheduled_expense": "100000.00",
+            "scheduled_giving": "0.00",
+            "obligation": "0.00",
+            "expected_contribution": "0.00",
+        },
+        "safe_to_spend_context": {"undated_expected_income_run_rate": "300000.00"},
+        "coverage": {"coverage_note": "Undated income is not assigned invented dates."},
+        "warnings": [],
+        "funding_shortfall": False,
+    }])
+    assert answer is not None
+    assert "Opening projected cash: NGN 2000000.00" in answer
+    assert "Opening Safe-to-Spend: NGN 1500000.00" in answer
+    assert "Undated expected-income run-rate excluded" in answer

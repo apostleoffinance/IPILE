@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
 from app.schemas.cash_flow import CashFlowDayOut, CashFlowOut
+from app.schemas.cash_flow_forecast import CashFlowForecastOut
 from app.services.cash_flow import compute_cash_flow
+from app.services.cash_flow_forecast import build_cash_flow_forecast
 
 router = APIRouter(prefix="/cash-flow", tags=["cash-flow"])
 
@@ -38,3 +40,21 @@ def get_cash_flow(
         surplus=payload["surplus"],
         daily=[CashFlowDayOut(**row) for row in payload["daily"]],
     )
+
+
+
+@router.get("/forecast", response_model=CashFlowForecastOut)
+def get_cash_flow_forecast(
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+    horizon_days: int = Query(default=90, ge=1, le=365),
+):
+    try:
+        payload = build_cash_flow_forecast(
+            db,
+            ctx.household,
+            horizon_days=horizon_days,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CashFlowForecastOut(**payload)

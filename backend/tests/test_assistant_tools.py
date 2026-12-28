@@ -31,6 +31,7 @@ def test_tool_catalog_is_static_and_contains_no_write_tools():
     assert "get_safe_to_spend" in names
     assert "get_financial_intelligence" in names
     assert "get_financial_health" in names
+    assert "get_cash_flow_forecast" in names
     assert "simulate_safe_to_spend" in names
     assert all(
         "create" not in name and "update" not in name and "delete" not in name
@@ -486,5 +487,49 @@ def test_recurring_scenario_generates_each_occurrence_without_persisting(client)
         assert result["recurrence"] == "weekly"
         assert result["persisted"] is False
         assert db.query(Transaction).count() == before
+    finally:
+        db.close()
+
+
+
+def test_cash_flow_forecast_tool_is_deterministic_read_only_and_role_gated(client):
+    db, ctx = _owner_context()
+    try:
+        from app.models.transaction import Transaction
+        from app.models.recurring import RecurringTransaction
+
+        before = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        first = execute_assistant_tool(
+            db, ctx, tool_name="get_cash_flow_forecast",
+            arguments={"horizon_days": 30}, today=date(2026, 12, 28),
+        )
+        second = execute_assistant_tool(
+            db, ctx, tool_name="get_cash_flow_forecast",
+            arguments={"horizon_days": 30}, today=date(2026, 12, 28),
+        )
+        after = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        assert first == second
+        assert first["source"] == "IPILE_cash_flow_forecast_engine"
+        assert first["horizon_days"] == 30
+        assert first["read_only"] is True
+        assert first["persisted"] is False
+        assert before == after
+        assert "coverage" in first
+        assert "monthly" in first
+    finally:
+        db.close()
+    assert "get_cash_flow_forecast" not in {
+        item["name"] for item in tool_catalog_for_role("viewer")
+    }
+
+
+def test_cash_flow_forecast_tool_rejects_invalid_horizon(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db, ctx, tool_name="get_cash_flow_forecast",
+                arguments={"horizon_days": 45}, today=date(2026, 12, 28),
+            )
     finally:
         db.close()

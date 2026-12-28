@@ -18,6 +18,7 @@ from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.assistant_scenario_simulation import simulate_time_aware_safe_to_spend
+from app.services.cash_flow_forecast import build_cash_flow_forecast
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
 from app.services.safe_to_spend import compute_safe_to_spend
@@ -34,6 +35,7 @@ MAX_ALLOCATION_RULES = 50
 SECTION_TO_TOOL = {
     "get_financial_summary": "summary",
     "get_financial_intelligence": "summary",
+    "get_cash_flow_forecast": "summary",
     "get_safe_to_spend": "summary",
     "get_budgets": "budgets",
     "get_upcoming_obligations": "obligations",
@@ -44,7 +46,13 @@ SECTION_TO_TOOL = {
 }
 
 OWNER_PARTNER_TOOLS = frozenset({
-    "get_safe_to_spend", "get_allocation_rules", "get_financial_intelligence", "get_financial_health", "simulate_safe_to_spend", "preview_allocation"
+    "get_safe_to_spend",
+    "get_allocation_rules",
+    "get_financial_intelligence",
+    "get_cash_flow_forecast",
+    "get_financial_health",
+    "simulate_safe_to_spend",
+    "preview_allocation",
 })
 
 
@@ -62,6 +70,12 @@ class SafeToSpendSimulationArguments(BaseModel):
     recurrence_count: int = Field(default=1, ge=1, le=24)
 
 
+class CashFlowForecastArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    horizon_days: Literal[7, 30, 90, 180, 365] = 90
+
+
 class AllocationPreviewArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -69,17 +83,37 @@ class AllocationPreviewArguments(BaseModel):
     hypothetical_income: str | None = Field(default=None, max_length=32)
 
 
-TOOL_NAMES = frozenset((*SECTION_TO_TOOL, "get_financial_health", "simulate_safe_to_spend", "preview_allocation"))
+TOOL_NAMES = frozenset(
+    (*SECTION_TO_TOOL, "get_financial_health", "simulate_safe_to_spend", "preview_allocation")
+)
 
 
 def tool_catalog() -> list[dict[str, Any]]:
     """Return the fixed tool contract suitable for provider tool/function schemas."""
     descriptions = {
         "get_financial_summary": "Read verified household or member-visible financial summary.",
-        "get_financial_intelligence": "Read deterministic household financial health and current-period cash-flow intelligence.",
-        "get_financial_health": "Read the complete deterministic household financial health score, rating, period, every weighted component, component status, reason, inputs and assessment coverage.",
-        "simulate_safe_to_spend": "Run a date-aware read-only hypothetical income or expense scenario. Supports immediate or future-dated one-off and recurring events, applies known household obligations and scheduled bills chronologically, and never changes live records.",
-        "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
+        "get_financial_intelligence": (
+            "Read deterministic household financial health and "
+            "current-period cash-flow intelligence."
+        ),
+        "get_cash_flow_forecast": (
+            "Read a dated household cash-flow forecast with recurring income, bills, obligations, "
+            "contribution schedules, monthly rollups, projected cash and Safe-to-Spend. "
+            "Read-only; undated income run-rates are not assigned invented dates."
+        ),
+        "get_financial_health": (
+            "Read the complete deterministic household financial health score, rating, period, "
+            "every weighted component, component status, reason, inputs and assessment coverage."
+        ),
+        "simulate_safe_to_spend": (
+            "Run a date-aware read-only hypothetical income or expense scenario. Supports "
+            "immediate or future-dated one-off and recurring events, applies known household "
+            "obligations and scheduled bills chronologically, and never changes live records."
+        ),
+        "get_safe_to_spend": (
+            "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, "
+            "protection, pending outflow, obligation, bill, allocation and fund components."
+        ),
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
         "get_savings_funds_and_goals": "Read visible savings funds and goals.",
@@ -109,6 +143,15 @@ def tool_catalog() -> list[dict[str, Any]]:
                 }
                 if name == "preview_allocation"
                 else ({
+                    "type": "object",
+                    "properties": {
+                        "horizon_days": {
+                            "type": "integer",
+                            "enum": [7, 30, 90, 180, 365],
+                        }
+                    },
+                    "additionalProperties": False,
+                } if name == "get_cash_flow_forecast" else ({
                     "type": "object",
                     "properties": {
                         "scenario_type": {"type": "string", "enum": ["expense", "income"]},
@@ -207,6 +250,8 @@ def execute_assistant_tool(
             parsed = AllocationPreviewArguments.model_validate(raw_args)
         elif tool_name == "simulate_safe_to_spend":
             parsed = SafeToSpendSimulationArguments.model_validate(raw_args)
+        elif tool_name == "get_cash_flow_forecast":
+            parsed = CashFlowForecastArguments.model_validate(raw_args)
         else:
             parsed = EmptyArguments.model_validate(raw_args)
     except ValidationError as exc:
@@ -236,6 +281,15 @@ def execute_assistant_tool(
                 today=today,
             )
         )
+
+    if tool_name == "get_cash_flow_forecast":
+        forecast = build_cash_flow_forecast(
+            db, ctx.household, horizon_days=parsed.horizon_days, today=today
+        )
+        # Keep provider context bounded; the API returns the full event timeline.
+        forecast["timeline"] = forecast["timeline"][:12]
+        forecast["timeline_truncated"] = forecast["event_count"] > 12
+        return sanitize_provider_context(forecast)
 
     if tool_name == "get_financial_health":
         intelligence = build_financial_intelligence(db, ctx.household, today=today)
