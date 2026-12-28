@@ -242,8 +242,6 @@ def _parse_scenario_schedule(message: str, today: date | None = None) -> dict[st
             days_ahead = (target - today.weekday()) % 7
             if weekday_match.group(1) == "next" and days_ahead == 0:
                 days_ahead = 7
-            if weekday_match.group(1) == "next" and days_ahead == 0:
-                days_ahead = 7
             effective = today + timedelta(days=days_ahead)
 
     recurrence = "once"
