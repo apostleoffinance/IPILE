@@ -52,12 +52,14 @@ type SpeechWindow = Window & {
 const suggestedPrompts = [
   { icon: Wallet, label: "Safe to spend", prompt: "How much is safe to spend right now, and what affects it?" },
   { icon: Sparkles, label: "Financial overview", prompt: "Give me a concise overview of my household finances, including financial health and cash flow." },
+  { icon: Wallet, label: "Cash-flow forecast", prompt: "Show my household cash-flow forecast for the next 90 days, including upcoming income, bills, obligations and projected Safe-to-Spend." },
   { icon: CircleHelp, label: "Upcoming obligations", prompt: "What obligations are coming up, and which need attention?" },
 ];
 
 const toolLabels: Record<string, string> = {
   get_financial_summary: "Household financial summary",
   get_financial_intelligence: "Financial health and cash-flow intelligence",
+  get_cash_flow_forecast: "Household cash-flow forecast",
   get_financial_health: "Household financial health assessment",
   simulate_safe_to_spend: "Safe-to-Spend simulation",
   get_safe_to_spend: "Safe to Spend",
