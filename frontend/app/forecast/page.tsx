@@ -77,8 +77,8 @@ export default function ForecastPage() {
           <SafeToSpend
             snapshot={{ ...data, current: data.forecast }}
             currency={data.currency}
-            label={`Forecast Safe to Spend · ${data.horizon_days} days`}
-            description="Expected income and commitments over the horizon, after your minimum buffer."
+            label="Safe-to-Spend engine forecast · 90 days"
+            description="The existing deterministic 90-day Safe-to-Spend calculation. The dated cash-flow timeline below has its own selectable horizon."
             onInspect={() => setCheckOpen(true)}
           />
           <p className="text-sm text-muted">
