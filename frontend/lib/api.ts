@@ -170,6 +170,57 @@ export type CashFlow = {
   daily: CashFlowDay[];
 };
 
+export type CashFlowForecastEvent = {
+  date: string;
+  kind: string;
+  description: string;
+  source: string;
+  amount: string;
+  cash_delta: string;
+  projected_cash_after_event: string;
+  projected_safe_to_spend_after_event: string;
+  funding_shortfall: boolean;
+};
+
+export type CashFlowForecastMonth = {
+  month: string;
+  income: string;
+  contributions: string;
+  expenses: string;
+  giving: string;
+  obligations: string;
+  net: string;
+  opening_cash: string;
+  closing_cash: string;
+  lowest_projected_safe_to_spend: string;
+  event_count: number;
+};
+
+export type CashFlowForecast = {
+  source: string;
+  currency: string;
+  as_of: string;
+  horizon_days: number;
+  horizon_end: string;
+  opening_cash: string;
+  opening_safe_to_spend: string;
+  projected_closing_cash: string;
+  projected_closing_safe_to_spend: string;
+  lowest_projected_cash: string;
+  lowest_projected_safe_to_spend: string;
+  funding_shortfall: boolean;
+  event_count: number;
+  event_totals: Record<string, string>;
+  monthly: CashFlowForecastMonth[];
+  timeline: CashFlowForecastEvent[];
+  safe_to_spend_context: Record<string, string>;
+  contributions: Record<string, unknown>;
+  coverage: Record<string, boolean | string>;
+  warnings: string[];
+  read_only: boolean;
+  persisted: boolean;
+};
+
 export type AllocationLine = {
   id: string;
   rule_id: string | null;
@@ -1814,6 +1865,8 @@ export const api = {
     const query = params.toString() ? `?${params.toString()}` : "";
     return request<CashFlow>(`/api/v1/cash-flow${query}`);
   },
+  getCashFlowForecast: (horizonDays: 7 | 30 | 90 | 180 | 365 = 90) =>
+    request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`),
   givingSummary: () => request<GivingSummary>("/api/v1/giving/summary"),
   givingPolicies: () => request<GivingPolicy[]>("/api/v1/giving/policies"),
   createGivingPolicy: (body: {
