@@ -261,7 +261,10 @@ def _parse_scenario_schedule(message: str, today: date | None = None) -> dict[st
         duration = re.search(r"\bfor (\d{1,2}) years?\b", text)
         if duration:
             count = int(duration.group(1))
-    count = min(count, 24)
+    if recurrence != "once" and count < 2:
+        recurrence, count = "once", 1
+    if count > 24 or (effective - today).days < 0 or (effective - today).days > 730:
+        raise ValueError("Scenario date or recurrence is outside the supported range.")
     return {
         "effective_date": effective.isoformat(),
         "recurrence": recurrence,
