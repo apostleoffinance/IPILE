@@ -17,6 +17,7 @@ from app.api.deps import HouseholdContext
 from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
+from app.services.assistant_scenario_simulation import simulate_time_aware_safe_to_spend
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
 from app.services.safe_to_spend import compute_safe_to_spend
@@ -56,6 +57,9 @@ class SafeToSpendSimulationArguments(BaseModel):
 
     scenario_type: Literal["expense", "income"]
     amount: str = Field(min_length=1, max_length=32)
+    effective_date: date | None = None
+    recurrence: Literal["once", "weekly", "monthly", "yearly"] = "once"
+    recurrence_count: int = Field(default=1, ge=1, le=24)
 
 
 class AllocationPreviewArguments(BaseModel):
@@ -74,7 +78,7 @@ def tool_catalog() -> list[dict[str, Any]]:
         "get_financial_summary": "Read verified household or member-visible financial summary.",
         "get_financial_intelligence": "Read deterministic household financial health and current-period cash-flow intelligence.",
         "get_financial_health": "Read the complete deterministic household financial health score, rating, period, every weighted component, component status, reason, inputs and assessment coverage.",
-        "simulate_safe_to_spend": "Run a read-only hypothetical income or expense scenario against current deterministic Safe-to-Spend. Does not create transactions or change records.",
+        "simulate_safe_to_spend": "Run a date-aware read-only hypothetical income or expense scenario. Supports immediate or future-dated one-off and recurring events, applies known household obligations and scheduled bills chronologically, and never changes live records.",
         "get_safe_to_spend": "Read deterministic current, period and 90-day Safe-to-Spend with its verified cash, protection, pending outflow, obligation, bill, allocation and fund components.",
         "get_budgets": "Read budgets visible to the authenticated household role.",
         "get_upcoming_obligations": "Read obligations visible to the authenticated household role.",
@@ -108,7 +112,10 @@ def tool_catalog() -> list[dict[str, Any]]:
                     "type": "object",
                     "properties": {
                         "scenario_type": {"type": "string", "enum": ["expense", "income"]},
-                        "amount": {"type": "string", "description": "Non-negative decimal amount in household base currency."},
+                        "amount": {"type": "string", "description": "Non-negative decimal amount per occurrence in household base currency."},
+                        "effective_date": {"type": "string", "format": "date", "description": "Optional ISO date when the first scenario event occurs; defaults to today."},
+                        "recurrence": {"type": "string", "enum": ["once", "weekly", "monthly", "yearly"], "description": "Frequency of the hypothetical event."},
+                        "recurrence_count": {"type": "integer", "minimum": 1, "maximum": 24, "description": "Number of occurrences, including the first; recurring scenarios require at least two."},
                     },
                     "required": ["scenario_type", "amount"],
                     "additionalProperties": False,
@@ -213,23 +220,22 @@ def execute_assistant_tool(
             raise ValueError("Simulation amount must be a valid decimal amount.") from exc
         if not amount.is_finite() or amount < 0 or amount > MAX_HYPOTHETICAL_EXPENSE:
             raise ValueError("Simulation amount must be between 0 and 1,000,000,000,000.")
-        amount = quantize_money(amount)
-        sts = compute_safe_to_spend(db, ctx.household, today=today)
-        projected = quantize_money(
-            sts.current - amount if parsed.scenario_type == "expense" else sts.current + amount
+        if parsed.effective_date is not None and parsed.effective_date < today:
+            raise ValueError("Scenario date cannot be in the past.")
+        if (parsed.effective_date or today).toordinal() - today.toordinal() > 730:
+            raise ValueError("Scenario date must be within the next 730 days.")
+        return sanitize_provider_context(
+            simulate_time_aware_safe_to_spend(
+                db,
+                ctx.household,
+                scenario_type=parsed.scenario_type,
+                amount=quantize_money(amount),
+                effective_date=parsed.effective_date or today,
+                recurrence=parsed.recurrence,
+                recurrence_count=parsed.recurrence_count,
+                today=today,
+            )
         )
-        return {
-            "currency": sts.currency,
-            "as_of": today.isoformat(),
-            "scenario_type": parsed.scenario_type,
-            "hypothetical_amount": format_money(amount),
-            "current_safe_to_spend": format_money(sts.current),
-            "projected_safe_to_spend": format_money(projected),
-            "assumption": "One-off change to spendable cash; existing obligations, pending transactions and protections remain unchanged.",
-            "read_only": True,
-            "persisted": False,
-            "source": "IPILE_safe_to_spend_engine",
-        }
 
     if tool_name == "get_financial_health":
         intelligence = build_financial_intelligence(db, ctx.household, today=today)

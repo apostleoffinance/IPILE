@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+from calendar import monthrange
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from collections.abc import Sequence
 from typing import Any
@@ -199,18 +201,98 @@ def _parse_spoken_money_amount(message: str) -> str | None:
         return None
     return format(amount, "f")
 
-def _route_financial_intent(message: str, role: str) -> list[tuple[str, dict[str, Any]]]:
+def _add_scenario_months(value: date, months: int) -> date:
+    month_index = value.month - 1 + months
+    year = value.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(value.day, monthrange(year, month)[1]))
+
+
+def _parse_scenario_schedule(message: str, today: date | None = None) -> dict[str, Any]:
+    """Resolve explicit bounded timing language; do not invent an arbitrary date."""
+    today = today or date.today()
+    text = message.casefold()
+    effective = today
+    explicit = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
+    if explicit:
+        try:
+            effective = date.fromisoformat(explicit.group(1))
+        except ValueError as exc:
+            raise ValueError("The scenario date is invalid.") from exc
+    elif re.search(r"\btomorrow\b", text):
+        effective = today + timedelta(days=1)
+    elif re.search(r"\bnext week\b|\bin a week\b", text):
+        effective = today + timedelta(days=7)
+    elif re.search(r"\bin (\d{1,3}) days?\b", text):
+        effective = today + timedelta(days=int(re.search(r"\bin (\d{1,3}) days?\b", text).group(1)))
+    elif re.search(r"\bin (\d{1,2}) weeks?\b", text):
+        effective = today + timedelta(days=7 * int(re.search(r"\bin (\d{1,2}) weeks?\b", text).group(1)))
+    elif re.search(r"\bnext month\b|\bin a month\b|\bnext nearest month\b", text):
+        effective = _add_scenario_months(today, 1)
+    elif re.search(r"\bin (\d{1,2}) months?\b", text):
+        effective = _add_scenario_months(today, int(re.search(r"\bin (\d{1,2}) months?\b", text).group(1)))
+    else:
+        weekdays = {
+            "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+            "friday": 4, "saturday": 5, "sunday": 6,
+        }
+        weekday_match = re.search(r"\b(next|this|on)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", text)
+        if weekday_match:
+            target = weekdays[weekday_match.group(2)]
+            days_ahead = (target - today.weekday()) % 7
+            if weekday_match.group(1) == "next" and days_ahead == 0:
+                days_ahead = 7
+            effective = today + timedelta(days=days_ahead)
+
+    recurrence = "once"
+    count = 1
+    if re.search(r"\b(every|each)\s+weeks?\b|\bweekly\b", text):
+        recurrence, count = "weekly", 4
+        duration = re.search(r"\bfor (\d{1,2}) weeks?\b", text)
+        if duration:
+            count = int(duration.group(1))
+    elif re.search(r"\b(every|each)\s+months?\b|\bmonthly\b", text):
+        recurrence, count = "monthly", 12
+        duration = re.search(r"\bfor (\d{1,2}) months?\b", text)
+        if duration:
+            count = int(duration.group(1))
+    elif re.search(r"\b(every|each)\s+years?\b|\b(yearly|annually)\b", text):
+        recurrence, count = "yearly", 2
+        duration = re.search(r"\bfor (\d{1,2}) years?\b", text)
+        if duration:
+            count = int(duration.group(1))
+    if recurrence != "once" and count < 2:
+        recurrence, count = "once", 1
+    if count > 24 or (effective - today).days < 0 or (effective - today).days > 730:
+        raise ValueError("Scenario date or recurrence is outside the supported range.")
+    return {
+        "effective_date": effective.isoformat(),
+        "recurrence": recurrence,
+        "recurrence_count": count,
+    }
+
+
+def _route_financial_intent(message: str, role: str, today: date | None = None) -> list[tuple[str, dict[str, Any]]]:
     """Deterministically prefetch the authoritative tool for high-confidence intents."""
     text = message.casefold()
     if re.search(r"\b(health score|financial health|health assessment|assessment coverage|percentage.{0,60}assessed|actually been assessed|health components|contributing factors)\b", text):
         return [("get_financial_health", {})]
-    if re.search(r"\b(simulate|what happens if|what if)\b", text) and re.search(r"\b(spend|expense|purchase|pay|receive|income)\b", text):
+    if (
+        re.search(r"\b(simulate|what happens if|what if|suppose|if i)\b", text)
+        and re.search(r"\b(spend|expense|purchase|pay|receive|income)\b", text)
+    ):
         amount = _parse_spoken_money_amount(message)
         if amount is not None:
             scenario = "income" if re.search(r"\b(receive|income)\b", text) else "expense"
+            try:
+                schedule = _parse_scenario_schedule(message, today=today)
+            except ValueError:
+                # Do not turn an invalid explicit date into an immediate scenario.
+                return []
             return [("simulate_safe_to_spend", {
                 "scenario_type": scenario,
                 "amount": amount,
+                **schedule,
             })]
     if re.search(r"\b(safe[- ]to[- ]spend|safe to spend|spending capacity|pending outbound transactions?|pending outgoing transactions?)\b", text):
         return [("get_safe_to_spend", {})]
@@ -261,6 +343,47 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
 def _simulation_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
     """Answer simulations from deterministic tool output, never model arithmetic."""
     for result in tool_facts:
+        if result.get("source") == "IPILE_time_aware_scenario_engine":
+            scenario = result.get("scenario_type")
+            amount = result.get("scenario_amount_per_occurrence")
+            currency = result.get("currency")
+            effective = result.get("effective_date")
+            recurrence = result.get("recurrence")
+            count = result.get("recurrence_count")
+            before = result.get("safe_to_spend_before_first_scenario_event")
+            after = result.get("safe_to_spend_after_first_scenario_event")
+            ending = result.get("projected_safe_to_spend_at_horizon_end")
+            lowest = result.get("lowest_projected_safe_to_spend")
+            reserved = result.get("known_commitments_before_first_scenario")
+            if not all(isinstance(value, str) and value.strip() for value in (amount, currency, effective, before, after, ending, lowest, reserved)):
+                continue
+            recurrence_text = "one-off" if recurrence == "once" else f"{count} {recurrence} occurrences"
+            timeline = result.get("timeline") or []
+            due_before = [
+                f"{row.get('description')} ({row.get('date')}): {currency} {row.get('amount')}"
+                for row in timeline
+                if isinstance(row, dict)
+                and not row.get("scenario_event")
+                and isinstance(row.get("date"), str)
+                and row["date"] <= effective
+            ][:6]
+            commitment_detail = (
+                "Known commitments before the scenario date: " + "; ".join(due_before) + ". "
+                if due_before
+                else "No dated commitment events before the scenario date were returned. "
+            )
+            return (
+                f"Your hypothetical {scenario} of {currency} {amount} per occurrence is scheduled for {effective} "
+                f"({recurrence_text}). Known obligations and scheduled bills totalling {currency} {reserved} "
+                f"are reserved before the first scenario event. {commitment_detail}"
+                f"Safe-to-Spend is {currency} {before} immediately before the first event and "
+                f"{currency} {after} immediately after it. After all listed scenario events and known "
+                f"commitments through {result.get('horizon_end')}, projected Safe-to-Spend is {currency} "
+                f"{ending}; the lowest projected point is {currency} {lowest}. "
+                + ("The negative projection indicates a funding shortfall. " if Decimal(ending) < 0 else "")
+                + "This is a read-only scenario, not a payment instruction or guarantee; "
+                "unrecorded bills and unscheduled income are excluded."
+            )
         if result.get("source") != "IPILE_safe_to_spend_engine":
             continue
         scenario = result.get("scenario_type")

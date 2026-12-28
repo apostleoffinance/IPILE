@@ -48,3 +48,39 @@ Voice testing identified additional reliability requirements:
 - Direct evidence questions use deterministic tool results rather than allowing the language model to omit or misstate a returned component.
 
 Additional regression coverage is in `tests/test_assistant_orchestration.py`. These tests still require execution in CI before release.
+
+
+## Phase 4.1.2 — Time-aware scenario simulation
+
+The assistant scenario tool now accepts:
+- `scenario_type`: income or expense.
+- `amount`: amount per occurrence in household base currency.
+- `effective_date`: optional ISO date; omitted means today.
+- `recurrence`: once, weekly, monthly, or yearly.
+- `recurrence_count`: 1–24 occurrences (one-off scenarios require exactly one; recurring scenarios require at least two).
+
+The deterministic time-aware engine:
+1. Starts from current Safe-to-Spend, which already reflects due/overdue obligations, pending outbound transactions and protected cash deductions.
+2. Loads open obligation occurrences and scheduled recurring expense/giving transactions visible to the household.
+3. Generates known recurring obligation/bill events within the bounded horizon.
+4. Applies known commitments in date order before hypothetical income or expense events on the same date. Future income is never treated as available before its effective date.
+5. Returns the before/after amount at the first scenario event, the known commitments reserved before it, the ending projection, the lowest projected balance, and an event timeline.
+6. Supports up to 24 scenario occurrences over a maximum 730-day horizon.
+
+A negative projected balance is surfaced as a funding shortfall, not an approval to spend. Future household income is not added unless it has a recorded date; monthly income run-rates are not assigned invented pay dates. Unrecorded bills, taxes, fees and unmodelled life events are not guessed. The engine is deterministic and read-only: no transactions, allocations, obligations or simulation records are created.
+
+### Intent and date interpretation
+
+The assistant resolves clear relative timing expressions such as today, tomorrow, next week, next month, in N days/weeks/months, named weekdays, and ISO dates. It recognizes weekly, monthly and yearly recurrence, including an explicit duration such as "every month for 6 months". Ambiguous dates are not silently converted to a guessed date; the provider should ask for clarification when it cannot resolve a date safely.
+
+### Validation required before production
+
+- Immediate one-off income and expense.
+- Future one-off income after a known obligation due date (verify the obligation is reserved before the income).
+- Same-day obligation and scenario event (commitment is applied first, conservatively).
+- Weekly, monthly and yearly recurrence with exact occurrence counts.
+- Month-end date rollover and leap-year boundaries.
+- Cross-currency obligation/bill conversion using the household currency conversion service.
+- Past dates, dates beyond 730 days, negative/non-finite amounts, invalid recurrence counts and unsupported frequencies rejected safely.
+- Confirm no transaction, obligation, allocation, or simulation persistence occurs.
+- Confirm no unsupported income, unrecorded bills or other future cash flows are invented.

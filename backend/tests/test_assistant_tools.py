@@ -374,7 +374,10 @@ def test_safe_to_spend_simulation_is_deterministic_and_never_persists(client):
         after_count = db.query(Transaction).count()
         assert result["read_only"] is True
         assert result["persisted"] is False
-        assert Decimal(result["projected_safe_to_spend"]) == (
+        assert result["source"] == "IPILE_time_aware_scenario_engine"
+        assert result["timing"] == "immediate"
+        assert result["scenario_total"] == "500000.00"
+        assert Decimal(result["safe_to_spend_after_first_scenario_event"]) == (
             Decimal(result["current_safe_to_spend"]) - Decimal("500000.00")
         )
         assert before_count == after_count
@@ -395,5 +398,93 @@ def test_safe_to_spend_simulation_rejects_negative_and_extra_arguments(client):
                 db, ctx, tool_name="simulate_safe_to_spend",
                 arguments={"scenario_type": "expense", "amount": "100", "persist": True},
             )
+    finally:
+        db.close()
+
+
+def test_future_income_waits_until_date_and_reserves_due_obligations_first(client):
+    from datetime import timedelta
+    from app.models.obligation import Obligation, ObligationOccurrence
+    from app.models.transaction import Transaction
+
+    db, ctx = _owner_context()
+    try:
+        today = date(2026, 12, 25)
+        due_date = today + timedelta(days=2)
+        income_date = today + timedelta(days=5)
+        obligation = Obligation(
+            household_id=ctx.household.id,
+            name="Test school fees",
+            amount=Decimal("100000.00"),
+            currency=ctx.household.base_currency,
+            frequency="one_time",
+            next_due_date=due_date,
+            status="active",
+        )
+        db.add(obligation)
+        db.flush()
+        occurrence = ObligationOccurrence(
+            household_id=ctx.household.id,
+            obligation_id=obligation.id,
+            due_date=due_date,
+            amount=Decimal("100000.00"),
+            funded_amount=Decimal("20000.00"),
+            status="upcoming",
+        )
+        db.add(occurrence)
+        db.flush()
+        before_transactions = db.query(Transaction).count()
+        result = execute_assistant_tool(
+            db, ctx, tool_name="simulate_safe_to_spend",
+            arguments={
+                "scenario_type": "income",
+                "amount": "1000000",
+                "effective_date": income_date.isoformat(),
+            },
+            today=today,
+        )
+        assert result["timing"] == "future_dated"
+        assert result["effective_date"] == income_date.isoformat()
+        assert Decimal(result["known_commitments_before_first_scenario"]) >= Decimal("80000.00")
+        assert Decimal(result["safe_to_spend_before_first_scenario_event"]) == (
+            Decimal(result["current_safe_to_spend"])
+            - Decimal(result["known_commitments_before_first_scenario"])
+        )
+        assert Decimal(result["safe_to_spend_after_first_scenario_event"]) == (
+            Decimal(result["safe_to_spend_before_first_scenario_event"])
+            + Decimal("1000000.00")
+        )
+        assert any(row["description"] == "Test school fees" for row in result["timeline"])
+        assert db.query(Transaction).count() == before_transactions
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_recurring_scenario_generates_each_occurrence_without_persisting(client):
+    from datetime import timedelta
+    from app.models.transaction import Transaction
+
+    db, ctx = _owner_context()
+    try:
+        today = date(2026, 12, 25)
+        before = db.query(Transaction).count()
+        result = execute_assistant_tool(
+            db, ctx, tool_name="simulate_safe_to_spend",
+            arguments={
+                "scenario_type": "expense",
+                "amount": "50000",
+                "effective_date": (today + timedelta(days=1)).isoformat(),
+                "recurrence": "weekly",
+                "recurrence_count": 4,
+            },
+            today=today,
+        )
+        scenario_rows = [row for row in result["timeline"] if row["scenario_event"]]
+        assert len(scenario_rows) == 4
+        assert result["scenario_total"] == "200000.00"
+        assert result["recurrence"] == "weekly"
+        assert result["persisted"] is False
+        assert db.query(Transaction).count() == before
     finally:
         db.close()

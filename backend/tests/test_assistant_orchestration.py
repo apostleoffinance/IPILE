@@ -533,9 +533,14 @@ def test_safe_to_spend_intent_is_routed_to_deterministic_tool():
 
 
 def test_hypothetical_spending_intent_is_routed_to_simulator():
+    from datetime import date
     assert _route_financial_intent(
-        "What happens to my Safe-to-Spend if I spend ₦500,000 today?", "owner"
-    ) == [("simulate_safe_to_spend", {"scenario_type": "expense", "amount": "500000"})]
+        "What happens to my Safe-to-Spend if I spend ₦500,000 today?", "owner",
+        today=date(2026, 12, 25),
+    ) == [("simulate_safe_to_spend", {
+        "scenario_type": "expense", "amount": "500000",
+        "effective_date": "2026-12-25", "recurrence": "once", "recurrence_count": 1,
+    })]
 
 
 def test_health_question_prefetches_health_tool_before_model_completion(client):
@@ -730,18 +735,32 @@ def test_provisional_health_fallback_qualifies_health_label():
 
 
 def test_voice_simulation_routes_millionaire_as_one_million():
+    from datetime import date
     assert _route_financial_intent(
-        "What if I receive another 1 millionaire next week?", "owner"
-    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+        "What if I receive another 1 millionaire next week?", "owner",
+        today=date(2026, 12, 25),
+    ) == [("simulate_safe_to_spend", {
+        "scenario_type": "income", "amount": "1000000",
+        "effective_date": "2027-01-01", "recurrence": "once", "recurrence_count": 1,
+    })]
 
 
 def test_voice_simulation_routes_million_naira_and_two_million_expense():
+    from datetime import date
     assert _route_financial_intent(
-        "What if I receive another 1 million naira next week?", "owner"
-    ) == [("simulate_safe_to_spend", {"scenario_type": "income", "amount": "1000000"})]
+        "What if I receive another 1 million naira next week?", "owner",
+        today=date(2026, 12, 25),
+    ) == [("simulate_safe_to_spend", {
+        "scenario_type": "income", "amount": "1000000",
+        "effective_date": "2027-01-01", "recurrence": "once", "recurrence_count": 1,
+    })]
     assert _route_financial_intent(
-        "What happens if I have an unexpected 2 million naira expenses?", "owner"
-    ) == [("simulate_safe_to_spend", {"scenario_type": "expense", "amount": "2000000"})]
+        "What happens if I have an unexpected 2 million naira expenses?", "owner",
+        today=date(2026, 12, 25),
+    ) == [("simulate_safe_to_spend", {
+        "scenario_type": "expense", "amount": "2000000",
+        "effective_date": "2026-12-25", "recurrence": "once", "recurrence_count": 1,
+    })]
 
 
 def test_pending_outbound_question_routes_to_safe_to_spend():
@@ -780,3 +799,69 @@ def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
         assert "90-day horizon" in result["answer"]
     finally:
         db.close()
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("What if I receive 1 million naira tomorrow?", {
+            "effective_date": "2026-12-26", "recurrence": "once", "recurrence_count": 1,
+        }),
+        ("What if I receive 1 million naira in 2 weeks?", {
+            "effective_date": "2027-01-08", "recurrence": "once", "recurrence_count": 1,
+        }),
+        ("What if I receive 1 million naira next Friday?", {
+            "effective_date": "2027-01-01", "recurrence": "once", "recurrence_count": 1,
+        }),
+        ("What if I receive 1 million naira every month for 6 months?", {
+            "effective_date": "2026-12-25", "recurrence": "monthly", "recurrence_count": 6,
+        }),
+        ("What if I spend 50 thousand naira weekly for 4 weeks?", {
+            "effective_date": "2026-12-25", "recurrence": "weekly", "recurrence_count": 4,
+        }),
+        ("What if I receive 1 million naira annually for 2 years?", {
+            "effective_date": "2026-12-25", "recurrence": "yearly", "recurrence_count": 2,
+        }),
+    ],
+)
+def test_time_aware_scenario_intent_parses_dates_and_recurrence(message, expected):
+    from datetime import date
+    from app.services.assistant_runtime import _parse_scenario_schedule
+    assert _parse_scenario_schedule(message, today=date(2026, 12, 25)) == expected
+
+
+def test_invalid_explicit_scenario_date_is_not_routed_as_immediate():
+    assert _route_financial_intent(
+        "What if I receive 1 million naira on 2026-99-99?", "owner"
+    ) == []
+
+
+def test_time_aware_simulation_fallback_uses_timeline_and_shortfall_evidence():
+    from app.services.assistant_runtime import _simulation_fallback
+
+    answer = _simulation_fallback([{
+        "source": "IPILE_time_aware_scenario_engine",
+        "scenario_type": "income",
+        "scenario_amount_per_occurrence": "1000000.00",
+        "currency": "NGN",
+        "effective_date": "2027-01-01",
+        "recurrence": "once",
+        "recurrence_count": 1,
+        "safe_to_spend_before_first_scenario_event": "-50000.00",
+        "safe_to_spend_after_first_scenario_event": "950000.00",
+        "projected_safe_to_spend_at_horizon_end": "900000.00",
+        "lowest_projected_safe_to_spend": "-50000.00",
+        "known_commitments_before_first_scenario": "50000.00",
+        "horizon_end": "2027-03-25",
+    }])
+    assert answer is not None
+    assert "NGN 50000.00" in answer
+    assert "NGN 950000.00" in answer
+    assert "funding shortfall" in answer
+
+
+def test_scenario_month_end_rollover_is_calendar_correct():
+    from datetime import date
+    from app.services.assistant_runtime import _add_scenario_months
+    assert _add_scenario_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
+    assert _add_scenario_months(date(2028, 1, 31), 1) == date(2028, 2, 29)
