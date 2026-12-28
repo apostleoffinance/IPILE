@@ -40,6 +40,8 @@ def _advance(value: date, frequency: str) -> date | None:
         return value + timedelta(days=1)
     if frequency == "weekly":
         return value + timedelta(days=7)
+    if frequency == "biweekly":
+        return value + timedelta(days=14)
     if frequency == "fortnightly":
         return value + timedelta(days=14)
     if frequency == "monthly":
