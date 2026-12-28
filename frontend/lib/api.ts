@@ -206,6 +206,7 @@ export type CashFlowForecastMonth = {
 export type CashFlowForecast = {
   source: string;
   currency: string;
+  cash_basis: string;
   as_of: string;
   horizon_days: number;
   horizon_end: string;
