@@ -157,8 +157,12 @@ export default function ForecastPage() {
                     <h3 className="font-medium">Forecast assumptions and coverage</h3>\n                    <p className="mt-2 text-xs text-muted">{timeline.cash_basis}</p>
                     <dl className="mt-3 space-y-2 text-sm">
                       <div className="flex justify-between gap-3"><dt className="text-muted">Protected cash held</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_cash_held ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Protected savings excluded from liquid cash</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_savings ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Minimum buffer</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.minimum_buffer ?? "0.00"} currency={timeline.currency} /></dd></div>
                       <div className="flex justify-between gap-3"><dt className="text-muted">Pending transactions</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.pending_transactions ?? "0.00"} currency={timeline.currency} /></dd></div>
                       <div className="flex justify-between gap-3"><dt className="text-muted">Undated expected income excluded from timeline</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.undated_expected_income_run_rate ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Undated mandatory allocations</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.undated_mandatory_allocations ?? "0.00"} currency={timeline.currency} /></dd></div>
+                      <div className="flex justify-between gap-3"><dt className="text-muted">Undated sinking-fund requirements</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.undated_sinking_fund_requirements ?? "0.00"} currency={timeline.currency} /></dd></div>
                     </dl>
                     <p className="mt-3 text-xs leading-5 text-muted">{String(timeline.coverage.coverage_note ?? "")}</p>
                     <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted">
