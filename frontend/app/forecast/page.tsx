@@ -37,6 +37,7 @@ export default function ForecastPage() {
   useEffect(() => {
     let active = true;
     setTimelineLoading(true);
+    setTimeline(null);
     setTimelineError(null);
     getCashFlowForecast(horizonDays)
       .then((result) => {
@@ -116,7 +117,7 @@ export default function ForecastPage() {
               <>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <Metric label="Opening cash" amount={timeline.opening_cash} currency={timeline.currency} />
-                  <Metric label="Projected closing cash" amount={timeline.projected_closing_cash} currency={timeline.currency} />
+                  <Metric label="Projected closing liquid cash" amount={timeline.projected_closing_cash} currency={timeline.currency} />
                   <Metric label="Closing spendable after buffer" amount={timeline.projected_closing_after_minimum_buffer} currency={timeline.currency} />
                   <Metric label="Lowest spendable after buffer" amount={timeline.lowest_projected_after_minimum_buffer} currency={timeline.currency} />
                 </div>
@@ -150,10 +151,10 @@ export default function ForecastPage() {
                         </tbody>
                       </table>
                     </div>
-                    {!timeline.monthly.length ? <p className="mt-3 text-sm text-muted">No dated forecast events were found in this horizon.</p> : null}
+                    {timeline.event_count === 0 ? <p className="mt-3 text-sm text-muted">No dated forecast events were found in this horizon. Monthly balances remain flat; undated assumptions are shown separately.</p> : null}
                   </div>
                   <div className="border border-line bg-surface p-4">
-                    <h3 className="font-medium">Forecast assumptions and coverage</h3>
+                    <h3 className="font-medium">Forecast assumptions and coverage</h3>\n                    <p className="mt-2 text-xs text-muted">{timeline.cash_basis}</p>
                     <dl className="mt-3 space-y-2 text-sm">
                       <div className="flex justify-between gap-3"><dt className="text-muted">Protected cash held</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_cash_held ?? "0.00"} currency={timeline.currency} /></dd></div>
                       <div className="flex justify-between gap-3"><dt className="text-muted">Pending transactions</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.pending_transactions ?? "0.00"} currency={timeline.currency} /></dd></div>
