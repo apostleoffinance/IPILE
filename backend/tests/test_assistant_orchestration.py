@@ -819,6 +819,9 @@ def test_complete_safe_to_spend_breakdown_is_not_truncated_by_model(client):
         ("What if I spend 50 thousand naira weekly for 4 weeks?", {
             "effective_date": "2026-12-25", "recurrence": "weekly", "recurrence_count": 4,
         }),
+        ("What if I receive 1 million naira annually for 2 years?", {
+            "effective_date": "2026-12-25", "recurrence": "yearly", "recurrence_count": 2,
+        }),
     ],
 )
 def test_time_aware_scenario_intent_parses_dates_and_recurrence(message, expected):
@@ -855,3 +858,10 @@ def test_time_aware_simulation_fallback_uses_timeline_and_shortfall_evidence():
     assert "NGN 50000.00" in answer
     assert "NGN 950000.00" in answer
     assert "funding shortfall" in answer
+
+
+def test_scenario_month_end_rollover_is_calendar_correct():
+    from datetime import date
+    from app.services.assistant_runtime import _add_scenario_months
+    assert _add_scenario_months(date(2027, 1, 31), 1) == date(2027, 2, 28)
+    assert _add_scenario_months(date(2028, 1, 31), 1) == date(2028, 2, 29)
