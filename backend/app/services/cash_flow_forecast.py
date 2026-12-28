@@ -353,6 +353,9 @@ def build_cash_flow_forecast(
             row["lowest_projected_safe_to_spend"] = previous_closing_safe
         previous_closing = row["closing_cash"]
         previous_closing_safe = row["closing_safe_to_spend"]
+        row["closing_after_minimum_buffer"] = quantize_money(
+            row["closing_safe_to_spend"] - minimum_buffer
+        )
         monthly_rows.append({
             **row,
             **{
