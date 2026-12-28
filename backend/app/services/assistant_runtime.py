@@ -155,26 +155,45 @@ _SPOKEN_NUMBER_WORDS = {
 }
 
 def _parse_spoken_money_amount(message: str) -> str | None:
-    """Parse common voice-transcribed money expressions without dropping scale words."""
-    normalized = message.casefold().replace(',', '')
-    number = r"(?:[0-9]+(?:\.[0-9]+)?|" + "|".join(_SPOKEN_NUMBER_WORDS) + r"|a|an)"
-    match = re.search(rf"(?<![a-z])(?P<number>{number})\s*(?P<scale>million(?:aire)?|m|thousand|k|billion|bn)?", normalized)
+    """Parse a spoken amount without treating article fragments as numbers.
+
+    In particular, "another 1 million" must parse as 1,000,000 rather than
+    matching the leading "a" in "another" as the article "a".
+    """
+    normalized = message.casefold().replace(",", "")
+    number = r"(?:[0-9]+(?:\.[0-9]+)?|" + "|".join(_SPOKEN_NUMBER_WORDS) + r")"
+    scale = r"(?:million(?:aire)?|billion|thousand|m|k|bn)"
+    pattern = (
+        rf"(?<![a-z0-9])(?:(?P<number>{number})(?:\s*(?P<scale>{scale}))?"
+        rf"|(?P<article>a|an)\s+(?P<article_scale>{scale}))(?=$|[^a-z0-9])"
+    )
+    match = re.search(pattern, normalized)
     if not match:
         return None
+
     token = match.group("number")
-    if token in {"a", "an"}:
+    if token is None:
         value = Decimal("1")
+        scale_token = match.group("article_scale")
     elif token in _SPOKEN_NUMBER_WORDS:
         value = Decimal(_SPOKEN_NUMBER_WORDS[token])
+        scale_token = match.group("scale")
     else:
         try:
             value = Decimal(token)
         except InvalidOperation:
             return None
-    scale = match.group("scale")
-    multiplier = {"million": Decimal("1000000"), "millionaire": Decimal("1000000"),
-        "m": Decimal("1000000"), "thousand": Decimal("1000"), "k": Decimal("1000"),
-        "billion": Decimal("1000000000"), "bn": Decimal("1000000000")}.get(scale, Decimal("1"))
+        scale_token = match.group("scale")
+
+    multiplier = {
+        "million": Decimal("1000000"),
+        "millionaire": Decimal("1000000"),
+        "m": Decimal("1000000"),
+        "thousand": Decimal("1000"),
+        "k": Decimal("1000"),
+        "billion": Decimal("1000000000"),
+        "bn": Decimal("1000000000"),
+    }.get(scale_token, Decimal("1"))
     amount = value * multiplier
     if not amount.is_finite() or amount < 0 or amount > Decimal("1000000000000"):
         return None
@@ -236,6 +255,37 @@ def _financial_health_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
             "it is not the percentage of all household finances, accounts, or transactions reviewed."
         )
         return "\n".join(str(line) for line in lines)
+    return None
+
+
+def _simulation_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
+    """Answer simulations from deterministic tool output, never model arithmetic."""
+    for result in tool_facts:
+        if result.get("source") != "IPILE_safe_to_spend_engine":
+            continue
+        scenario = result.get("scenario_type")
+        amount = result.get("hypothetical_amount")
+        current = result.get("current_safe_to_spend")
+        projected = result.get("projected_safe_to_spend")
+        currency = result.get("currency")
+        if scenario not in {"income", "expense"} or not all(
+            isinstance(value, str) and value.strip()
+            for value in (amount, current, projected, currency)
+        ):
+            continue
+        if scenario == "income":
+            return (
+                f"With hypothetical additional income of {currency} {amount}, "
+                f"your projected Safe-to-Spend would increase from {currency} {current} "
+                f"to {currency} {projected}. This is a read-only simulation; existing "
+                "obligations, pending transactions and protected amounts are unchanged."
+            )
+        return (
+            f"With a hypothetical expense of {currency} {amount}, your projected "
+            f"Safe-to-Spend would decrease from {currency} {current} to "
+            f"{currency} {projected}. This is a read-only simulation; existing "
+            "obligations, pending transactions and protected amounts are unchanged."
+        )
     return None
 
 
@@ -405,6 +455,11 @@ def orchestrate_assistant_message(
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
             # For direct requests for calculation evidence, prefer the verified
             # deterministic payload over a model paraphrase that might omit fields.
+            simulation_answer = _simulation_fallback(verified_tool_facts)
+            if simulation_answer and re.search(
+                r"\b(simulate|what happens if|what if)\b", message, re.IGNORECASE
+            ):
+                answer = simulation_answer
             safe_component_answer = _safe_to_spend_fallback(message, verified_tool_facts)
             if safe_component_answer and re.search(
                 r"pending (outbound|outgoing) transactions?|(?:all|every|complete).{0,30}(?:safe.to.spend|calculation) components",
