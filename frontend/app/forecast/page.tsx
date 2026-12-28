@@ -133,8 +133,8 @@ export default function ForecastPage() {
                           {timeline.monthly.map((month) => (
                             <tr key={month.month} className="border-b border-line last:border-0">
                               <td className="py-2 pr-3 whitespace-nowrap">{month.month}</td>
-                              <td className="py-2 pr-3"><MoneyAmount amount={(Number(month.income) + Number(month.contributions)).toFixed(2)} currency={timeline.currency} /></td>
-                              <td className="py-2 pr-3"><MoneyAmount amount={(Number(month.expenses) + Number(month.giving) + Number(month.obligations)).toFixed(2)} currency={timeline.currency} /></td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={month.inflows} currency={timeline.currency} /></td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={month.outflows} currency={timeline.currency} /></td>
                               <td className="py-2"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td>
                             </tr>
                           ))}
