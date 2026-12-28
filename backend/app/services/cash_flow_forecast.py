@@ -23,9 +23,7 @@ from app.services.safe_to_spend import (
 from app.services.obligation_engine import add_months
 
 ZERO = Decimal("0.00")
-MAX_HORIZON_DAYS = 365
 OPEN_STATES = ("upcoming", "due", "missed")
-CASH_TYPES = ("bank", "cash", "wallet", "savings")
 
 
 def _advance(day: date, frequency: str) -> date | None:
@@ -271,6 +269,7 @@ def build_cash_flow_forecast(
         bucket = monthly.setdefault(month_key, {
             "month": month_key, "income": ZERO, "contributions": ZERO,
             "expenses": ZERO, "giving": ZERO, "obligations": ZERO,
+            "inflows": ZERO, "outflows": ZERO,
             "net": ZERO, "opening_cash": None, "closing_cash": None,
             "lowest_projected_safe_to_spend": safe, "event_count": 0,
         })
@@ -287,6 +286,10 @@ def build_cash_flow_forecast(
         elif kind == "obligation":
             bucket["obligations"] += amount
         bucket["net"] += delta
+        if inflow:
+            bucket["inflows"] += amount
+        else:
+            bucket["outflows"] += amount
         bucket["closing_cash"] = cash
         bucket["lowest_projected_safe_to_spend"] = (
             safe if bucket["lowest_projected_safe_to_spend"] is None
@@ -316,7 +319,7 @@ def build_cash_flow_forecast(
             **{
                 name: format_money(row[name])
                 for name in (
-                    "income", "contributions", "expenses", "giving", "obligations",
+                    "income", "contributions", "expenses", "giving", "obligations", "inflows", "outflows",
                     "net", "opening_cash", "closing_cash", "lowest_projected_safe_to_spend",
                 )
             },
