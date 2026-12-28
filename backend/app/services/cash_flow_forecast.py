@@ -423,7 +423,8 @@ def build_cash_flow_forecast(
             "minimum_buffer_adjusted_series": True,
             "coverage_note": (
                 "Only dated recurring transactions, dated obligations and dated contribution "
-                "agreements are placed on the event timeline. Undated income run-rates, budget rules, "
+                "agreements are placed on the event timeline. Undated income run-rates, "
+                "budget rules, "
                 "monthly fund reserves, unrecorded bills and future one-off income without a "
                 "date are not assigned invented dates. The raw daily Safe-to-Spend projection "
                 "starts from current Safe-to-Spend and applies dated events. A separate "
