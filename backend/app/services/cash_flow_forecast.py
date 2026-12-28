@@ -276,6 +276,9 @@ def build_cash_flow_forecast(
         if bucket["opening_cash"] is None:
             bucket["opening_cash"] = quantize_money(cash - delta)
             bucket["opening_safe_to_spend"] = quantize_money(safe - delta)
+            bucket["lowest_projected_safe_to_spend"] = min(
+                quantize_money(safe - delta), safe
+            )
         if kind == "scheduled_income":
             bucket["income"] += amount
         elif kind == "expected_contribution":
