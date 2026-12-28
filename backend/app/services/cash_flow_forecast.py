@@ -1,7 +1,6 @@
 """Deterministic, read-only household cash-flow timeline and forecast."""
 from __future__ import annotations
 
-from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -9,7 +8,6 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.account import Account
-from app.models.contribution import ContributionAgreement
 from app.models.household import Household
 from app.models.obligation import Obligation, ObligationOccurrence
 from app.models.recurring import RecurringTransaction
