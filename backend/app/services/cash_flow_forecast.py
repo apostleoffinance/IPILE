@@ -407,11 +407,11 @@ def build_cash_flow_forecast(
             "protected_savings": format_money(components.protected_savings),
             "pending_transactions": format_money(components.pending_transactions),
             "committed_obligations_due_or_overdue": format_money(components.committed_obligations),
-            "undated_expected_income_run_rate": format_money(components.expected_income),
-            "undated_mandatory_allocations": format_money(
+            "undated_expected_income_remaining_current_period": format_money(components.expected_income),
+            "undated_mandatory_allocations_current_period": format_money(
                 components.remaining_mandatory_allocations
             ),
-            "undated_sinking_fund_requirements": format_money(components.sinking_fund_requirements),
+            "undated_sinking_fund_requirements_current_period": format_money(components.sinking_fund_requirements),
         },
         "contributions": contribution_summary,
         "coverage": {
@@ -419,7 +419,7 @@ def build_cash_flow_forecast(
             "obligation_occurrences_and_schedules": True,
             "dated_contribution_agreements": True,
             "recorded_one_off_future_income": False,
-            "undated_expected_income_run_rate_in_timeline": False,
+            "undated_expected_income_remaining_current_period_in_timeline": False,
             "minimum_buffer_applied_to_raw_safe_to_spend": False,
             "minimum_buffer_adjusted_series": True,
             "coverage_note": (
