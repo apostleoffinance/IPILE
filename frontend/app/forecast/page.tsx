@@ -136,7 +136,7 @@ export default function ForecastPage() {
                     <div className="mt-3 overflow-x-auto">
                       <table className="min-w-full text-left text-xs">
                         <thead className="border-b border-line text-muted">
-                          <tr><th className="py-2 pr-3">Month</th><th className="py-2 pr-3">Inflows</th><th className="py-2 pr-3">Outflows</th><th className="py-2 pr-3">Closing cash</th><th className="py-2">Closing Safe-to-Spend</th></tr>
+                          <tr><th className="py-2 pr-3">Month</th><th className="py-2 pr-3">Inflows</th><th className="py-2 pr-3">Outflows</th><th className="py-2 pr-3">Closing cash</th><th className="py-2 pr-3">Closing Safe-to-Spend</th><th className="py-2">After buffer</th></tr>
                         </thead>
                         <tbody>
                           {timeline.monthly.map((month) => (
@@ -144,7 +144,7 @@ export default function ForecastPage() {
                               <td className="py-2 pr-3 whitespace-nowrap">{month.month}</td>
                               <td className="py-2 pr-3"><MoneyAmount amount={month.inflows} currency={timeline.currency} /></td>
                               <td className="py-2 pr-3"><MoneyAmount amount={month.outflows} currency={timeline.currency} /></td>
-                              <td className="py-2 pr-3"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td><td className="py-2"><MoneyAmount amount={month.closing_safe_to_spend} currency={timeline.currency} /></td>
+                              <td className="py-2 pr-3"><MoneyAmount amount={month.closing_cash} currency={timeline.currency} /></td><td className="py-2 pr-3"><MoneyAmount amount={month.closing_safe_to_spend} currency={timeline.currency} /></td><td className="py-2"><MoneyAmount amount={month.closing_after_minimum_buffer} currency={timeline.currency} /></td>
                             </tr>
                           ))}
                         </tbody>
