@@ -179,7 +179,9 @@ export type CashFlowForecastEvent = {
   cash_delta: string;
   projected_cash_after_event: string;
   projected_safe_to_spend_after_event: string;
+  projected_spendable_after_buffer: string;
   funding_shortfall: boolean;
+  minimum_buffer_breached: boolean;
 };
 
 export type CashFlowForecastMonth = {
