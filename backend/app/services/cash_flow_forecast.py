@@ -404,6 +404,7 @@ def build_cash_flow_forecast(
         "safe_to_spend_context": {
             "minimum_buffer": format_money(minimum_buffer),
             "protected_cash_held": format_money(components.protected_cash_held),
+            "protected_savings": format_money(components.protected_savings),
             "pending_transactions": format_money(components.pending_transactions),
             "committed_obligations_due_or_overdue": format_money(components.committed_obligations),
             "undated_expected_income_run_rate": format_money(components.expected_income),
