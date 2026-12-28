@@ -423,7 +423,8 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
             )
         if context.get("undated_expected_income_run_rate") is not None:
             lines.append(
-                f"- Undated expected-income run-rate excluded from dated events: {currency} {context['undated_expected_income_run_rate']}"
+                "- Undated expected-income run-rate excluded from dated events: "
+                f"{currency} {context['undated_expected_income_run_rate']}"
             )
         coverage = result.get("coverage") or {}
         if coverage.get("coverage_note"):
