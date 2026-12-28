@@ -189,6 +189,8 @@ export type CashFlowForecastMonth = {
   expenses: string;
   giving: string;
   obligations: string;
+  inflows: string;
+  outflows: string;
   net: string;
   opening_cash: string;
   closing_cash: string;
