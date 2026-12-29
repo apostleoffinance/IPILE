@@ -153,13 +153,14 @@ async def billing_webhook(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="Paystack webhook payload is too large.",
         )
-    signature = request.headers.get("paystack-signature", "")
-    signature_secret = settings.paystack_webhook_secret
-    if not signature:
-        # Legacy Paystack header; signed with the API secret key. Prefer the
-        # dedicated signing-secret header when Paystack has been configured for it.
-        signature = request.headers.get("x-paystack-signature", "")
-        signature_secret = settings.paystack_secret_key
+    signature = (
+        request.headers.get("x-paystack-signature")
+        or request.headers.get("paystack-signature")
+        or ""
+    )
+    signature_secret = (
+        settings.paystack_webhook_secret or settings.paystack_secret_key
+    )
     if not verify_paystack_signature(raw_body, signature, signature_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
