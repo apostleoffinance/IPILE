@@ -452,6 +452,7 @@ def test_recurring_charge_is_retried_when_subscription_linkage_arrives_late(
     assert retry.status_code == 200, retry.text
     snapshot = client.get("/api/v1/billing").json()
     assert snapshot["plan"] == "family"
+    assert snapshot["billing_status"] == "active"
     assert any(
         payment["reference"] == "RETRY_LINKED_RENEWAL"
         for payment in snapshot["recent_payments"]
