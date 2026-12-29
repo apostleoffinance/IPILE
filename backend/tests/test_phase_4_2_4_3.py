@@ -230,3 +230,35 @@ def test_cash_flow_deterioration_does_not_treat_missing_months_as_zero(
         assert result["alerts_resolved"] == 0
     finally:
         db.close()
+
+
+
+def test_monthly_household_summary_is_idempotent(client: TestClient):
+    register(client, "phase43-monthly-summary@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
+    ).json()
+    db = TestingSessionLocal()
+    try:
+        household = _household_for_account(db, account["id"])
+        first = run_periodic_household_summaries(
+            db, household, today=date(2027, 1, 1)
+        )
+        second = run_periodic_household_summaries(
+            db, household, today=date(2027, 1, 1)
+        )
+        db.commit()
+        assert first["monthly_created"] is True
+        assert second["monthly_created"] is False
+        summaries = (
+            db.query(Notification)
+            .filter(
+                Notification.household_id == household.id,
+                Notification.title == "Your monthly household money summary",
+            )
+            .all()
+        )
+        assert len(summaries) == 1
+    finally:
+        db.close()
