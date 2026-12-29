@@ -135,7 +135,7 @@ def cancel_subscription(
     return snapshot
 
 
-@router.post("/webhook", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/webhook", status_code=status.HTTP_200_OK)
 async def billing_webhook(
     request: Request,
     db: Session = Depends(get_db),
@@ -148,10 +148,14 @@ async def billing_webhook(
             detail="Paystack billing webhook is not configured.",
         )
     raw_body = await request.body()
-    signature = request.headers.get("x-paystack-signature", "")
-    if not verify_paystack_signature(
-        raw_body, signature, settings.paystack_secret_key
-    ):
+    signature = request.headers.get("paystack-signature", "")
+    signature_secret = settings.paystack_webhook_secret
+    if not signature:
+        # Legacy Paystack header; signed with the API secret key. Prefer the
+        # dedicated signing-secret header when Paystack has been configured for it.
+        signature = request.headers.get("x-paystack-signature", "")
+        signature_secret = settings.paystack_secret_key
+    if not verify_paystack_signature(raw_body, signature, signature_secret):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Paystack signature.",
