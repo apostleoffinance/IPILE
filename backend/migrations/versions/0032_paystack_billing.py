@@ -38,7 +38,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_billing_payments_household_id", "billing_payments", ["household_id"])
     op.create_index("ix_billing_payments_user_id", "billing_payments", ["user_id"])
-    op.create_index("ix_billing_payments_reference", "billing_payments", ["reference"])
 
     op.create_table(
         "billing_subscriptions",
@@ -62,7 +61,6 @@ def upgrade() -> None:
             name="ck_billing_subscriptions_status",
         ),
     )
-    op.create_index("ix_billing_subscriptions_household_id", "billing_subscriptions", ["household_id"])
 
     op.create_table(
         "billing_events",
@@ -80,9 +78,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_billing_events_reference", table_name="billing_events")
     op.drop_table("billing_events")
-    op.drop_index("ix_billing_subscriptions_household_id", table_name="billing_subscriptions")
     op.drop_table("billing_subscriptions")
-    op.drop_index("ix_billing_payments_reference", table_name="billing_payments")
     op.drop_index("ix_billing_payments_user_id", table_name="billing_payments")
     op.drop_index("ix_billing_payments_household_id", table_name="billing_payments")
     op.drop_table("billing_payments")
