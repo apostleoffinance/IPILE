@@ -803,7 +803,11 @@ def process_paystack_event(
         data.get("subscription_code")
         or subscription_data.get("subscription_code")
     )
-    if event_type.startswith(("subscription.", "invoice.")):
+    if event_type == "charge.success":
+        # A charge must have its own transaction reference; never substitute a
+        # subscription or customer identifier as a payment reference.
+        reference_value = data.get("reference") or transaction_data.get("reference")
+    elif event_type.startswith(("subscription.", "invoice.")):
         reference_value = (
             event_subscription_code
             or customer.get("customer_code")
