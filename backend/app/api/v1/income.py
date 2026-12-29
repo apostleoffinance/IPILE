@@ -106,14 +106,16 @@ def get_income_source_summary(
             * monthly_factor.get(source.frequency.lower(), Decimal(0))
         )
         expected_period = quantize_money(expected_monthly * period_days / average_month_days)
-        if not source.is_active:
-            expected_period = Decimal("0.00")
         if source.frequency.lower() in {"one_off", "one_time", "one-time", "once"}:
             expected_period = (
                 quantize_money(Decimal(str(source.expected_amount)))
-                if source.next_expected_date is not None and start <= source.next_expected_date <= end
+                if source.is_active
+                and source.next_expected_date is not None
+                and start <= source.next_expected_date <= end
                 else Decimal("0.00")
             )
+        elif not source.is_active:
+            expected_period = Decimal("0.00")
         actual = quantize_money(actual_by_source.pop(str(source.id), Decimal("0.00")))
         items.append({
             "source_id": str(source.id),
