@@ -131,7 +131,10 @@ def validate_forecast_input(forecast: dict[str, Any]) -> dict[str, Any]:
         raise ForecastIntelligenceInputError("Complete forecast timeline is required.")
     if forecast.get("timeline_truncated") is not False:
         raise ForecastIntelligenceInputError("Analysis input must contain the untruncated timeline.")
-    if forecast.get("event_count") != len(forecast["timeline"]):
+    event_count = forecast.get("event_count")
+    if isinstance(event_count, bool) or not isinstance(event_count, int):
+        raise ForecastIntelligenceInputError("Forecast event count must be an integer.")
+    if event_count != len(forecast["timeline"]):
         raise ForecastIntelligenceInputError("Forecast event count does not match the complete timeline.")
 
     events: list[dict[str, Any]] = []
