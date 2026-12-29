@@ -167,7 +167,7 @@ def _perform_sync(
         )
         now = datetime.now(UTC)
         run.reconciliation_session_id = session.id
-        run.fetched_count = session.total_rows + session.duplicate_rows
+        run.fetched_count = session.total_rows + session.duplicate_rows + session.rejected_rows
         run.staged_count = session.total_rows
         run.duplicate_count = session.duplicate_rows
         run.rejected_count = session.rejected_rows
