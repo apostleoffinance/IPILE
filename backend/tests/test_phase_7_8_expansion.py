@@ -2,7 +2,7 @@ from datetime import date
 
 from fastapi.testclient import TestClient
 
-from tests.conftest import register
+from tests.conftest import login, register
 
 
 def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: TestClient) -> None:
@@ -11,7 +11,9 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
         "/api/v1/accounts",
         json={"name": "Household current", "type": "bank", "current_balance": "1000000.00"},
     ).json()
-    business = client.post("/api/v1/businesses", json={"name": "Trading company", "type": "services"}).json()
+    business = client.post(
+        "/api/v1/businesses", json={"name": "Trading company", "type": "services"}
+    ).json()
     day = date.today().isoformat()
 
     contribution = client.post(
@@ -24,7 +26,10 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
         },
     )
     assert contribution.status_code == 200, contribution.text
-    for tx_type, amount in (("revenue", "500000.00"), ("expense", "125000.00")):
+    for tx_type, amount in (
+        ("revenue", "500000.00"),
+        ("expense", "125000.00"),
+    ):
         response = client.post(
             f"/api/v1/businesses/{business['id']}/transactions",
             json={"type": tx_type, "amount": amount, "date": day},
@@ -52,7 +57,9 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
 
 def test_business_reporting_is_household_isolated(client: TestClient) -> None:
     register(client, "phase78-owner-a@example.com")
-    business = client.post("/api/v1/businesses", json={"name": "Private company"}).json()
+    business = client.post(
+        "/api/v1/businesses", json={"name": "Private company"}
+    ).json()
 
     client.post("/api/v1/auth/logout")
     register(client, "phase78-owner-b@example.com")
@@ -70,8 +77,6 @@ def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClien
     register(client, "phase78-governance-viewer@example.com")
     client.post("/api/v1/auth/logout")
 
-    from tests.conftest import login
-
     login(client, "phase78-governance-owner@example.com")
     member = client.post(
         "/api/v1/members",
@@ -88,14 +93,21 @@ def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClien
     login(client, "phase78-governance-viewer@example.com")
     headers = {"X-Household-Id": household["id"]}
     assert client.get("/api/v1/businesses", headers=headers).status_code == 403
-    assert client.get("/api/v1/businesses/reports/consolidated", headers=headers).status_code == 403
+    assert (
+        client.get("/api/v1/businesses/reports/consolidated", headers=headers).status_code
+        == 403
+    )
 
 
 def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
     register(client, "phase78-account-separation@example.com")
     account = client.post(
         "/api/v1/accounts",
-        json={"name": "Household current", "type": "bank", "current_balance": "100000.00"},
+        json={
+            "name": "Household current",
+            "type": "bank",
+            "current_balance": "100000.00",
+        },
     ).json()
     response = client.post(
         "/api/v1/businesses",
@@ -103,7 +115,9 @@ def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
     )
     assert response.status_code == 422, response.text
 
-def test_income_source_summary_keeps_business_revenue_out_of_household_income(client: TestClient) -> None:
+def test_income_source_summary_keeps_business_revenue_out_of_household_income(
+    client: TestClient,
+) -> None:
     register(client, "phase78-income-summary@example.com")
     account = client.post(
         "/api/v1/accounts",
