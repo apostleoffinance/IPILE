@@ -606,7 +606,9 @@ def process_paystack_event(
                         subscription.current_period_end = subscription.next_payment_date
                     except ValueError:
                         pass
-                subscription.status = "active"
+                subscription.status = (
+                    "canceling" if subscription.cancel_at_period_end else "active"
+                )
                 successful_payment = (
                     db.query(BillingPayment)
                     .filter(
@@ -617,7 +619,11 @@ def process_paystack_event(
                 )
                 if household and successful_payment is not None:
                     household.plan = "family"
-                    household.billing_status = "active"
+                    household.billing_status = (
+                        "canceling"
+                        if subscription.cancel_at_period_end
+                        else "active"
+                    )
                     db.add(household)
             elif event_type in {"invoice.payment_failed"}:
                 subscription.status = "past_due"
