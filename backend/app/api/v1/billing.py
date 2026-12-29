@@ -5,10 +5,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
-from app.models.billing import BillingSubscription
 from app.core.config import get_settings
+from app.models.billing import BillingSubscription
 from app.schemas.public import BillingChange, BillingCheckoutOut, BillingOut
-from app.services.audit import write_audit
 from app.services.billing import (
     billing_snapshot,
     cancel_paystack_subscription,
@@ -48,7 +47,10 @@ def post_billing_plan(
         if active_subscription is not None:
             raise HTTPException(
                 status_code=409,
-                detail="Cancel the Paystack subscription through the billing endpoint before changing plan access.",
+                detail=(
+                    "Cancel the Paystack subscription through the billing endpoint "
+                    "before changing plan access."
+                ),
             )
     try:
         change_plan(db, ctx.household, user_id=ctx.user.id, plan=payload.plan)
