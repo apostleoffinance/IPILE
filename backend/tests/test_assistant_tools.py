@@ -533,3 +533,61 @@ def test_cash_flow_forecast_tool_rejects_invalid_horizon(client):
             )
     finally:
         db.close()
+
+
+
+def test_forecast_intelligence_tool_is_role_gated_bounded_deterministic_and_read_only():
+    import json
+    from app.models.transaction import Transaction
+    from app.models.recurring import RecurringTransaction
+
+    db, ctx = _owner_context()
+    try:
+        before = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        arguments = {
+            "horizon_days": 30,
+            "include_trends": True,
+            "include_recommendations": True,
+        }
+        first = execute_assistant_tool(
+            db, ctx, tool_name="get_forecast_intelligence",
+            arguments=arguments, today=date(2026, 12, 28),
+        )
+        second = execute_assistant_tool(
+            db, ctx, tool_name="get_forecast_intelligence",
+            arguments=arguments, today=date(2026, 12, 28),
+        )
+        after = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        assert first == second
+        assert first["schema_version"] == "forecast_intelligence.v1"
+        assert first["read_only"] is True
+        assert first["persisted"] is False
+        assert len(json.dumps(first, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) <= 12000
+        evidence_refs = {item["evidence_ref"] for item in first["evidence"]}
+        risk_refs = {item["risk_ref"] for item in first["risks"]}
+        for item in first["recommendations"]:
+            assert item["triggered_by_risk_ref"] in risk_refs
+            assert set(item["evidence_refs"]).issubset(evidence_refs)
+            assert item["execution_status"] == "not_executed"
+        assert before == after
+    finally:
+        db.close()
+    assert "get_forecast_intelligence" not in {
+        item["name"] for item in tool_catalog_for_role("viewer")
+    }
+    assert "get_forecast_intelligence" not in {
+        item["name"] for item in tool_catalog_for_role("member")
+    }
+
+
+def test_forecast_intelligence_tool_rejects_unknown_arguments(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db, ctx, tool_name="get_forecast_intelligence",
+                arguments={"horizon_days": 30, "minimum_risk_amount": "1"},
+                today=date(2026, 12, 28),
+            )
+    finally:
+        db.close()
