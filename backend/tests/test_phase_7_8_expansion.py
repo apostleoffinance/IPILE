@@ -184,3 +184,44 @@ def test_income_source_summary_keeps_business_revenue_out_of_household_income(
     assert body["expected_monthly_total"] == "300000.00"
     assert body["actual_received_total"] == "250000.00"
     assert body["sources"][0]["actual_received"] == "250000.00"
+
+
+
+def test_business_transfer_cannot_use_another_members_private_account(
+    client: TestClient,
+) -> None:
+    register(client, "phase78-private-account-owner@example.com")
+    member = client.post(
+        "/api/v1/members",
+        json={
+            "display_name": "Private account holder",
+            "role": "member",
+            "relationship": "other",
+            "member_type": "adult",
+        },
+    )
+    assert member.status_code == 201, member.text
+    private_account = client.post(
+        "/api/v1/accounts",
+        json={
+            "name": "Private savings",
+            "type": "bank",
+            "access_scope": "personal",
+            "owner_member_id": member.json()["id"],
+            "current_balance": "500000.00",
+        },
+    )
+    assert private_account.status_code == 201, private_account.text
+    business = client.post(
+        "/api/v1/businesses", json={"name": "Separated company"}
+    ).json()
+    response = client.post(
+        f"/api/v1/businesses/{business['id']}/transactions",
+        json={
+            "type": "capital_contribution",
+            "amount": "100000.00",
+            "date": date.today().isoformat(),
+            "account_id": private_account.json()["id"],
+        },
+    )
+    assert response.status_code == 404
