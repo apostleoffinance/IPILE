@@ -135,7 +135,7 @@ def apply_import_rows(
             from app.services.financial_intelligence import run_financial_intelligence
             from app.services.notifications import sync_notifications_from_alerts
 
-            run_financial_intelligence(db, household)
+            run_financial_intelligence(db, household, include_forecast=True)
             sync_notifications_from_alerts(db, household.id)
     job = ImportJob(
         household_id=household.id,
