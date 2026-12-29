@@ -352,8 +352,13 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
     if overlap_warnings:
         coverage_limits.append("possible_duplicate_modelling")
     coverage_status = "partial" if coverage_limits else "complete"
+    direct_confidence = "medium" if coverage_limits else "high"
+    direct_confidence_reasons = (
+        ["ENGINE_FLAG_DIRECT", "COVERAGE_LIMITATION_PRESENT"]
+        if coverage_limits else ["ENGINE_FLAG_DIRECT", "EVENT_COVERAGE_COMPLETE"]
+    )
 
-    risks: list[dict[str, Any]] = []
+    risks: list[dict[str, Any]] =
     opening_ref = "ev_opening_safe_to_spend"
     evidence.append(_evidence(
         opening_ref,
@@ -386,6 +391,8 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
             currency=currency,
             affected_amount=abs(min(Decimal("0.00"), facts["lowest_projected_safe_to_spend"])),
             evidence_refs=refs,
+            confidence=direct_confidence,
+            confidence_reasons=direct_confidence_reasons,
             start_date=facts["as_of"].isoformat(),
             end_date=facts["horizon_end"].isoformat(),
         ))
@@ -410,6 +417,8 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
             currency=currency,
             affected_amount=abs(min(Decimal("0.00"), facts["lowest_projected_after_minimum_buffer"])),
             evidence_refs=[ref],
+            confidence=direct_confidence,
+            confidence_reasons=direct_confidence_reasons,
             start_date=facts["as_of"].isoformat(),
             end_date=facts["horizon_end"].isoformat(),
         ))
