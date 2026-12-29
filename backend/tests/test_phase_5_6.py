@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -321,7 +321,7 @@ def test_historical_investment_valuation_does_not_overwrite_current_value(
         f"/api/v1/investments/{created.json()['id']}/valuation",
         json={
             "current_value": "90000.00",
-            "as_of": (date.today().replace(day=max(1, date.today().day - 1))).isoformat(),
+            "as_of": (date.today() - timedelta(days=1)).isoformat(),
             "note": "Prior statement valuation",
         },
     )
