@@ -142,7 +142,7 @@ The Inbox and Insights experience combines household-specific budget, obligation
 - The scheduler uses each household's configured timezone to determine the local calendar day.
 - The existing in-app notification read workflow is reused.
 - No new provider permissions, external delivery secrets, schema migration or financial execution capability is introduced.
-- Forecast monitoring runs from the existing daily and recognized-income automation chains; manual daily automation remains available in the Inbox.
+- Forecast monitoring runs from daily and recognized-income automation, and refreshes after shared transaction create/update/void and imported-ledger commits; manual daily automation remains available in the Inbox.
 
 ## 5. Acceptance checklist
 
