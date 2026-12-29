@@ -37,6 +37,7 @@ def account_balance(db: Session, business: Business) -> Decimal | None:
         .filter(
             Account.household_id == business.household_id,
             Account.deleted_at.is_(None),
+            Account.access_scope == "shared",
             or_(Account.business_id == business.id, Account.id == business.account_id),
         )
         .all()
