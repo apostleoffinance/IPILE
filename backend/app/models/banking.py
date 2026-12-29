@@ -118,7 +118,7 @@ class BankSyncRun(Base):
     __tablename__ = "bank_sync_runs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('running', 'succeeded', 'failed', 'reauth_required')",
+            "status IN ('running', 'succeeded', 'partial', 'failed', 'reauth_required')",
             name="ck_bank_sync_runs_status",
         ),
         CheckConstraint("attempt >= 1 AND attempt <= 3", name="ck_bank_sync_runs_attempt"),
