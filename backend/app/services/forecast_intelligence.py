@@ -522,7 +522,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
     # Stable ordering: severity rank, then rule and risk ID.
     severity_rank = {"critical": 0, "high": 1, "warning": 2, "info": 3, "low": 4}
     risks.sort(key=lambda item: (
-        severity_rank.get(item["severity"], 9), item["rule_code"], item["risk_id"]
+        severity_rank.get(item["severity"], 9), item["rule_code"], item["risk_ref"]
     ))
     non_coverage_risks = [risk for risk in risks if risk["rule_code"] != "FORECAST_COVERAGE_LIMITATION_V1"]
     status = (
