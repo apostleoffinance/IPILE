@@ -14,6 +14,7 @@ from tests.conftest import register
 def _configure_paystack(monkeypatch) -> str:
     secret = "sk_test_ipile_phase78_secret"
     monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
+    monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", "whsec_test_ipile_phase78")
     monkeypatch.setenv("PAYSTACK_SECRET_KEY", secret)
     monkeypatch.setenv("PAYSTACK_CALLBACK_URL", "https://staging.example.com/billing/callback")
     monkeypatch.setenv("PAYSTACK_FAMILY_PLAN_CODE", "PLN_test_family")
@@ -116,7 +117,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert failed_response.status_code == 202, failed_response.text
+    assert failed_response.status_code == 200, failed_response.text
     past_due = client.get("/api/v1/billing").json()
     assert past_due["plan"] == "pilot"
     assert past_due["billing_status"] == "past_due"
@@ -146,6 +147,84 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert final_snapshot["billing_status"] == "canceled"
     get_settings.cache_clear()
 
+
+
+def test_recurring_charge_success_restores_paid_access_after_failed_invoice(
+    client: TestClient, monkeypatch
+) -> None:
+    secret = _configure_paystack(monkeypatch)
+    register(client, "phase78-renewal@example.com")
+    reference_holder: dict[str, str] = {}
+
+    def fake_post(url, *, headers, json, timeout):
+        reference_holder["reference"] = json["reference"]
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "reference": json["reference"],
+                    "authorization_url": "https://checkout.paystack.com/renewal-session",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "post", fake_post)
+    checkout = client.post("/api/v1/billing/checkout")
+    assert checkout.status_code == 201, checkout.text
+    reference = reference_holder["reference"]
+
+    def fake_get(url, *, headers, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "id": 987660,
+                    "reference": reference,
+                    "status": "success",
+                    "amount": 1500000,
+                    "currency": "NGN",
+                    "customer": {"customer_code": "CUS_renewal"},
+                    "subscription": {
+                        "subscription_code": "SUB_renewal",
+                        "email_token": "renewal-token",
+                    },
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_get)
+    assert client.get(f"/api/v1/billing/verify/{reference}").status_code == 200
+
+    failed = b'{"event":"invoice.payment_failed","data":{"id":9100,"subscription_code":"SUB_renewal"}}'
+    failed_sig = hmac.new(secret.encode(), failed, hashlib.sha512).hexdigest()
+    failed_response = client.post(
+        "/api/v1/billing/webhook", content=failed,
+        headers={"x-paystack-signature": failed_sig, "content-type": "application/json"},
+    )
+    assert failed_response.status_code == 200, failed_response.text
+    assert client.get("/api/v1/billing").json()["billing_status"] == "past_due"
+
+    renewal = (
+        b'{"event":"charge.success","data":{"id":987661,"reference":"renewal-reference-1",'
+        b'"status":"success","amount":1500000,"currency":"NGN",'
+        b'"customer":{"customer_code":"CUS_renewal"},"plan":"PLN_test_family"}}'
+    )
+    renewal_sig = hmac.new(secret.encode(), renewal, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook", content=renewal,
+        headers={"x-paystack-signature": renewal_sig, "content-type": "application/json"},
+    )
+    assert response.status_code == 200, response.text
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["plan"] == "family"
+    assert snapshot["billing_status"] == "active"
+    assert any(
+        payment["reference"] == "renewal-reference-1"
+        for payment in snapshot["recent_payments"]
+    )
+    get_settings.cache_clear()
 
 
 def test_paystack_webhook_rejects_invalid_signature(client: TestClient, monkeypatch) -> None:
@@ -231,10 +310,38 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
 
 
 
+def test_paystack_modern_signature_header_uses_signing_secret(client: TestClient, monkeypatch) -> None:
+    _configure_paystack(monkeypatch)
+    body = b'{"event":"ping","data":{}}'
+    signing_secret = "whsec_test_ipile_phase78"
+    signature = hmac.new(signing_secret.encode(), body, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook", content=body,
+        headers={"paystack-signature": signature, "content-type": "application/json"},
+    )
+    assert response.status_code == 200, response.text
+    get_settings.cache_clear()
+
+
 def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
     assert csrf_exempt("/api/v1/billing/webhook") is True
     assert csrf_exempt("/api/v1/billing/checkout") is False
 
+
+
+def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credentials(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "false")
+    get_settings.cache_clear()
+    register(client, "phase78-billing-feature-flag@example.com")
+    response = client.post("/api/v1/billing/checkout")
+    assert response.status_code == 503
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["checkout_available"] is False
+    assert snapshot["plan"] == "pilot"
+    get_settings.cache_clear()
 
 
 def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credentials(
