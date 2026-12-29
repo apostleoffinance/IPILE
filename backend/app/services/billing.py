@@ -237,6 +237,18 @@ def _activate_payment(
     data: dict[str, Any],
     settings: Settings,
 ) -> bool:
+    if payment.status == "reversed":
+        return False
+    reversed_event = (
+        db.query(BillingEvent)
+        .filter(
+            BillingEvent.event_type.in_(["charge.dispute.create", "refund.processed"]),
+            BillingEvent.reference == payment.reference,
+        )
+        .first()
+    )
+    if reversed_event is not None:
+        return False
     expected_kobo = int(Decimal(str(payment.amount)) * 100)
     try:
         received_kobo = int(data.get("amount") or 0)
@@ -644,6 +656,10 @@ def process_paystack_event(
                     )
                     db.add(household)
             elif event_type in {"invoice.payment_failed"}:
+                if subscription.status in {"canceled", "expired"}:
+                    event.status = "ignored"
+                    db.add(event)
+                    return True
                 subscription.status = "past_due"
                 if household:
                     household.billing_status = "past_due"
@@ -659,6 +675,10 @@ def process_paystack_event(
                     household.billing_status = "active"
                     db.add(household)
             elif event_type == "subscription.not_renew":
+                if subscription.status in {"canceled", "expired"}:
+                    event.status = "ignored"
+                    db.add(event)
+                    return True
                 subscription.status = "canceling"
                 subscription.cancel_at_period_end = True
                 if household:
