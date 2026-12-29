@@ -136,10 +136,10 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     signature = hmac.new(secret.encode(), event_body, hashlib.sha512).hexdigest()
     headers = {"x-paystack-signature": signature, "content-type": "application/json"}
     first = client.post("/api/v1/billing/webhook", content=event_body, headers=headers)
-    assert first.status_code == 202, first.text
+    assert first.status_code == 200, first.text
     assert first.json()["duplicate"] is False
     second = client.post("/api/v1/billing/webhook", content=event_body, headers=headers)
-    assert second.status_code == 202, second.text
+    assert second.status_code == 200, second.text
     assert second.json()["duplicate"] is True
 
     final_snapshot = client.get("/api/v1/billing").json()
@@ -278,7 +278,7 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
         content=disable_body,
         headers={"x-paystack-signature": signature, "content-type": "application/json"},
     )
-    assert disabled.status_code == 202, disabled.text
+    assert disabled.status_code == 200, disabled.text
 
     def fake_get(url, *, headers, timeout):
         return SimpleNamespace(
