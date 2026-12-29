@@ -139,3 +139,17 @@ Production remains gated until this checklist is complete and the production rel
 - This reconciliation step is documentation-only: no runtime, schema, migration or deployment changes.
 
 **Next implementation gate:** refactor the deterministic forecast builder to expose a complete private analysis input without changing the existing API output, then build the pure validation/evidence/risk engine. Phase 4.1.3 acceptance remains a separate release gate; do not deploy to production until its evidence is green and release is authorised.
+
+
+### Phase 4.1.4 Step 4 — Pure Forecast Intelligence Engine
+**Status: initial pure engine implementation committed on feature branch; validation/CI pending.**
+
+- Implementation notes: `docs/PHASE_4_1_4_ENGINE_IMPLEMENTATION.md`.
+- Private complete forecast-analysis input added while preserving the public 500-event API cap and existing public response contract.
+- Pure deterministic analysis module added with strict source, horizon, currency, date, decimal, event-kind/source, ordering, read-only and coverage validation.
+- Implemented deterministic findings for funding shortfall, minimum-buffer breach, same-day dated outflow pressure, same-day obligation concentration, income-timing dependency and forecast coverage limitations.
+- Evidence references are deterministic, non-identifying and checked for privacy-sanitizer compatibility.
+- Historical trends are deliberately omitted because forecast monthly rollups are not actual historical periods.
+- Recommendations, assistant integration, provider payload budgeting and frontend presentation remain subsequent steps.
+- Automated tests were added, including a >500-event fixture proving the private analysis input is complete while the public API remains capped. These tests have **not yet been executed**; CI evidence is pending.
+- No database schema/migration changes or deployments are included. Phase 4.1.3 acceptance remains a separate release gate.

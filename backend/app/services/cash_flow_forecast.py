@@ -206,7 +206,7 @@ def _contribution_events(
     }
 
 
-def build_cash_flow_forecast(
+def _build_cash_flow_forecast_result(
     db: Session,
     household: Household,
     *,
@@ -376,7 +376,7 @@ def build_cash_flow_forecast(
             },
         })
 
-    return {
+    forecast = {
         "source": "IPILE_cash_flow_forecast_engine",
         "currency": household.base_currency,
         "cash_basis": (
@@ -444,3 +444,40 @@ def build_cash_flow_forecast(
         "read_only": True,
         "persisted": False,
     }
+    # Preserve the complete generated event stream for internal analysis. Public
+    # API and assistant projections continue to apply their existing caps.
+    analysis_input = {
+        **forecast,
+        "timeline": daily,
+        "timeline_truncated": False,
+        "public_timeline_truncated": forecast["timeline_truncated"],
+    }
+    return forecast, analysis_input
+
+
+def build_cash_flow_forecast(
+    db: Session,
+    household: Household,
+    *,
+    horizon_days: int = 90,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Build the stable public forecast contract (timeline capped at 500 rows)."""
+    forecast, _ = _build_cash_flow_forecast_result(
+        db, household, horizon_days=horizon_days, today=today
+    )
+    return forecast
+
+
+def build_cash_flow_forecast_analysis_input(
+    db: Session,
+    household: Household,
+    *,
+    horizon_days: int = 90,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Build private, complete forecast facts for deterministic intelligence analysis."""
+    _, analysis_input = _build_cash_flow_forecast_result(
+        db, household, horizon_days=horizon_days, today=today
+    )
+    return analysis_input
