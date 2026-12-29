@@ -299,6 +299,29 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
                 "amount": amount,
                 **schedule,
             })]
+    intelligence_intent = re.search(
+        r"\\b(forecast intelligence|cash.flow risks?|funding gaps?|cash.flow recommendations?|"
+        r"what should i (?:watch|review|consider) in my forecast|explain (?:the )?(?:forecast )?risks?)\\b",
+        text,
+    )
+    if intelligence_intent:
+        if role not in {"owner", "partner"}:
+            return []
+        horizon = 90
+        match = re.search(r"\\b(7|30|90|180|365)[ -]?(?:day|days)\\b", text)
+        if match:
+            horizon = int(match.group(1))
+        elif re.search(r"\\b(?:next|coming) week\\b", text):
+            horizon = 7
+        elif re.search(r"\\b(?:next|coming) month\\b", text):
+            horizon = 30
+        elif re.search(r"\\b(?:next|coming) year\\b", text):
+            horizon = 365
+        return [("get_forecast_intelligence", {
+            "horizon_days": horizon,
+            "include_trends": True,
+            "include_recommendations": True,
+        })]
     forecast_intent = re.search(
         r"\b(cash[- ]?flow forecast|forecast.{0,30}(?:cash|income|expenses|safe.to.spend)|"
         r"project(?:ed|ion).{0,30}(?:cash|income|expenses)|upcoming income and expenses|"
@@ -436,6 +459,65 @@ def _cash_flow_forecast_fallback(tool_facts: list[dict[str, Any]]) -> str | None
         for warning in (result.get("warnings") or [])[:3]:
             lines.append(f"Note: {warning}")
         return "\n".join(lines)
+    return None
+
+
+
+def _forecast_intelligence_fallback(tool_facts: list[dict[str, Any]]) -> str | None:
+    """Build a grounded summary from returned risk, recommendation and evidence objects."""
+    for result in tool_facts:
+        if result.get("schema_version") != "forecast_intelligence.v1":
+            continue
+        currency = result.get("currency")
+        summary = result.get("summary") or {}
+        if not isinstance(currency, str) or not isinstance(summary, dict):
+            continue
+        lines = [
+            f"Forecast intelligence as of {result.get('as_of')} for {result.get('horizon_days')} days (through {result.get('horizon_end')}):",
+            str(summary.get("summary_text") or "Forecast analysis completed."),
+            f"Coverage: {(result.get('coverage') or {}).get('status', 'not assessed')}.",
+        ]
+        evidence = {
+            item.get("evidence_ref"): item
+            for item in (result.get("evidence") or [])
+            if isinstance(item, dict) and item.get("evidence_ref")
+        }
+        for risk in result.get("risks") or []:
+            if not isinstance(risk, dict):
+                continue
+            lines.append(
+                f"- {risk.get('severity', 'info').upper()}: {risk.get('title')} "
+                f"({risk.get('start_date') or 'date not identified'}). {risk.get('explanation_text')}"
+            )
+            if risk.get("affected_amount") is not None:
+                lines.append(f"  Affected amount: {currency} {risk['affected_amount']}.")
+            for ref in risk.get("evidence_refs") or []:
+                item = evidence.get(ref)
+                if item:
+                    lines.append(
+                        f"  Evidence {ref}: {item.get('measure')} = {currency} {item.get('value')} "
+                        f"({item.get('effective_date') or 'horizon-level projection'})."
+                    )
+        for recommendation in result.get("recommendations") or []:
+            if not isinstance(recommendation, dict):
+                continue
+            if not set(recommendation.get("evidence_refs") or []).issubset(evidence):
+                continue
+            lines.append(
+                f"- Consider: {recommendation.get('recommendation_text')} "
+                f"This is a suggestion only and requires your decision; no action was executed."
+            )
+        coverage = result.get("coverage") or {}
+        if coverage.get("limitations"):
+            lines.append("Coverage limitations: " + ", ".join(coverage["limitations"]) + ".")
+        if coverage.get("overlap_warnings"):
+            lines.append("Potential duplicate modelling warnings are unresolved; review before relying on the affected figures.")
+        truncation = result.get("truncation") or {}
+        if truncation.get("truncated"):
+            lines.append("Some lower-priority findings were omitted to keep the assistant payload within its safety limit.")
+        if result.get("read_only") is not True or result.get("persisted") is not False:
+            return None
+        return "\\n".join(lines)
     return None
 
 
@@ -677,8 +759,15 @@ def orchestrate_assistant_message(
                 raise AssistantRuntimeError("The assistant returned no usable answer.")
             # For direct requests for calculation evidence, prefer the verified
             # deterministic payload over a model paraphrase that might omit fields.
+            intelligence_answer = _forecast_intelligence_fallback(verified_tool_facts)
+            if intelligence_answer and re.search(
+                r"\\b(forecast intelligence|cash.flow risks?|funding gaps?|recommendations?|what should i)\\b",
+                message,
+                re.IGNORECASE,
+            ):
+                answer = intelligence_answer
             forecast_answer = _cash_flow_forecast_fallback(verified_tool_facts)
-            if forecast_answer and re.search(
+            if not intelligence_answer and forecast_answer and re.search(
                 r"\b(forecast|projected cash|cash position|upcoming income and expenses)\b",
                 message,
                 re.IGNORECASE,
