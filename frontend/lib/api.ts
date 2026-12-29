@@ -120,6 +120,7 @@ export type IncomeSourceSummary = {
   period_end: string;
   currency: string;
   expected_monthly_total: string;
+  expected_period_total: string;
   actual_received_total: string;
   unassigned_income: string;
   sources: Array<{
@@ -129,6 +130,7 @@ export type IncomeSourceSummary = {
     frequency: string;
     active: boolean;
     expected_monthly: string;
+    expected_period: string;
     actual_received: string;
     currency: string;
   }>;
