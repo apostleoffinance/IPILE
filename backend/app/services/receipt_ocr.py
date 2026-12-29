@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -145,7 +146,6 @@ def _extract_fields(text: str, confidence: float) -> dict:
     )
     receipt_date = None
     if date_match:
-        from datetime import datetime
         raw_date = date_match.group(1)
         for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%y"):
             try:
@@ -174,7 +174,7 @@ def _extract_fields(text: str, confidence: float) -> dict:
         "amount": round(confidence, 3) if amount else 0.0,
     }
     invoice_match = re.search(
-        r"\\b(?:invoice|inv\\.?)(?:\\s*(?:no\\.?|number|#|:))?\\s*([A-Z0-9][A-Z0-9/-]{2,})",
+        r"\\b(?:invoice|inv\\.?)\\s*(?:no\\.?|number|#)\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9/-]{2,})",
         normalised,
         flags=re.IGNORECASE,
     )
