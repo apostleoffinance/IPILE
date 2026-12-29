@@ -853,14 +853,6 @@ def process_paystack_event(
                         pass
                 if subscription.status == "active" and subscription.cancel_at_period_end:
                     subscription.status = "canceling"
-                successful_payment = (
-                    db.query(BillingPayment)
-                    .filter(
-                        BillingPayment.household_id == subscription.household_id,
-                        BillingPayment.status == "success",
-                    )
-                    .first()
-                )
                 linked_payment = (
                     db.query(BillingPayment)
                     .filter(
@@ -877,6 +869,15 @@ def process_paystack_event(
                 ):
                     linked_payment.subscription_code = subscription.subscription_code
                     db.add(linked_payment)
+                successful_query = db.query(BillingPayment).filter(
+                    BillingPayment.household_id == subscription.household_id,
+                    BillingPayment.status == "success",
+                )
+                if subscription.subscription_code:
+                    successful_query = successful_query.filter(
+                        BillingPayment.subscription_code == subscription.subscription_code
+                    )
+                successful_payment = successful_query.first()
                 if household and successful_payment is not None:
                     household.plan = (
                         "pilot" if subscription.status == "past_due" else "family"
