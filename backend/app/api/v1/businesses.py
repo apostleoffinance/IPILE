@@ -194,7 +194,10 @@ def post_transaction(
     business = _get(db, ctx.household.id, business_id)
     selected_account = get_account(db, ctx.household.id, payload.account_id) if payload.account_id else None
     if selected_account is not None and selected_account.currency != ctx.household.base_currency:
-        raise HTTPException(status_code=422, detail="Business transactions must use a household-currency business account.")
+        raise HTTPException(
+            status_code=422,
+            detail="Business transactions must use a household-currency business account.",
+        )
     if payload.employee_id:
         employee = (
             db.query(BusinessEmployee)
@@ -231,7 +234,10 @@ def post_transaction(
                 detail="Business capital contributions must use a household-currency account.",
             )
         if source.id == vault.id or source.business_id is not None:
-            raise HTTPException(status_code=400, detail="Capital must come from a household-owned account, not another business account.")
+            raise HTTPException(
+                status_code=400,
+                detail="Capital must come from a household-owned account, not another business account.",
+            )
         household_tx = create_transaction(
             TransactionCreate(
                 account_id=source.id,
@@ -257,7 +263,10 @@ def post_transaction(
                 detail="Business withdrawals must use a household-currency account.",
             )
         if destination.id == vault.id or destination.business_id is not None:
-            raise HTTPException(status_code=400, detail="Withdraw to a household-owned account, not another business account.")
+            raise HTTPException(
+                status_code=400,
+                detail="Withdraw to a household-owned account, not another business account.",
+            )
         household_tx = create_transaction(
             TransactionCreate(
                 account_id=destination.id,
@@ -275,7 +284,10 @@ def post_transaction(
         household_tx_id = household_tx.id
     elif payload.type == "revenue":
         if selected_account is not None and selected_account.business_id != business.id:
-            raise HTTPException(status_code=422, detail="Revenue must be recorded against an account linked to this business.")
+            raise HTTPException(
+                status_code=422,
+                detail="Revenue must be recorded against an account linked to this business.",
+            )
         apply_transaction_effect(
             db,
             account=selected_account or vault,
@@ -286,7 +298,10 @@ def post_transaction(
         )
     else:
         if selected_account is not None and selected_account.business_id != business.id:
-            raise HTTPException(status_code=422, detail="Business expenses and payroll must use an account linked to this business.")
+            raise HTTPException(
+                status_code=422,
+                detail="Business expenses and payroll must use an account linked to this business.",
+            )
         apply_transaction_effect(
             db,
             account=selected_account or vault,
