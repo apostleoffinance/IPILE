@@ -522,15 +522,15 @@ def verify_paystack_webhook_signature(
 
     if len(timestamp_values) != 1 or not signature_values:
         return False
-    try:
-        timestamp = int(timestamp_values[0])
-    except (TypeError, ValueError):
+    timestamp_text = timestamp_values[0]
+    if not timestamp_text.isdigit():
         return False
+    timestamp = int(timestamp_text)
     now = int(datetime.now(UTC).timestamp())
     if abs(now - timestamp) > tolerance_seconds:
         return False
 
-    signed_payload = str(timestamp).encode("ascii") + b"." + raw_body
+    signed_payload = timestamp_text.encode("ascii") + b"." + raw_body
     active_secrets = [secret for secret in signing_secrets if secret]
     for value in signature_values:
         if ":" not in value:
