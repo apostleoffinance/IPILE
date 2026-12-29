@@ -255,7 +255,7 @@ def run_daily_chain(db: Session, household: Household, today: date | None = None
         "due": due,
         "financial_intelligence": intelligence,
         "periodic_summaries": summaries,
-        "notifications_created": len(notes),
+        "notifications_created": len(notes) + int(summaries["weekly_created"]) + int(summaries["monthly_created"]),
         "horizon": (today + timedelta(days=30)).isoformat(),
     }
 
