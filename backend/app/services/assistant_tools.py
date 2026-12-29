@@ -7,6 +7,7 @@ SQL, URLs, shell commands or model-provided identifiers as executable code.
 from __future__ import annotations
 
 from datetime import date
+import json
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
@@ -18,7 +19,8 @@ from app.money import format_money, quantize_money
 from app.services.allocation_engine import AllocationResult
 from app.services.allocations import active_rules, compute_allocation, period_bounds
 from app.services.assistant_scenario_simulation import simulate_time_aware_safe_to_spend
-from app.services.cash_flow_forecast import build_cash_flow_forecast
+from app.services.cash_flow_forecast import build_cash_flow_forecast, build_cash_flow_forecast_analysis_input
+from app.services.forecast_intelligence import analyze_forecast_intelligence
 from app.services.financial_context import build_financial_context, build_provider_context
 from app.services.financial_intelligence_context import build_financial_intelligence
 from app.services.safe_to_spend import compute_safe_to_spend
@@ -36,6 +38,7 @@ SECTION_TO_TOOL = {
     "get_financial_summary": "summary",
     "get_financial_intelligence": "summary",
     "get_cash_flow_forecast": "summary",
+    "get_forecast_intelligence": "summary",
     "get_safe_to_spend": "summary",
     "get_budgets": "budgets",
     "get_upcoming_obligations": "obligations",
@@ -50,6 +53,7 @@ OWNER_PARTNER_TOOLS = frozenset({
     "get_allocation_rules",
     "get_financial_intelligence",
     "get_cash_flow_forecast",
+    "get_forecast_intelligence",
     "get_financial_health",
     "simulate_safe_to_spend",
     "preview_allocation",
@@ -74,6 +78,14 @@ class CashFlowForecastArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     horizon_days: Literal[7, 30, 90, 180, 365] = 90
+
+
+class ForecastIntelligenceArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    horizon_days: Literal[7, 30, 90, 180, 365] = 90
+    include_trends: bool = True
+    include_recommendations: bool = True
 
 
 class AllocationPreviewArguments(BaseModel):
@@ -102,6 +114,16 @@ def _tool_parameters(name: str) -> dict[str, Any]:
                     "type": ["string", "null"],
                     "description": "Required only when income_mode is hypothetical.",
                 },
+            },
+            "additionalProperties": False,
+        }
+    if name == "get_forecast_intelligence":
+        return {
+            "type": "object",
+            "properties": {
+                "horizon_days": {"type": "integer", "enum": [7, 30, 90, 180, 365]},
+                "include_trends": {"type": "boolean"},
+                "include_recommendations": {"type": "boolean"},
             },
             "additionalProperties": False,
         }
@@ -164,6 +186,10 @@ def tool_catalog() -> list[dict[str, Any]]:
         "get_financial_intelligence": (
             "Read deterministic household financial health and "
             "current-period cash-flow intelligence."
+        ),
+        "get_forecast_intelligence": (
+            "Read deterministic forecast risks, evidence-linked explanations, coverage limitations and optional recommendations. "
+            "Owner/partner only, read-only, no financial execution."
         ),
         "get_cash_flow_forecast": (
             "Read a dated household cash-flow forecast with recurring income, bills, obligations, "
@@ -260,6 +286,42 @@ def _verify_caller(ctx: HouseholdContext) -> None:
     authorize_context(role=ctx.role, intent="financial_question", requested_sections={"summary"})
 
 
+
+def _bounded_forecast_intelligence(payload: dict[str, Any], *, max_bytes: int = 12_000) -> dict[str, Any]:
+    """Keep the provider result under budget without retaining orphaned advice."""
+    result = dict(payload)
+    result["truncation"] = {"truncated": False, "risks_omitted": 0, "evidence_omitted": 0}
+    def encode() -> bytes:
+        return json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(encode()) <= max_bytes:
+        return result
+
+    original_risks = list(result.get("risks") or [])
+    rank = {"critical": 0, "high": 1, "warning": 2, "info": 3, "low": 4}
+    ordered = sorted(original_risks, key=lambda row: (rank.get(row.get("severity"), 9), row.get("rule_code", "")))
+    kept = list(ordered)
+    while kept and len(encode()) > max_bytes:
+        # Drop lowest-priority findings first; coverage limitations remain last to drop.
+        removable = next((row for row in reversed(kept) if row.get("rule_code") != "FORECAST_COVERAGE_LIMITATION_V1"), kept[-1])
+        kept.remove(removable)
+        result["risks"] = kept
+        kept_refs = {row.get("risk_ref") for row in kept}
+        result["recommendations"] = [
+            item for item in (result.get("recommendations") or [])
+            if item.get("triggered_by_risk_ref") in kept_refs
+        ]
+        required_refs = {ref for row in kept for ref in row.get("evidence_refs", [])}
+        result["evidence"] = [item for item in (result.get("evidence") or []) if item.get("evidence_ref") in required_refs or item.get("evidence_type") == "forecast_summary"]
+        result["truncation"] = {
+            "truncated": True,
+            "risks_omitted": len(original_risks) - len(kept),
+            "evidence_omitted": max(0, len(payload.get("evidence", [])) - len(result["evidence"])),
+        }
+    if len(encode()) > max_bytes:
+        raise ValueError("Forecast intelligence exceeds the safe provider payload budget.")
+    return result
+
+
 def execute_assistant_tool(
     db: Session,
     ctx: HouseholdContext,
@@ -283,6 +345,8 @@ def execute_assistant_tool(
             parsed = SafeToSpendSimulationArguments.model_validate(raw_args)
         elif tool_name == "get_cash_flow_forecast":
             parsed = CashFlowForecastArguments.model_validate(raw_args)
+        elif tool_name == "get_forecast_intelligence":
+            parsed = ForecastIntelligenceArguments.model_validate(raw_args)
         else:
             parsed = EmptyArguments.model_validate(raw_args)
     except ValidationError as exc:
@@ -312,6 +376,17 @@ def execute_assistant_tool(
                 today=today,
             )
         )
+
+    if tool_name == "get_forecast_intelligence":
+        complete = build_cash_flow_forecast_analysis_input(
+            db, ctx.household, horizon_days=parsed.horizon_days, today=today
+        )
+        intelligence = analyze_forecast_intelligence(complete)
+        if not parsed.include_trends:
+            intelligence["trends"] = []
+        if not parsed.include_recommendations:
+            intelligence["recommendations"] = []
+        return _bounded_forecast_intelligence(sanitize_provider_context(intelligence))
 
     if tool_name == "get_cash_flow_forecast":
         forecast = build_cash_flow_forecast(
