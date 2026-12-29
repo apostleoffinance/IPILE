@@ -116,7 +116,7 @@ Authenticated users can create support tickets and view their own tickets. Ticke
 
 ## 5. Billing and payments
 
-The Phase 7/8 expansion implements Paystack recurring checkout, server-side transaction verification, raw-body HMAC signature verification, provider-event idempotency, unique provider transaction IDs, encrypted subscription tokens, recurring renewal handling, failed-payment recovery, cancellation, dispute/refund state handling and household-scoped billing history. New paid checkout is disabled by default and requires `PAYSTACK_BILLING_ENABLED=true` plus complete provider configuration. Production additionally requires `PAYSTACK_WEBHOOK_SECRET`; the modern `Paystack-Signature` header is preferred, with the deprecated `x-paystack-signature` accepted only as a compatibility fallback.
+The Phase 7/8 expansion implements Paystack recurring checkout, server-side transaction verification, timestamped Paystack-Signature verification over the raw body with a replay window and secret rotation, plus legacy X-Paystack-Signature fallback, provider-event idempotency, unique provider transaction IDs, encrypted subscription tokens, recurring renewal handling, failed-payment recovery, cancellation, dispute/refund state handling and household-scoped billing history. New paid checkout is disabled by default and requires `PAYSTACK_BILLING_ENABLED=true` plus complete provider configuration. Production additionally requires `PAYSTACK_WEBHOOK_SECRET`; the modern `Paystack-Signature` header is preferred, with the deprecated `x-paystack-signature` accepted only as a compatibility fallback.
 
 The code implementation is not commercial acceptance. Before charging customers, operators must:
 
