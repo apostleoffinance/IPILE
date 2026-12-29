@@ -144,7 +144,11 @@ def _perform_sync(
     if connection.status != "active" or connection.data_status not in {"AVAILABLE", "PARTIAL"}:
         client.close()
         raise HTTPException(status_code=409, detail="Bank transaction data is not available yet.")
-    account = _shared_account(db, ctx.household.id, connection.account_id)
+    try:
+        account = _shared_account(db, ctx.household.id, connection.account_id)
+    except Exception:
+        client.close()
+        raise
     attempt = (retry_of.attempt + 1) if retry_of else 1
     if attempt > 3:
         client.close()
