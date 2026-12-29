@@ -741,14 +741,43 @@ def process_paystack_event(
                             if prior_invoice_failure is not None
                             else "active"
                         )
-                        subscription = BillingSubscription(
-                            household_id=household_id,
-                            provider="paystack",
-                            plan="family",
-                            status=initial_status,
-                            cancel_at_period_end=prior_nonrenew is not None,
+                        existing_for_household = (
+                            db.query(BillingSubscription)
+                            .filter(BillingSubscription.household_id == household_id)
+                            .with_for_update()
+                            .first()
                         )
-                        db.add(subscription)
+                        if (
+                            existing_for_household is not None
+                            and existing_for_household.status
+                            not in {"canceled", "expired"}
+                        ):
+                            event.status = "ignored"
+                            db.add(event)
+                            return True
+                        if existing_for_household is not None:
+                            subscription = existing_for_household
+                            subscription.provider = "paystack"
+                            subscription.plan = "family"
+                            subscription.status = initial_status
+                            subscription.subscription_code = (
+                                str(subscription_code) if subscription_code else None
+                            )
+                            subscription.cancel_at_period_end = (
+                                prior_nonrenew is not None
+                            )
+                        else:
+                            subscription = BillingSubscription(
+                                household_id=household_id,
+                                provider="paystack",
+                                plan="family",
+                                status=initial_status,
+                                subscription_code=(
+                                    str(subscription_code) if subscription_code else None
+                                ),
+                                cancel_at_period_end=prior_nonrenew is not None,
+                            )
+                            db.add(subscription)
                         db.flush()
 
         if subscription is not None:
