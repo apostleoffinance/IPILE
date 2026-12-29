@@ -57,7 +57,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 - `subscription.create`
 - `subscription.not_renew`
 - `subscription.disable`
-- `invoice.create` / `invoice.update` — retained as provider events; `charge.success` is the authoritative successful-charge event.
+- `invoice.create` — retained as a provider event. `invoice.update` is a secondary reconciliation source when it contains a successful paid transaction; `charge.success` remains the primary successful-charge event.
 - `invoice.payment_failed`
 - `charge.dispute.create`
 - `refund.processed`
