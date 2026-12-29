@@ -438,11 +438,14 @@ def process_paystack_event(
         if payment is None or not _activate_payment(db, payment, data, settings):
             event.status = "rejected"
     else:
+        subscription_data = (
+            data.get("subscription")
+            if isinstance(data.get("subscription"), dict)
+            else {}
+        )
         subscription_code = (
             data.get("subscription_code")
-            or (data.get("subscription") or {}).get("subscription_code")
-            if isinstance(data.get("subscription") or {}, dict)
-            else data.get("subscription_code")
+            or subscription_data.get("subscription_code")
         )
         subscription = None
         if subscription_code:
@@ -477,7 +480,7 @@ def process_paystack_event(
                         db.query(BillingPayment)
                         .filter(
                             BillingPayment.user_id.in_(user_ids),
-                            BillingPayment.status == "success",
+                            BillingPayment.status.in_(["pending", "success"]),
                         )
                         .order_by(BillingPayment.paid_at.desc())
                         .limit(20)
@@ -544,7 +547,15 @@ def process_paystack_event(
                     except ValueError:
                         pass
                 subscription.status = "active"
-                if household:
+                successful_payment = (
+                    db.query(BillingPayment)
+                    .filter(
+                        BillingPayment.household_id == subscription.household_id,
+                        BillingPayment.status == "success",
+                    )
+                    .first()
+                )
+                if household and successful_payment is not None:
                     household.plan = "family"
                     household.billing_status = "active"
                     db.add(household)
