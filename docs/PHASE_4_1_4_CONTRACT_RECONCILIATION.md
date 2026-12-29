@@ -177,7 +177,7 @@ The endpoint is `GET /api/v1/cash-flow/forecast`, owner/partner only, using the 
 
 Current endpoint query validation is `ge=1, le=365`, but the service supports only `{7, 30, 60, 90, 180, 365}`. As a result, values such as 14 pass the query validator and then fail in the service as a 400 response.
 
-**Reconciled contract:** the intelligence tool and future API contract should accept only the five supported horizon values. A follow-up API hardening change should make the HTTP query schema reflect the same enum; that change is not part of this documentation-only reconciliation commit.
+**Reconciled contract:** the intelligence tool and future API contract should accept only the six supported horizon values. A follow-up API hardening change should make the HTTP query schema reflect the same enum; that change is not part of this documentation-only reconciliation commit.
 
 The Pydantic response model is `CashFlowForecastOut`. Its money fields use `MoneySigned`, which parses signed decimal values and serializes to two-decimal strings. The frontend mirrors this shape in `CashFlowForecast`, `CashFlowForecastEvent` and `CashFlowForecastMonth` in `frontend/lib/api.ts`.
 
