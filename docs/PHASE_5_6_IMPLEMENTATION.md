@@ -1,6 +1,7 @@
 # Phase 5 and Phase 6 — IPÌLẸ̀ Connect and Wealth Management
 
 **Implementation branch:** `feat/phase-5-6-connect-and-wealth-management`  
+**Pull request:** [#181](https://github.com/apostleoffinance/IPILE/pull/181)  
 **Status:** Implementation prepared for CI and authenticated staging acceptance  
 **Migration:** `0030_connect_wealth_history`  
 **Provider boundary:** Mono bank connectivity remains dependent on valid Mono credentials, redirect configuration, webhook secret and encryption key. No broker or investment custodian market-data provider is configured by this change.
