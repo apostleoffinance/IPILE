@@ -439,3 +439,33 @@ def test_checkout_stays_disabled_without_provider_secrets(
     assert response.status_code == 503
     assert client.get("/api/v1/billing").json()["plan"] == "pilot"
     get_settings.cache_clear()
+
+
+
+def test_checkout_rejects_mismatched_paystack_plan_before_payment(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    register(client, "phase78-plan-mismatch@example.com")
+
+    def wrong_plan(url, *, headers, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "plan_code": "PLN_test_family",
+                    "amount": 2500000,
+                    "interval": "monthly",
+                    "currency": "NGN",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", wrong_plan)
+    response = client.post("/api/v1/billing/checkout")
+    assert response.status_code == 503
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["plan"] == "pilot"
+    assert snapshot["recent_payments"] == []
+    get_settings.cache_clear()
