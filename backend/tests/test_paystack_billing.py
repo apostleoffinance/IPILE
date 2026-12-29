@@ -326,6 +326,83 @@ def test_recurring_charge_success_restores_paid_access_after_failed_invoice(
     get_settings.cache_clear()
 
 
+def test_invoice_update_reconciles_successful_renewal_without_charge_event(
+    client: TestClient, monkeypatch
+) -> None:
+    secret = _configure_paystack(monkeypatch)
+    register(client, "phase78-invoice-update@example.com")
+    reference_holder: dict[str, str] = {}
+
+    def fake_post(url, *, headers, json, timeout):
+        reference_holder["reference"] = json["reference"]
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "reference": json["reference"],
+                    "authorization_url": "https://checkout.paystack.com/invoice-update",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "post", fake_post)
+    checkout = client.post("/api/v1/billing/checkout")
+    assert checkout.status_code == 201, checkout.text
+    reference = reference_holder["reference"]
+
+    def fake_get(url, *, headers, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "id": 987710,
+                    "reference": reference,
+                    "status": "success",
+                    "amount": 1500000,
+                    "currency": "NGN",
+                    "customer": {"customer_code": "CUS_invoice_update"},
+                    "subscription": {
+                        "subscription_code": "SUB_invoice_update",
+                        "email_token": "invoice-update-token",
+                    },
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_get)
+    assert client.get(f"/api/v1/billing/verify/{reference}").status_code == 200
+
+    invoice_body = (
+        b'{"event":"invoice.update","data":{"id":987711,'
+        b'"status":"success","paid":true,"amount":1500000,"currency":"NGN",'
+        b'"paid_at":"2027-02-01T00:00:00.000Z",'
+        b'"subscription":{"subscription_code":"SUB_invoice_update",'
+        b'"next_payment_date":"2027-03-01T00:00:00.000Z"},'
+        b'"customer":{"customer_code":"CUS_invoice_update"},'
+        b'"transaction":{"reference":"INVOICE_UPDATE_RENEWAL",'
+        b'"status":"success","amount":1500000,"currency":"NGN"}}}'
+    )
+    signature = hmac.new(secret.encode(), invoice_body, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=invoice_body,
+        headers={
+            "x-paystack-signature": signature,
+            "content-type": "application/json",
+        },
+    )
+    assert response.status_code == 200, response.text
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["billing_status"] == "active"
+    assert any(
+        payment["reference"] == "INVOICE_UPDATE_RENEWAL"
+        for payment in snapshot["recent_payments"]
+    )
+    get_settings.cache_clear()
+
+
 def test_recurring_charge_is_retried_when_subscription_linkage_arrives_late(
     client: TestClient, monkeypatch
 ) -> None:
