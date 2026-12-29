@@ -1,8 +1,9 @@
 import hashlib
 import hmac
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -122,6 +123,20 @@ def start_paystack_checkout(
         )
     if household.billing_status in {"active", "canceling"} and household.plan == "family":
         raise ValueError("This household already has an active Family subscription.")
+    recent_cutoff = datetime.now(UTC) - timedelta(minutes=15)
+    existing = (
+        db.query(BillingPayment)
+        .filter(
+            BillingPayment.household_id == household.id,
+            BillingPayment.status == "pending",
+            BillingPayment.authorization_url.is_not(None),
+            BillingPayment.created_at >= recent_cutoff,
+        )
+        .order_by(BillingPayment.created_at.desc())
+        .first()
+    )
+    if existing is not None:
+        return existing
     amount = Decimal(PLANS["family"]["price_monthly"])
     reference = f"IPILE-{uuid4().hex}"
     payment = BillingPayment(
@@ -166,6 +181,14 @@ def start_paystack_checkout(
             or not data.get("authorization_url")
         ):
             raise ValueError("Paystack did not return a valid checkout session.")
+        authorization_url = urlsplit(str(data["authorization_url"]))
+        if (
+            authorization_url.scheme.lower() != "https"
+            or authorization_url.hostname != "checkout.paystack.com"
+            or authorization_url.username
+            or authorization_url.password
+        ):
+            raise ValueError("Paystack returned an untrusted checkout URL.")
         payment.authorization_url = str(data["authorization_url"])
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         payment.status = "failed"
@@ -209,11 +232,24 @@ def _activate_payment(
         received_kobo = int(data.get("amount") or 0)
     except (TypeError, ValueError):
         return False
+    metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    customer_data = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    user = db.get(User, payment.user_id)
+    metadata_household_id = str(metadata.get("household_id") or "")
+    customer_email = str(customer_data.get("email") or "").strip().lower()
     if (
         data.get("status") != "success"
         or data.get("reference") != payment.reference
         or received_kobo != expected_kobo
         or str(data.get("currency") or "").upper() != payment.currency
+        or (
+            metadata_household_id
+            and metadata_household_id != str(payment.household_id)
+        )
+        or (
+            customer_email
+            and (user is None or customer_email != user.email.strip().lower())
+        )
     ):
         return False
     household = db.get(Household, payment.household_id)
