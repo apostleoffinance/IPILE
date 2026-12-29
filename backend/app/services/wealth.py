@@ -575,7 +575,10 @@ def serialize_wealth_performance(db: Session, household: Household) -> dict:
     )
     transactions = (
         db.query(InvestmentTransaction)
-        .filter(InvestmentTransaction.household_id == household.id)
+        .filter(
+            InvestmentTransaction.household_id == household.id,
+            InvestmentTransaction.investment_id.in_([row.id for row in holdings]),
+        )
         .all()
     )
     total_value = sum(
