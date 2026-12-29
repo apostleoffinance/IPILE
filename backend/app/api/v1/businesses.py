@@ -172,6 +172,7 @@ def add_employee(
         status="active",
     )
     db.add(row)
+    db.flush()
     write_audit(
         db, household_id=ctx.household.id, user_id=ctx.user.id,
         action="create", entity_type="business_employee", entity_id=row.id,
@@ -322,6 +323,7 @@ def post_transaction(
         description=payload.description,
         household_transaction_id=household_tx_id,
     )
+    db.flush()
     write_audit(
         db, household_id=ctx.household.id, user_id=ctx.user.id,
         action="create", entity_type="business_transaction", entity_id=business_tx.id,
