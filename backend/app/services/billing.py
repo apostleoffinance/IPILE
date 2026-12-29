@@ -500,6 +500,55 @@ def verify_paystack_payment(
     return payment
 
 
+def verify_paystack_webhook_signature(
+    raw_body: bytes,
+    signature_header: str,
+    signing_secrets: list[str],
+    *,
+    tolerance_seconds: int = 300,
+) -> bool:
+    """Verify Paystack's timestamped Paystack-Signature header, including rotation."""
+    if not raw_body or not signature_header or not signing_secrets:
+        return False
+
+    timestamp_values: list[str] = []
+    signature_values: list[str] = []
+    for item in signature_header.split(","):
+        value = item.strip()
+        if value.startswith("t="):
+            timestamp_values.append(value[2:])
+        elif value.startswith("v1="):
+            signature_values.append(value[3:])
+
+    if len(timestamp_values) != 1 or not signature_values:
+        return False
+    try:
+        timestamp = int(timestamp_values[0])
+    except (TypeError, ValueError):
+        return False
+    now = int(datetime.now(UTC).timestamp())
+    if abs(now - timestamp) > tolerance_seconds:
+        return False
+
+    signed_payload = str(timestamp).encode("ascii") + b"." + raw_body
+    active_secrets = [secret for secret in signing_secrets if secret]
+    for value in signature_values:
+        if ":" not in value:
+            continue
+        key_id, received = value.split(":", 1)
+        if not key_id or len(received) != 128:
+            continue
+        if any(char not in "0123456789abcdef" for char in received):
+            continue
+        for secret in active_secrets:
+            expected = hmac.new(
+                secret.encode("utf-8"), signed_payload, hashlib.sha512
+            ).hexdigest()
+            if hmac.compare_digest(expected, received):
+                return True
+    return False
+
+
 def verify_paystack_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     if not raw_body or not signature or not secret:
         return False
