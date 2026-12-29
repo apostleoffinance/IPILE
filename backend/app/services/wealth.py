@@ -695,6 +695,7 @@ def serialize_wealth_performance(db: Session, household: Household) -> dict:
             ),
         }
         for kind, value in sorted(household_buckets.items(), key=lambda item: item[1], reverse=True)
+        if value > 0
     ]
     wealth_insights = []
     largest_bucket = household_allocation[0] if household_allocation else None
