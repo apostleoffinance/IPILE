@@ -2,12 +2,13 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
 from app.api.v1.transactions import create_transaction
 from app.models.business import Business, BusinessEmployee
+from app.models.account import Account
 from app.schemas.business import (
     BusinessCreate,
     BusinessEmployeeCreate,
@@ -19,6 +20,8 @@ from app.schemas.business import (
 from app.schemas.transaction import TransactionCreate
 from app.services.balances import apply_transaction_effect
 from app.services.business_engine import BUSINESS_STATUSES, BUSINESS_TX_TYPES
+from app.services.business_reporting import business_cash_flow, consolidated_business_report, reporting_period
+from app.services.audit import write_audit
 from app.services.businesses import (
     business_pnl,
     ensure_business_account,
@@ -61,8 +64,9 @@ def create_business(
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
+    selected_account = None
     if payload.account_id:
-        get_account(db, ctx.household.id, payload.account_id)
+        selected_account = get_account(db, ctx.household.id, payload.account_id)
     business = Business(
         household_id=ctx.household.id,
         name=payload.name,
@@ -77,9 +81,42 @@ def create_business(
     if account.type == "business":
         account.include_in_safe_to_spend = False
     db.add(account)
+    write_audit(
+        db, household_id=ctx.household.id, user_id=ctx.user.id,
+        action="create", entity_type="business", entity_id=business.id,
+        detail={"name": business.name, "type": business.type},
+    )
+    write_audit(
+        db, household_id=ctx.household.id, user_id=ctx.user.id,
+        action="create", entity_type="business_transaction", entity_id=None,
+        detail={
+            "business_id": str(business.id), "type": payload.type,
+            "amount": str(amount), "date": when.isoformat(),
+        },
+    )
     db.commit()
     db.refresh(business)
     return serialize_business(db, business)
+
+
+@router.get("/reports/consolidated")
+def get_consolidated_business_report(
+    period_start: date | None = Query(default=None),
+    period_end: date | None = Query(default=None),
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    try:
+        start, end = reporting_period(period_start, period_end)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    businesses = _active(db, ctx.household.id).order_by(Business.name).all()
+    result = consolidated_business_report(
+        db, ctx.household.id, businesses, period_start=start, period_end=end
+    )
+    result["currency"] = ctx.household.base_currency
+    result["totals"]["currency"] = ctx.household.base_currency
+    return result
 
 
 @router.get("/{business_id}", response_model=BusinessOut)
@@ -98,6 +135,24 @@ def get_pnl(
     db: Session = Depends(get_db),
 ):
     return serialize_pnl(business_pnl(db, _get(db, ctx.household.id, business_id)))
+
+
+@router.get("/{business_id}/cash-flow")
+def get_business_cash_flow(
+    business_id: UUID,
+    period_start: date | None = Query(default=None),
+    period_end: date | None = Query(default=None),
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    try:
+        start, end = reporting_period(period_start, period_end)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    business = _get(db, ctx.household.id, business_id)
+    result = business_cash_flow(db, business, period_start=start, period_end=end)
+    result["currency"] = ctx.household.base_currency
+    return result
 
 
 @router.post(
@@ -121,6 +176,11 @@ def add_employee(
         status="active",
     )
     db.add(row)
+    write_audit(
+        db, household_id=ctx.household.id, user_id=ctx.user.id,
+        action="create", entity_type="business_employee", entity_id=row.id,
+        detail={"business_id": str(business.id), "role": row.role},
+    )
     db.commit()
     db.refresh(row)
     return serialize_employee(row)
@@ -173,8 +233,8 @@ def post_transaction(
                 status_code=422,
                 detail="Business capital contributions must use a household-currency account.",
             )
-        if source.id == vault.id:
-            raise HTTPException(status_code=400, detail="Contribute from a household account.")
+        if source.id == vault.id or source.business_id is not None:
+            raise HTTPException(status_code=400, detail="Capital must come from a household-owned account, not another business account.")
         household_tx = create_transaction(
             TransactionCreate(
                 account_id=source.id,
@@ -199,8 +259,8 @@ def post_transaction(
                 status_code=422,
                 detail="Business withdrawals must use a household-currency account.",
             )
-        if destination.id == vault.id:
-            raise HTTPException(status_code=400, detail="Withdraw to a household account.")
+        if destination.id == vault.id or destination.business_id is not None:
+            raise HTTPException(status_code=400, detail="Withdraw to a household-owned account, not another business account.")
         household_tx = create_transaction(
             TransactionCreate(
                 account_id=destination.id,
@@ -217,6 +277,8 @@ def post_transaction(
         )
         household_tx_id = household_tx.id
     elif payload.type == "revenue":
+        if selected_account is not None and selected_account.business_id != business.id:
+            raise HTTPException(status_code=422, detail="Revenue must be recorded against an account linked to this business.")
         apply_transaction_effect(
             db,
             account=vault,
@@ -226,6 +288,8 @@ def post_transaction(
             status="cleared",
         )
     else:
+        if selected_account is not None and selected_account.business_id != business.id:
+            raise HTTPException(status_code=422, detail="Business expenses and payroll must use an account linked to this business.")
         apply_transaction_effect(
             db,
             account=vault,
