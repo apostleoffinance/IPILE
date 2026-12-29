@@ -210,6 +210,23 @@ def _activate_payment(
     household = db.get(Household, payment.household_id)
     if household is None or household.deleted_at is not None:
         return False
+    existing_subscription = (
+        db.query(BillingSubscription)
+        .filter(BillingSubscription.household_id == household.id)
+        .with_for_update()
+        .first()
+    )
+    if (
+        existing_subscription is not None
+        and existing_subscription.status in {"canceled", "expired"}
+        and existing_subscription.updated_at is not None
+        and payment.created_at is not None
+    ):
+        try:
+            if payment.created_at <= existing_subscription.updated_at:
+                return False
+        except TypeError:
+            return False
     previous_status = household.billing_status
     payment.status = "success"
     payment.provider_transaction_id = str(data.get("id") or "") or None
@@ -426,6 +443,25 @@ def process_paystack_event(
         if subscription is not None:
             household = db.get(Household, subscription.household_id)
             if event_type == "subscription.create":
+                if subscription.status in {"canceled", "expired"}:
+                    latest_payment = (
+                        db.query(BillingPayment)
+                        .filter(
+                            BillingPayment.household_id == subscription.household_id,
+                            BillingPayment.status == "success",
+                        )
+                        .order_by(BillingPayment.paid_at.desc())
+                        .first()
+                    )
+                    if (
+                        latest_payment is None
+                        or latest_payment.paid_at is None
+                        or subscription.updated_at is None
+                        or latest_payment.paid_at <= subscription.updated_at
+                    ):
+                        event.status = "ignored"
+                        db.add(event)
+                        return True
                 customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
                 subscription.customer_code = str(customer.get("customer_code") or subscription.customer_code or "") or None
                 subscription.subscription_code = str(data.get("subscription_code") or subscription.subscription_code or "") or None
@@ -454,6 +490,10 @@ def process_paystack_event(
                     household.billing_status = "past_due"
                     db.add(household)
             elif event_type in {"invoice.payment_success"}:
+                if subscription.status in {"canceled", "expired"}:
+                    event.status = "ignored"
+                    db.add(event)
+                    return True
                 subscription.status = "active"
                 if household:
                     household.plan = subscription.plan
@@ -474,6 +514,7 @@ def process_paystack_event(
                     db.add(household)
             elif event_type in {"charge.dispute.create", "refund.processed"}:
                 subscription.status = "canceled"
+                subscription.cancel_at_period_end = False
                 if household:
                     household.plan = "pilot"
                     household.billing_status = "refunded"
