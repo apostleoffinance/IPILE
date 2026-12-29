@@ -672,9 +672,13 @@ def process_paystack_event(
     else:
         subscription_code = event_subscription_code
         customer_code = customer.get("customer_code")
-        subscription = (
+        subscription = None
+        if subscription_code:
+            subscription = (
                 db.query(BillingSubscription)
-                .filter(BillingSubscription.subscription_code == str(subscription_code))
+                .filter(
+                    BillingSubscription.subscription_code == str(subscription_code)
+                )
                 .with_for_update()
                 .first()
             )
