@@ -126,7 +126,9 @@ def test_billing_webhook_requires_paystack_configuration_and_signature(
 ) -> None:
     from app.core.config import get_settings
 
+    monkeypatch.delenv("PAYSTACK_BILLING_ENABLED", raising=False)
     monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.delenv("PAYSTACK_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("PAYSTACK_CALLBACK_URL", raising=False)
     monkeypatch.delenv("PAYSTACK_FAMILY_PLAN_CODE", raising=False)
     monkeypatch.delenv("BILLING_TOKEN_ENCRYPTION_KEY", raising=False)
@@ -135,7 +137,9 @@ def test_billing_webhook_requires_paystack_configuration_and_signature(
         empty = client.post("/api/v1/billing/webhook", json={"event": "charge.success"})
         assert empty.status_code == 503
 
+        monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
         monkeypatch.setenv("PAYSTACK_SECRET_KEY", "sk_test_configured")
+        monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", "sk_test_configured")
         monkeypatch.setenv("PAYSTACK_CALLBACK_URL", "https://staging.example.com/billing/callback")
         monkeypatch.setenv("PAYSTACK_FAMILY_PLAN_CODE", "PLN_test")
         from cryptography.fernet import Fernet
