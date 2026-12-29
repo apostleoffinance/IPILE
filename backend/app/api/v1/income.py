@@ -79,13 +79,22 @@ def get_income_source_summary(
         )
 
     monthly_factor = {
+        "daily": Decimal(365) / Decimal(12),
         "weekly": Decimal(52) / Decimal(12),
         "biweekly": Decimal(26) / Decimal(12),
+        "fortnightly": Decimal(26) / Decimal(12),
+        "semi_monthly": Decimal(2),
+        "twice_monthly": Decimal(2),
         "monthly": Decimal(1),
         "quarterly": Decimal(1) / Decimal(3),
+        "semiannual": Decimal(1) / Decimal(6),
+        "semi_annually": Decimal(1) / Decimal(6),
         "annual": Decimal(1) / Decimal(12),
+        "annually": Decimal(1) / Decimal(12),
         "yearly": Decimal(1) / Decimal(12),
         "one_off": Decimal(0),
+        "one_time": Decimal(0),
+        "one-time": Decimal(0),
         "once": Decimal(0),
     }
     items = []
