@@ -309,6 +309,62 @@ def _risk(
     }
 
 
+
+def _build_recommendations(risks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Select conservative, non-executing actions from verified risk/evidence pairs."""
+    templates = {
+        "FUNDING_SHORTFALL_V1": (
+            "timing_review",
+            "Consider reviewing discretionary outflows and confirming the amount and timing of expected receipts before the projected shortfall window.",
+            "The forecast contains a deterministic negative Safe-to-Spend projection.",
+        ),
+        "MINIMUM_BUFFER_BREACH_V1": (
+            "buffer_protection",
+            "Consider reviewing upcoming commitments and whether the configured minimum buffer can be protected.",
+            "Projected Safe-to-Spend falls below the household's configured minimum buffer.",
+        ),
+        "OBLIGATION_CONCENTRATION_V1": (
+            "obligation_planning",
+            "Consider reviewing the timing and funding plan for obligations due on this date.",
+            "Multiple recorded obligations share a due date; no materiality threshold is applied.",
+        ),
+        "INCOME_TIMING_DEPENDENCY_V1": (
+            "receipt_confirmation",
+            "Consider confirming the expected receipt date and maintaining a contingency plan until the receipt is verified.",
+            "A projected shortfall occurs after an outflow and before a later expected inflow; the inflow is not guaranteed.",
+        ),
+        "FORECAST_COVERAGE_LIMITATION_V1": (
+            "data_quality",
+            "Consider completing missing dates or currencies and reviewing possible duplicate records before relying on this forecast.",
+            "Known exclusions or unresolved overlap warnings limit the completeness of this forecast.",
+        ),
+    }
+    recommendations = []
+    for risk in risks:
+        template = templates.get(risk.get("rule_code"))
+        if not template or risk.get("confidence") == "low":
+            continue
+        category, text, rationale = template
+        refs = list(risk.get("evidence_refs") or [])
+        if not refs:
+            continue
+        recommendations.append({
+            "recommendation_ref": "rec_" + hashlib.sha256(
+                (str(risk.get("risk_ref")) + "|" + category).encode("utf-8")
+            ).hexdigest()[:16],
+            "category": category,
+            "recommendation_text": text,
+            "rationale_text": rationale,
+            "triggered_by_risk_ref": risk["risk_ref"],
+            "evidence_refs": refs,
+            "confidence": risk.get("confidence", "medium"),
+            "requires_user_decision": True,
+            "execution_status": "not_executed",
+            "read_only": True,
+        })
+    return recommendations
+
+
 def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
     """Return deterministic risks, evidence and coverage from a complete forecast."""
     facts = validate_forecast_input(forecast)
@@ -569,7 +625,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
         },
         "risks": risks,
         "trends": [],
-        "recommendations": [],
+        "recommendations": _build_recommendations(risks),
         "evidence": evidence,
         "read_only": True,
         "persisted": False,

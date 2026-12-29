@@ -240,3 +240,33 @@ def test_provider_sanitizer_preserves_allowlisted_intelligence_contract_fields()
     assert result["risks"][0]["explanation_text"]
     assert result["evidence"][0]["evidence_ref"]
     assert all("Private label" not in str(item) for item in result["evidence"])
+
+
+
+def test_recommendations_are_deterministic_linked_and_never_executable():
+    day = TODAY + timedelta(days=1)
+    source = _forecast(
+        funding_shortfall=True,
+        lowest_projected_safe_to_spend="-250.00",
+        lowest_projected_after_minimum_buffer="-750.00",
+        minimum_buffer_breached=True,
+    )
+    first = analyze_forecast_intelligence(source)
+    second = analyze_forecast_intelligence(deepcopy(source))
+    assert first["recommendations"] == second["recommendations"]
+    evidence_refs = {item["evidence_ref"] for item in first["evidence"]}
+    risk_refs = {item["risk_ref"] for item in first["risks"]}
+    assert first["recommendations"]
+    for item in first["recommendations"]:
+        assert item["triggered_by_risk_ref"] in risk_refs
+        assert item["evidence_refs"]
+        assert set(item["evidence_refs"]).issubset(evidence_refs)
+        assert item["requires_user_decision"] is True
+        assert item["execution_status"] == "not_executed"
+        assert item["read_only"] is True
+        assert not any(word in item["recommendation_text"].lower() for word in ("transfer", "pay now", "borrow", "liquidate", "invest"))
+
+
+def test_recommendations_suppressed_when_no_risk_has_evidence():
+    result = analyze_forecast_intelligence(_forecast())
+    assert result["recommendations"] == []

@@ -533,3 +533,113 @@ def test_cash_flow_forecast_tool_rejects_invalid_horizon(client):
             )
     finally:
         db.close()
+
+
+
+def test_forecast_intelligence_tool_is_role_gated_bounded_deterministic_and_read_only():
+    import json
+    from app.models.transaction import Transaction
+    from app.models.recurring import RecurringTransaction
+
+    db, ctx = _owner_context()
+    try:
+        before = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        arguments = {
+            "horizon_days": 30,
+            "include_trends": True,
+            "include_recommendations": True,
+        }
+        first = execute_assistant_tool(
+            db, ctx, tool_name="get_forecast_intelligence",
+            arguments=arguments, today=date(2026, 12, 28),
+        )
+        second = execute_assistant_tool(
+            db, ctx, tool_name="get_forecast_intelligence",
+            arguments=arguments, today=date(2026, 12, 28),
+        )
+        after = (db.query(Transaction).count(), db.query(RecurringTransaction).count())
+        assert first == second
+        assert first["schema_version"] == "forecast_intelligence.v1"
+        assert first["read_only"] is True
+        assert first["persisted"] is False
+        assert len(json.dumps(first, separators=(",", ":"), ensure_ascii=False).encode("utf-8")) <= 12000
+        evidence_refs = {item["evidence_ref"] for item in first["evidence"]}
+        risk_refs = {item["risk_ref"] for item in first["risks"]}
+        for item in first["recommendations"]:
+            assert item["triggered_by_risk_ref"] in risk_refs
+            assert set(item["evidence_refs"]).issubset(evidence_refs)
+            assert item["execution_status"] == "not_executed"
+        assert before == after
+    finally:
+        db.close()
+    assert "get_forecast_intelligence" not in {
+        item["name"] for item in tool_catalog_for_role("viewer")
+    }
+    assert "get_forecast_intelligence" not in {
+        item["name"] for item in tool_catalog_for_role("member")
+    }
+
+
+def test_forecast_intelligence_tool_rejects_unknown_arguments(client):
+    db, ctx = _owner_context()
+    try:
+        with pytest.raises(ValueError, match="Invalid assistant tool arguments"):
+            execute_assistant_tool(
+                db, ctx, tool_name="get_forecast_intelligence",
+                arguments={"horizon_days": 30, "minimum_risk_amount": "1"},
+                today=date(2026, 12, 28),
+            )
+    finally:
+        db.close()
+
+
+
+def test_forecast_intelligence_payload_budget_prunes_orphaned_recommendations_and_evidence():
+    import json
+    from app.services.assistant_tools import _bounded_forecast_intelligence
+
+    risks = []
+    evidence = []
+    recommendations = []
+    for index in range(120):
+        risk_ref = f"risk_{index}"
+        evidence_ref = f"ev_{index}"
+        risks.append({
+            "risk_ref": risk_ref,
+            "rule_code": "DATED_OUTFLOW_PRESSURE_V1",
+            "severity": "info",
+            "evidence_refs": [evidence_ref],
+            "title": "Multiple scheduled outflows fall on the same date",
+            "explanation_text": "A long but deterministic explanation " * 8,
+        })
+        evidence.append({
+            "evidence_ref": evidence_ref,
+            "evidence_type": "forecast_event",
+            "measure": "scheduled_outflow",
+            "value": "100.00",
+            "currency": "NGN",
+        })
+        recommendations.append({
+            "recommendation_ref": f"rec_{index}",
+            "triggered_by_risk_ref": risk_ref,
+            "evidence_refs": [evidence_ref],
+            "recommendation_text": "Consider reviewing the schedule.",
+        })
+    payload = {
+        "schema_version": "forecast_intelligence.v1",
+        "summary": {"summary_text": "Forecast evaluated.", "event_count": 120},
+        "risks": risks,
+        "evidence": evidence,
+        "recommendations": recommendations,
+        "coverage": {"status": "partial", "limitations": ["possible_duplicate_modelling"]},
+        "read_only": True,
+        "persisted": False,
+    }
+    bounded = _bounded_forecast_intelligence(payload)
+    encoded = json.dumps(bounded, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    assert len(encoded) <= 12000
+    risk_refs = {item["risk_ref"] for item in bounded["risks"]}
+    evidence_refs = {item["evidence_ref"] for item in bounded["evidence"]}
+    assert all(item["triggered_by_risk_ref"] in risk_refs for item in bounded["recommendations"])
+    assert all(set(item["evidence_refs"]).issubset(evidence_refs) for item in bounded["risks"])
+    assert bounded["truncation"]["truncated"] is True

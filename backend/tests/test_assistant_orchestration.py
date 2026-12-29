@@ -916,3 +916,71 @@ def test_cash_flow_forecast_fallback_distinguishes_cash_and_safe_to_spend():
     assert "Opening projected cash: NGN 2000000.00" in answer
     assert "Opening Safe-to-Spend: NGN 1500000.00" in answer
     assert "Undated expected-income run-rate excluded" in answer
+
+
+
+@pytest.mark.parametrize(
+    ("message", "horizon"),
+    [
+        ("Explain my forecast intelligence and risks for the next 7 days", 7),
+        ("What funding gaps should I watch in my next 30 days forecast?", 30),
+        ("Give me cash-flow recommendations for the next 90 days", 90),
+    ],
+)
+def test_forecast_intelligence_questions_route_to_evidence_tool(message, horizon):
+    assert _route_financial_intent(message, "owner") == [
+        ("get_forecast_intelligence", {
+            "horizon_days": horizon,
+            "include_trends": True,
+            "include_recommendations": True,
+        })
+    ]
+
+
+def test_forecast_intelligence_is_not_routed_to_non_owner_roles():
+    assert _route_financial_intent(
+        "Explain my forecast intelligence and risks for the next 30 days", "member"
+    ) == []
+
+
+def test_forecast_intelligence_fallback_uses_only_linked_returned_evidence():
+    from app.services.assistant_runtime import _forecast_intelligence_fallback
+
+    answer = _forecast_intelligence_fallback([{
+        "schema_version": "forecast_intelligence.v1",
+        "source_engine": "IPILE_cash_flow_forecast_engine",
+        "as_of": "2026-12-29",
+        "horizon_days": 30,
+        "horizon_end": "2027-01-28",
+        "currency": "NGN",
+        "summary": {"summary_text": "1 cash-flow risk finding identified."},
+        "coverage": {"status": "partial", "limitations": ["possible_duplicate_modelling"], "overlap_warnings": []},
+        "risks": [{
+            "risk_ref": "risk_123",
+            "severity": "critical",
+            "title": "Projected Safe-to-Spend falls below zero",
+            "explanation_text": "The forecast indicates a negative projection.",
+            "start_date": "2026-12-29",
+            "affected_amount": "250.00",
+            "currency": "NGN",
+            "evidence_refs": ["ev_123"],
+        }],
+        "recommendations": [{
+            "recommendation_text": "Consider reviewing discretionary outflows.",
+            "triggered_by_risk_ref": "risk_123",
+            "evidence_refs": ["ev_123"],
+        }],
+        "evidence": [{
+            "evidence_ref": "ev_123",
+            "measure": "lowest_projected_safe_to_spend",
+            "value": "-250.00",
+            "currency": "NGN",
+            "effective_date": None,
+        }],
+        "read_only": True,
+        "persisted": False,
+    }])
+    assert answer is not None
+    assert "NGN 250.00" in answer
+    assert "ev_123" in answer
+    assert "requires your decision" in answer

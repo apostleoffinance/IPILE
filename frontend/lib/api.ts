@@ -233,6 +233,75 @@ export type CashFlowForecast = {
   persisted: boolean;
 };
 
+
+export type ForecastIntelligenceEvidence = {
+  evidence_ref: string;
+  source_engine: string;
+  source_field: string;
+  value: string;
+  currency: string;
+  measure: string;
+  effective_date: string | null;
+  evidence_type: string;
+  projection_status: string;
+};
+export type ForecastIntelligenceRisk = {
+  risk_ref: string;
+  rule_code: string;
+  category: string;
+  severity: string;
+  status: string;
+  title: string;
+  explanation_text: string;
+  start_date: string | null;
+  end_date: string | null;
+  affected_amount: string | null;
+  currency: string;
+  evidence_refs: string[];
+  confidence: string;
+  confidence_reasons: string[];
+};
+export type ForecastIntelligenceRecommendation = {
+  recommendation_ref: string;
+  category: string;
+  recommendation_text: string;
+  rationale_text: string;
+  triggered_by_risk_ref: string;
+  evidence_refs: string[];
+  confidence: string;
+  requires_user_decision: true;
+  execution_status: "not_executed";
+  read_only: true;
+};
+export type ForecastIntelligence = {
+  schema_version: string;
+  source_engine: string;
+  as_of: string;
+  currency: string;
+  horizon_days: number;
+  horizon_end: string;
+  summary: {
+    status: string;
+    summary_text: string;
+    funding_shortfall: boolean;
+    minimum_buffer_breached: boolean;
+    event_count: number;
+  };
+  coverage: {
+    status: string;
+    limitations: string[];
+    excluded_foreign_currency_contributions: Record<string, string>;
+    overlap_warnings: string[];
+    coverage_note?: string | null;
+  };
+  risks: ForecastIntelligenceRisk[];
+  trends: unknown[];
+  recommendations: ForecastIntelligenceRecommendation[];
+  evidence: ForecastIntelligenceEvidence[];
+  read_only: true;
+  persisted: false;
+};
+
 export type AllocationLine = {
   id: string;
   rule_id: string | null;
@@ -1310,6 +1379,11 @@ export function getSafeToSpend() {
 
 export function getCashFlowForecast(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
   return request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`);
+}
+
+
+export function getForecastIntelligence(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
+  return request<ForecastIntelligence>(`/api/v1/cash-flow/forecast/intelligence?horizon_days=${horizonDays}`);
 }
 
 export function runPurchaseCheck(body: { amount: string; category_id?: string; account_id?: string }) {

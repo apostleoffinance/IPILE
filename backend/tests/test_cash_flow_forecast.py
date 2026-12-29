@@ -326,3 +326,36 @@ def test_private_forecast_analysis_input_keeps_events_beyond_public_api_cap(clie
     assert intelligence["summary"]["event_count"] == private["event_count"]
     assert intelligence["read_only"] is True
     assert intelligence["persisted"] is False
+
+
+
+def test_forecast_intelligence_api_is_read_only_and_rejects_unsupported_horizon(client: TestClient):
+    register(client, "forecast-intelligence-api-owner@example.com")
+    before = (
+        len(client.get("/api/v1/transactions").json()),
+        len(client.get("/api/v1/recurring").json()),
+        len(client.get("/api/v1/obligations").json()),
+    )
+    response = client.get("/api/v1/cash-flow/forecast/intelligence?horizon_days=30")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["schema_version"] == "forecast_intelligence.v1"
+    assert body["read_only"] is True
+    assert body["persisted"] is False
+    evidence_refs = {item["evidence_ref"] for item in body["evidence"]}
+    risk_refs = {item["risk_ref"] for item in body["risks"]}
+    for risk in body["risks"]:
+        assert set(risk["evidence_refs"]).issubset(evidence_refs)
+    for recommendation in body["recommendations"]:
+        assert recommendation["triggered_by_risk_ref"] in risk_refs
+        assert set(recommendation["evidence_refs"]).issubset(evidence_refs)
+        assert recommendation["execution_status"] == "not_executed"
+    after = (
+        len(client.get("/api/v1/transactions").json()),
+        len(client.get("/api/v1/recurring").json()),
+        len(client.get("/api/v1/obligations").json()),
+    )
+    assert before == after
+
+    unsupported = client.get("/api/v1/cash-flow/forecast/intelligence?horizon_days=45")
+    assert unsupported.status_code == 422
