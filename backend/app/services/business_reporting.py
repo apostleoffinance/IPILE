@@ -51,6 +51,8 @@ def business_cash_flow(
     operating_net = quantize_money(operating_in - operating_out)
     financing_net = quantize_money(capital_in - owner_out)
     current_cash = account_balance(db, business)
+    household = db.get(Household, business.household_id)
+    currency = household.base_currency if household else "NGN"
     return {
         "business_id": str(business.id),
         "business_name": business.name,
