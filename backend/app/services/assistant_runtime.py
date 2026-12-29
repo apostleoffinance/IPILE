@@ -308,7 +308,7 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
         if role not in {"owner", "partner"}:
             return []
         horizon = 90
-        match = re.search(r"\b(7|30|90|180|365)[ -]?(?:day|days)\b", text)
+        match = re.search(r"\b(7|30|60|90|180|365)[ -]?(?:day|days)\b", text)
         if match:
             horizon = int(match.group(1))
         elif re.search(r"\b(?:next|coming) week\b", text):
@@ -332,7 +332,7 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
         if role not in {"owner", "partner"}:
             return [("get_financial_intelligence", {})]
         horizon = 90
-        match = re.search(r"\b(7|30|90|180|365)[ -]?(?:day|days)\b", text)
+        match = re.search(r"\b(7|30|60|90|180|365)[ -]?(?:day|days)\b", text)
         if match:
             horizon = int(match.group(1))
         elif re.search(r"\b(?:next|coming) week\b", text):
