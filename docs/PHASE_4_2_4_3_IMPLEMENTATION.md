@@ -101,7 +101,7 @@ Forecast alerts are deduplicated by household, rule, entity and period. Stale al
 
 ### 3.2 Cash-flow deterioration
 
-The monitoring engine compares the last three complete calendar months of shared, cleared/reconciled transactions in the household reporting currency. It creates a warning only when net cash flow declines in both month-to-month comparisons and the latest complete month is negative.
+The monitoring engine compares the last three complete calendar months of shared, cleared/reconciled transactions in the household base currency. It creates a warning only when net cash flow declines in both month-to-month comparisons and the latest complete month is negative. Every month must contain at least one eligible, verified base-currency transaction; missing transaction coverage is not interpreted as a zero-value month and does not clear an existing alert.
 
 Transfers and personal transactions are excluded. Transactions without a verified conversion into the household base currency are not mixed into the comparison.
 
