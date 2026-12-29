@@ -254,7 +254,11 @@ def post_transaction(
                 status_code=422,
                 detail="Business capital contributions must use a household-currency account.",
             )
-        if source.id == vault.id or source.business_id is not None:
+        if (
+            source.id == vault.id
+            or source.type == "business"
+            or source.business_id is not None
+        ):
             raise HTTPException(
                 status_code=400,
                 detail=(
@@ -286,7 +290,11 @@ def post_transaction(
                 status_code=422,
                 detail="Business withdrawals must use a household-currency account.",
             )
-        if destination.id == vault.id or destination.business_id is not None:
+        if (
+            destination.id == vault.id
+            or destination.type == "business"
+            or destination.business_id is not None
+        ):
             raise HTTPException(
                 status_code=400,
                 detail="Withdraw to a household-owned account, not another business account.",
@@ -327,7 +335,13 @@ def post_transaction(
             status="cleared",
         )
     else:
-        if selected_account is not None and selected_account.business_id != business.id:
+        if (
+            selected_account is not None
+            and (
+                selected_account.business_id != business.id
+                or selected_account.access_scope != "shared"
+            )
+        ):
             raise HTTPException(
                 status_code=422,
                 detail="Business expenses and payroll must use an account linked to this business.",
