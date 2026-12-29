@@ -86,7 +86,7 @@ def test_bank_sync_history_persists_counts_and_scopes_to_household(
     response = client.post(f"/api/v1/bank-connections/{connection_id}/sync")
     assert response.status_code == 200, response.text
     run = response.json()["sync_run"]
-    assert run["status"] == "succeeded"
+    assert run["status"] == "partial"
     assert run["fetched_count"] == 6
     assert run["staged_count"] == 3
     assert run["duplicate_count"] == 1
@@ -121,7 +121,9 @@ def test_failed_bank_sync_can_be_retried_safely(
         calls["count"] += 1
         if calls["count"] == 1:
             raise MonoAPIError("provider unavailable")
-        return _fake_reconciliation_session(db, connection, account)
+        row = _fake_reconciliation_session(db, connection, account)
+        row.rejected_rows = 0
+        return row
 
     monkeypatch.setattr(api, "create_mono_session", flaky_sync)
     failed = client.post(f"/api/v1/bank-connections/{connection_id}/sync")
