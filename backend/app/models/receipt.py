@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -21,6 +21,12 @@ class ReceiptDocument(Base):
     )
     account_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("accounts.id", ondelete="RESTRICT"), index=True
+    )
+    document_type: Mapped[str] = mapped_column(String(20), default="receipt", server_default="receipt")
+    document_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    obligation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("obligations.id", ondelete="SET NULL"), nullable=True
     )
     transaction_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True, unique=True
