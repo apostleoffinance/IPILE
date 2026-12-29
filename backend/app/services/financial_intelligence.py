@@ -147,6 +147,7 @@ def run_cash_flow_deterioration_alerts(
         .all()
     )
     totals = {start.strftime("%Y-%m"): Decimal("0.00") for start, _ in month_ranges}
+    observations = {key: 0 for key in totals}
     inflows = {"income", "refund", "withdrawal"}
     outflows = {"expense", "giving", "debt_payment", "investment", "capital_contribution"}
     for row in rows:
@@ -158,8 +159,10 @@ def run_cash_flow_deterioration_alerts(
         except (CurrencyError, ValueError, TypeError, InvalidOperation):
             continue
         totals[key] += amount if row.type in inflows else -amount
+        observations[key] += 1
     values = [quantize_money(totals[start.strftime("%Y-%m")]) for start, _ in month_ranges]
-    triggered = values[0] > values[1] > values[2] and values[2] < 0
+    coverage_complete = all(observations.values())
+    triggered = coverage_complete and values[0] > values[1] > values[2] and values[2] < 0
     entity_id = uuid5(household.id, "ipile:cash-flow-deterioration")
     period_key = month_ranges[-1][0].strftime("%Y-%m")
     active_keys: set[tuple[str, UUID, str]] = set()
@@ -180,12 +183,19 @@ def run_cash_flow_deterioration_alerts(
             related_entity_id=entity_id,
             period_key=period_key,
         )
-    resolved = _resolve_inactive_alerts(
-        db, household.id, {"cash_flow_deterioration"}, active_keys
+    # Missing transaction coverage is not a zero-value month and must not
+    # clear a previously observed signal.
+    resolved = (
+        _resolve_inactive_alerts(
+            db, household.id, {"cash_flow_deterioration"}, active_keys
+        )
+        if coverage_complete else 0
     )
     return {
         "evaluated_months": [start.strftime("%Y-%m") for start, _ in month_ranges],
         "net_cash_flow": [format_money(value) for value in values],
+        "observations": [observations[start.strftime("%Y-%m")] for start, _ in month_ranges],
+        "coverage_complete": coverage_complete,
         "alert_triggered": triggered,
         "alerts_resolved": resolved,
     }
@@ -265,7 +275,8 @@ def run_forecast_monitoring(
             continue
         alert_type, default_severity = mapped
         entity_id = uuid5(household.id, f"ipile:{risk['rule_code']}")
-        period_key = f"{today.isoformat()}:30d:{risk['rule_code']}"
+        week = today.isocalendar()
+        period_key = f"{week.year}-W{week.week:02d}:30d:{risk['rule_code']}"
         active_keys.add((alert_type, entity_id, period_key))
         amount = risk.get("affected_amount")
         amount_text = (
@@ -290,7 +301,8 @@ def run_forecast_monitoring(
     minimum_buffer = Decimal(str(forecast["safe_to_spend_context"]["minimum_buffer"]))
     low_balance_type = "forecast_low_balance"
     low_balance_id = uuid5(household.id, "ipile:forecast-low-balance")
-    low_balance_period = f"{today.isoformat()}:30d"
+    week = today.isocalendar()
+    low_balance_period = f"{week.year}-W{week.week:02d}:30d"
     if lowest_cash < 0 or (minimum_buffer > 0 and lowest_cash < minimum_buffer):
         active_keys.add((low_balance_type, low_balance_id, low_balance_period))
         created += int(_upsert_open_alert(
@@ -371,7 +383,7 @@ def _period_cash_flow_totals(
     for row in rows:
         try:
             amount = quantize_money(transaction_amount_in_base(row, household.base_currency))
-        except (ValueError, TypeError):
+        except (CurrencyError, ValueError, TypeError, InvalidOperation):
             continue
         if row.type in {"income", "refund", "withdrawal"}:
             income += amount
