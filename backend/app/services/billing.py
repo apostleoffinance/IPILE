@@ -915,10 +915,12 @@ def process_paystack_event(
                     event.status = "rejected"
                     db.add(event)
                     return True
-                subscription.status = "active"
+                subscription.status = (
+                    "canceling" if subscription.cancel_at_period_end else "active"
+                )
                 if household:
                     household.plan = subscription.plan
-                    household.billing_status = "active"
+                    household.billing_status = subscription.status
                     db.add(household)
             elif event_type in {"invoice.payment_failed"}:
                 if subscription.status in {"canceled", "expired"}:
