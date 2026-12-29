@@ -76,7 +76,15 @@ def create_checkout(
         db.refresh(payment)
     except ValueError as exc:
         db.commit()
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        detail = str(exc)
+        error_status = (
+            409
+            if "already has a Family subscription" in detail
+            else 422
+            if "uses another base currency" in detail
+            else 503
+        )
+        raise HTTPException(status_code=error_status, detail=detail) from exc
     return BillingCheckoutOut(
         reference=payment.reference,
         authorization_url=payment.authorization_url,
@@ -122,7 +130,9 @@ def cancel_subscription(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(ctx.household)
-    return billing_snapshot(ctx.household, db)
+    snapshot = billing_snapshot(ctx.household, db)
+    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    return snapshot
 
 
 @router.post("/webhook", status_code=status.HTTP_202_ACCEPTED)
