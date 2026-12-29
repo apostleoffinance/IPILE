@@ -249,7 +249,11 @@ def run_budget_pace_alerts(db: Session, household: Household, *, today: date) ->
     resolved = _resolve_inactive_alerts(
         db, household.id, {"budget_pace"}, active_keys
     )
-    return {"budgets_evaluated": len(budgets), "alerts_created": created, "alerts_resolved": resolved}
+    return {
+        "budgets_evaluated": len(budgets),
+        "alerts_created": created,
+        "alerts_resolved": resolved,
+    }
 
 
 def run_forecast_monitoring(
@@ -312,7 +316,8 @@ def run_forecast_monitoring(
             body=(
                 f"Projected liquid cash reaches {format_money(lowest_cash)} "
                 f"{household.base_currency} within 30 days, below the configured "
-                f"reserve of {format_money(minimum_buffer)}. This is a projection, not a payment instruction."
+                f"reserve of {format_money(minimum_buffer)}. This is a projection, "
+                "not a payment instruction."
             ),
             related_entity_type="household_cash_flow",
             related_entity_id=low_balance_id,
@@ -385,7 +390,9 @@ def _period_cash_flow_totals(
             continue
         if row.type in {"income", "refund", "withdrawal"}:
             income += amount
-        elif row.type in {"expense", "giving", "debt_payment", "investment", "capital_contribution"}:
+        elif row.type in {
+            "expense", "giving", "debt_payment", "investment", "capital_contribution"
+        }:
             outflows += amount
     return quantize_money(income), quantize_money(outflows), quantize_money(income - outflows)
 
