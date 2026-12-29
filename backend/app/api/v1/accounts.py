@@ -71,6 +71,16 @@ def create_account(
         raise HTTPException(status_code=403, detail="Insufficient permissions.")
     if payload.type not in ACCOUNT_TYPES:
         raise HTTPException(status_code=400, detail="Invalid account type.")
+    if payload.business_id and payload.access_scope != "shared":
+        raise HTTPException(
+            status_code=422,
+            detail="Business-linked accounts must use shared household visibility.",
+        )
+    if payload.type == "business" and payload.access_scope != "shared":
+        raise HTTPException(
+            status_code=422,
+            detail="Business cash accounts must use shared household visibility.",
+        )
     if payload.business_id:
         business = (
             db.query(Business)
@@ -99,7 +109,11 @@ def create_account(
     except CurrencyError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     opening = Decimal(payload.current_balance)
-    include_sts = False if payload.type == "business" else payload.include_in_safe_to_spend
+    include_sts = (
+        False
+        if payload.type == "business" or payload.business_id is not None
+        else payload.include_in_safe_to_spend
+    )
     account = Account(
         household_id=ctx.household.id, name=payload.name, type=payload.type,
         currency=currency, institution=payload.institution,
@@ -155,6 +169,8 @@ def update_account(
         raise HTTPException(status_code=403, detail="Insufficient permissions.")
     else:
         updates = payload.model_dump(exclude_unset=True)
+    if account.type == "business" or account.business_id is not None:
+        updates["include_in_safe_to_spend"] = False
     for key, value in updates.items():
         setattr(account, key, value)
     db.add(account)
