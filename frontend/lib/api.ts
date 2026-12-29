@@ -2103,6 +2103,10 @@ export function recordContribution(id: string, body: {
 export type ReceiptDocument = {
   id: string;
   account_id: string;
+  document_type: "receipt" | "invoice";
+  document_reference: string | null;
+  due_date: string | null;
+  obligation_id: string | null;
   filename: string | null;
   media_type: string;
   status: string;
@@ -2123,10 +2127,11 @@ export function getReceipts() {
   return request<ReceiptDocument[]>("/api/v1/receipts");
 }
 
-export function previewReceipt(accountId: string, file: File) {
+export function previewReceipt(accountId: string, file: File, documentType: "auto" | "receipt" | "invoice" = "auto") {
   const body = new FormData();
   body.set("account_id", accountId);
   body.set("file", file);
+  body.set("document_type", documentType);
   return request<ReceiptDocument>("/api/v1/receipts/preview", { method: "POST", body });
 }
 
@@ -2135,6 +2140,8 @@ export function correctReceipt(id: string, body: {
   date?: string;
   merchant?: string | null;
   currency?: string;
+  document_reference?: string | null;
+  due_date?: string | null;
 }) {
   return request<ReceiptDocument>(`/api/v1/receipts/${id}`, {
     method: "PATCH",
@@ -2144,6 +2151,10 @@ export function correctReceipt(id: string, body: {
 
 export function approveReceipt(id: string) {
   return request<ReceiptDocument>(`/api/v1/receipts/${id}/approve`, { method: "POST" });
+}
+
+export function recordInvoicePayable(id: string) {
+  return request<ReceiptDocument>(`/api/v1/receipts/${id}/record-payable`, { method: "POST" });
 }
 
 export function rejectReceipt(id: string) {
