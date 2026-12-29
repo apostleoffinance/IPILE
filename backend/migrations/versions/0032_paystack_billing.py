@@ -63,6 +63,11 @@ def upgrade() -> None:
     )
     op.create_index("ix_billing_payments_household_id", "billing_payments", ["household_id"])
     op.create_index("ix_billing_payments_user_id", "billing_payments", ["user_id"])
+    op.create_index(
+        "ix_billing_payments_subscription_code",
+        "billing_payments",
+        ["subscription_code"],
+    )
 
     op.create_table(
         "billing_subscriptions",
@@ -136,6 +141,7 @@ def downgrade() -> None:
     op.drop_table("billing_events")
     op.drop_index("ix_billing_subscriptions_customer_plan", table_name="billing_subscriptions")
     op.drop_table("billing_subscriptions")
+    op.drop_index("ix_billing_payments_subscription_code", table_name="billing_payments")
     op.drop_index("ix_billing_payments_user_id", table_name="billing_payments")
     op.drop_index("ix_billing_payments_household_id", table_name="billing_payments")
     op.drop_table("billing_payments")
