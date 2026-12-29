@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     cookie_samesite: str = "lax"
     seed_on_start: bool = True
     paystack_billing_enabled: bool = False
+    paystack_webhook_secret: str = ""
     paystack_secret_key: str = ""
     paystack_callback_url: str = ""
     paystack_family_plan_code: str = ""
@@ -237,6 +238,10 @@ class Settings(BaseSettings):
         if self.paystack_billing_enabled and not self.paystack_billing_configured:
             problems.append(
                 "PAYSTACK_BILLING_ENABLED requires all Paystack credentials and plan settings"
+            )
+        if self.paystack_billing_enabled and not self.paystack_webhook_secret.strip():
+            problems.append(
+                "PAYSTACK_WEBHOOK_SECRET is required when paid billing is enabled in production"
             )
 
         paystack_values = (
