@@ -68,7 +68,7 @@ def get_cash_flow_forecast(
 def get_cash_flow_forecast_intelligence(
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
-    horizon_days: Literal[7, 30, 90, 180, 365] = Query(default=90),
+    horizon_days: Literal[7, 30, 60, 90, 180, 365] = Query(default=90),
 ):
     """Return on-demand deterministic forecast intelligence; never writes financial records."""
     try:
