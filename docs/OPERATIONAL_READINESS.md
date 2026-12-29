@@ -303,6 +303,8 @@ Render production request logs returned no entries for `/health` or `/health/liv
 
 
 
+## 10. Business expansion and production scale gate (2026-12-29)
+
 ### Direct provider revalidation — 2026-12-29
 
 A read-only Neon inspection of project `ipile` (`rough-wave-86185521`, AWS `us-east-2`, PostgreSQL 18) found:
@@ -319,7 +321,7 @@ The new Phase 7/8 migrations `0031_business_reporting_indexes` and `0032_paystac
 
 **Backup/restore remains a hard NO-GO:** the current Neon project has no automatic snapshot schedule, only six-hour history retention, no current manual snapshot, and no measured current-schema restore evidence. Enabling scheduled backups, increasing retention/snapshot capacity or changing branch protection may require a Neon plan change and can affect cost; obtain the account owner's approval before making provider-side changes.
 
-## 10. Business expansion and production scale gate (2026-12-29)
+
 
 The Phase 7/8 expansion adds multi-business consolidated cash-flow reporting, income-source expectation-versus-actual reporting, strict household/business account separation, business activity audit events and additional reporting indexes. See `docs/PHASE_7_8_EXPANSION.md`.
 
