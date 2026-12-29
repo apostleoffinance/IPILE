@@ -683,20 +683,30 @@ def process_paystack_event(
                 .with_for_update()
                 .first()
             )
-        if (
+        if subscription is None and event_type == "subscription.create" and customer_code:
+            candidate = (
+                db.query(BillingSubscription)
+                .filter(BillingSubscription.customer_code == str(customer_code))
+                .with_for_update()
+                .first()
+            )
+            if candidate is not None and (
+                candidate.subscription_code is None
+                or candidate.subscription_code == str(subscription_code or "")
+            ):
+                subscription = candidate
+        elif (
             subscription is None
             and not subscription_code
             and event_type not in {"charge.dispute.create", "refund.processed"}
+            and customer_code
         ):
-            customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
-            customer_code = customer.get("customer_code")
-            if customer_code:
-                subscription = (
-                    db.query(BillingSubscription)
-                    .filter(BillingSubscription.customer_code == str(customer_code))
-                    .with_for_update()
-                    .first()
-                )
+            subscription = (
+                db.query(BillingSubscription)
+                .filter(BillingSubscription.customer_code == str(customer_code))
+                .with_for_update()
+                .first()
+            )
         if subscription is None and event_type == "subscription.create":
             customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
             email = str(customer.get("email") or "").strip().lower()
