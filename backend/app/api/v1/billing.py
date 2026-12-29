@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -189,6 +190,16 @@ async def billing_webhook(
     try:
         processed = process_paystack_event(db, payload, raw_body, settings)
         db.commit()
+        if processed is None:
+            # A signed charge can arrive before its subscription.create event.
+            # Keep the event pending and ask Paystack to retry instead of losing it.
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "status": "retry",
+                    "detail": "Subscription linkage is not available yet; retry this webhook.",
+                },
+            )
     except IntegrityError:
         db.rollback()
         # Concurrent retries may race on the unique provider event key. The
