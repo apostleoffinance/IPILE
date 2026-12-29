@@ -118,6 +118,7 @@ def _sync_run_out(row: BankSyncRun) -> dict:
         "staged_count": row.staged_count,
         "duplicate_count": row.duplicate_count,
         "rejected_count": row.rejected_count,
+        "rejected_count": row.rejected_count,
         "error_code": row.error_code,
         "error_message": row.error_message,
         "started_at": row.started_at.isoformat() if row.started_at else None,
@@ -169,7 +170,7 @@ def _perform_sync(
         run.fetched_count = session.total_rows + session.duplicate_rows
         run.staged_count = session.total_rows
         run.duplicate_count = session.duplicate_rows
-        run.rejected_count = 0
+        run.rejected_count = session.rejected_rows
         run.status = "succeeded"
         run.error_code = run.error_message = None
         run.completed_at = now
