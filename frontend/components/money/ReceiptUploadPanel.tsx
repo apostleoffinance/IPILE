@@ -91,7 +91,7 @@ export function ReceiptUploadPanel({ accounts }: { accounts: Account[] }) {
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {(["merchant", "date", "amount", "currency", "document_reference", "due_date"] as const).map((field) => <label key={field} className="text-sm capitalize">{field}
-                <input type={field === "date" ? "date" : "text"} inputMode={field === "amount" ? "decimal" : undefined} disabled={!pending} className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2" value={values[field]} onChange={(event) => setCorrections((current) => ({ ...current, [receipt.id]: { ...values, [field]: field === "currency" ? event.target.value.toUpperCase() : event.target.value } }))} />
+                <input type={field === "date" || field === "due_date" ? "date" : "text"} inputMode={field === "amount" ? "decimal" : undefined} disabled={!pending} className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2" value={values[field]} onChange={(event) => setCorrections((current) => ({ ...current, [receipt.id]: { ...values, [field]: field === "currency" ? event.target.value.toUpperCase() : event.target.value } }))} />
               </label>)}
             </div>
             {receipt.extracted.warnings?.length ? <ul className="list-disc pl-5 text-xs text-muted">{receipt.extracted.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
