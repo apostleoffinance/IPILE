@@ -63,6 +63,7 @@ class ReconciliationSession(Base):
     balance_difference: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     total_rows: Mapped[int] = mapped_column(default=0, server_default="0")
     duplicate_rows: Mapped[int] = mapped_column(default=0, server_default="0")
+    rejected_rows: Mapped[int] = mapped_column(default=0, server_default="0")
     matched_count: Mapped[int] = mapped_column(default=0, server_default="0")
     suggested_count: Mapped[int] = mapped_column(default=0, server_default="0")
     unmatched_count: Mapped[int] = mapped_column(default=0, server_default="0")
