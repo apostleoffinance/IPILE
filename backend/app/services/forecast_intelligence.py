@@ -48,8 +48,8 @@ class ForecastIntelligenceInputError(ValueError):
 
 
 def _money(value: Any, field: str, *, non_negative: bool = False) -> Decimal:
-    if isinstance(value, bool) or value is None:
-        raise ForecastIntelligenceInputError(f"{field} must be a decimal amount.")
+    if not isinstance(value, str):
+        raise ForecastIntelligenceInputError(f"{field} must be a decimal string.")
     try:
         parsed = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError) as exc:
@@ -58,7 +58,10 @@ def _money(value: Any, field: str, *, non_negative: bool = False) -> Decimal:
         raise ForecastIntelligenceInputError(f"{field} must be finite.")
     if non_negative and parsed < 0:
         raise ForecastIntelligenceInputError(f"{field} cannot be negative.")
-    return parsed.quantize(Decimal("0.01"))
+    quantized = parsed.quantize(Decimal("0.01"))
+    if parsed != quantized:
+        raise ForecastIntelligenceInputError(f"{field} must have at most two decimal places.")
+    return quantized
 
 
 def _date(value: Any, field: str) -> date:
@@ -264,7 +267,7 @@ def _risk(
     stable_material = "|".join((rule_code, start_date or "", end_date or "", *sorted(evidence_refs)))
     risk_id = f"risk_{hashlib.sha256(stable_material.encode('utf-8')).hexdigest()[:16]}"
     return {
-        "risk_id": risk_id,
+        "risk_ref": risk_id,
         "rule_code": rule_code,
         "category": category,
         "severity": severity,
