@@ -6,7 +6,7 @@ Provide a deterministic, read-only household cash-flow forecast that distinguish
 
 ## API
 
-- `GET /api/v1/cash-flow/forecast?horizon_days=7|30|90|180|365`
+- `GET /api/v1/cash-flow/forecast?horizon_days=7|30|60|90|180|365`
 - Owner/partner household roles only.
 - Uses the authenticated household context; callers cannot supply household IDs.
 - No database writes or schema migration.

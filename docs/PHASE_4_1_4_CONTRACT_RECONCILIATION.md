@@ -10,7 +10,7 @@ The Phase 4.1.4 specification is directionally sound, but its proposed interface
 
 The most consequential findings are:
 
-1. The forecast service accepts only the five supported horizons (7, 30, 90, 180, 365), while the HTTP query validator currently accepts any integer from 1 through 365 before the service rejects unsupported values.
+1. The forecast service accepts only the six supported horizons (7, 30, 60, 90, 180, 365), while the HTTP query validator currently accepts any integer from 1 through 365 before the service rejects unsupported values.
 2. The forecast service constructs all dated events and daily projections internally, but its returned `timeline` is capped at 500 entries. The assistant tool then applies a second cap of 12.
 3. The privacy sanitizer removes generic `description` fields and keys ending in `_description`, `_note`, or `_memo`. The assistant's sanitized forecast therefore does not preserve the API's timeline `description` value.
 4. The forecast payload contains projected monthly rollups, not historical actual monthly observations. Those rollups alone cannot support historical trend claims.
@@ -175,9 +175,9 @@ Coverage must not be expressed as a percentage because the engine does not provi
 
 The endpoint is `GET /api/v1/cash-flow/forecast`, owner/partner only, using the authenticated household context. The caller cannot supply a household identifier.
 
-Current endpoint query validation is `ge=1, le=365`, but the service supports only `{7, 30, 90, 180, 365}`. As a result, values such as 14 pass the query validator and then fail in the service as a 400 response.
+Current endpoint query validation is `ge=1, le=365`, but the service supports only `{7, 30, 60, 90, 180, 365}`. As a result, values such as 14 pass the query validator and then fail in the service as a 400 response.
 
-**Reconciled contract:** the intelligence tool and future API contract should accept only the five supported horizon values. A follow-up API hardening change should make the HTTP query schema reflect the same enum; that change is not part of this documentation-only reconciliation commit.
+**Reconciled contract:** the intelligence tool and future API contract should accept only the six supported horizon values. A follow-up API hardening change should make the HTTP query schema reflect the same enum; that change is not part of this documentation-only reconciliation commit.
 
 The Pydantic response model is `CashFlowForecastOut`. Its money fields use `MoneySigned`, which parses signed decimal values and serializes to two-decimal strings. The frontend mirrors this shape in `CashFlowForecast`, `CashFlowForecastEvent` and `CashFlowForecastMonth` in `frontend/lib/api.ts`.
 

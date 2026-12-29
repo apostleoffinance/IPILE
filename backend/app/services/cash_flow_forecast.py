@@ -218,8 +218,8 @@ def _build_cash_flow_forecast_result(
     Undated expected-income run-rates and monthly reserve rules are reported as
     excluded assumptions rather than assigned fabricated payment dates.
     """
-    if horizon_days not in {7, 30, 90, 180, 365}:
-        raise ValueError("horizon_days must be one of 7, 30, 90, 180, or 365.")
+    if horizon_days not in {7, 30, 60, 90, 180, 365}:
+        raise ValueError("horizon_days must be one of 7, 30, 60, 90, 180, or 365.")
     today = today or date.today()
     end = today + timedelta(days=horizon_days)
     accounts = _accounts(db, household.id)

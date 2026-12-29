@@ -71,7 +71,7 @@ Required forecast facts (validate presence and types; do not silently coerce mal
 |---|---|---|
 | `currency` | Household base currency | Preserve exactly; never combine currencies |
 | `as_of` | Forecast calculation date | ISO date |
-| `horizon_days` | Forecast horizon | One of 7, 30, 90, 180, 365 |
+| `horizon_days` | Forecast horizon | One of 7, 30, 60, 90, 180, 365 |
 | `opening_cash` | Starting liquid cash | Decimal string |
 | `opening_safe_to_spend` | Starting current Safe-to-Spend | Decimal string |
 | `projected_closing_cash` | End-of-horizon projected cash | Decimal string |
@@ -302,7 +302,7 @@ Add a fixed allowlisted, owner/partner-only read-only tool (proposed name: `get_
 }
 ```
 
-- `horizon_days` must be one of 7, 30, 90, 180, 365.
+- `horizon_days` must be one of 7, 30, 60, 90, 180, 365.
 - Boolean fields default to true and reject unknown arguments.
 - No household ID, member ID, account ID, SQL, URL, free-form rule or arbitrary threshold argument.
 - Tool calls the full internal forecast and intelligence service, then applies provider-context size limits.

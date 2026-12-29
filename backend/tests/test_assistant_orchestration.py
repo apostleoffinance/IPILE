@@ -873,6 +873,7 @@ def test_scenario_month_end_rollover_is_calendar_correct():
     [
         ("Show my cash-flow forecast for the next 7 days", 7),
         ("Forecast my income and expenses for the next 30 days", 30),
+        ("Show my 60-day cash flow forecast", 60),
         ("Show my 90-day cash flow forecast", 90),
         ("Project my cash position for the next year", 365),
     ],
@@ -924,6 +925,7 @@ def test_cash_flow_forecast_fallback_distinguishes_cash_and_safe_to_spend():
     [
         ("Explain my forecast intelligence and risks for the next 7 days", 7),
         ("What funding gaps should I watch in my next 30 days forecast?", 30),
+        ("Explain my forecast risks for the next 60 days", 60),
         ("Give me cash-flow recommendations for the next 90 days", 90),
     ],
 )

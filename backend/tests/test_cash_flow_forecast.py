@@ -111,7 +111,7 @@ def test_cash_flow_forecast_includes_empty_months_and_buffer_adjustment(client: 
 
 
 
-@pytest.mark.parametrize("horizon_days", [7, 30, 90, 180, 365])
+@pytest.mark.parametrize("horizon_days", [7, 30, 60, 90, 180, 365])
 def test_cash_flow_forecast_supports_all_product_horizons(
     client: TestClient, horizon_days: int
 ):

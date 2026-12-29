@@ -88,6 +88,14 @@ def _forecast(events=None, **overrides):
     return base
 
 
+def test_accepts_60_day_forecast_horizon():
+    horizon_end = TODAY + timedelta(days=60)
+    source = _forecast(horizon_days=60, horizon_end=horizon_end.isoformat())
+    result = analyze_forecast_intelligence(source)
+    assert result["horizon_days"] == 60
+    assert result["horizon_end"] == horizon_end.isoformat()
+
+
 def test_analysis_is_deterministic_and_read_only():
     source = _forecast()
     first = analyze_forecast_intelligence(source)

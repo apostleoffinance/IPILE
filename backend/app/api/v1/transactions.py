@@ -333,7 +333,7 @@ def _create_transaction(
         from app.services.financial_intelligence import run_financial_intelligence
         from app.services.notifications import sync_notifications_from_alerts
 
-        run_financial_intelligence(db, ctx.household)
+        run_financial_intelligence(db, ctx.household, include_forecast=True)
         sync_notifications_from_alerts(db, ctx.household.id)
     write_audit(
         db,
@@ -466,7 +466,7 @@ def update_transaction(
         from app.services.financial_intelligence import run_financial_intelligence
         from app.services.notifications import sync_notifications_from_alerts
 
-        run_financial_intelligence(db, ctx.household)
+        run_financial_intelligence(db, ctx.household, include_forecast=True)
         sync_notifications_from_alerts(db, ctx.household.id)
     write_audit(
         db,
@@ -518,7 +518,7 @@ def void_transaction(
         from app.services.financial_intelligence import run_financial_intelligence
         from app.services.notifications import sync_notifications_from_alerts
 
-        run_financial_intelligence(db, ctx.household)
+        run_financial_intelligence(db, ctx.household, include_forecast=True)
         sync_notifications_from_alerts(db, ctx.household.id)
     write_audit(
         db,

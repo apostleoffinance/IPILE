@@ -1377,12 +1377,12 @@ export function getSafeToSpend() {
   return request<SafeToSpendSnapshot>("/api/v1/safe-to-spend");
 }
 
-export function getCashFlowForecast(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
+export function getCashFlowForecast(horizonDays: 7 | 30 | 60 | 90 | 180 | 365 = 90) {
   return request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`);
 }
 
 
-export function getForecastIntelligence(horizonDays: 7 | 30 | 90 | 180 | 365 = 90) {
+export function getForecastIntelligence(horizonDays: 7 | 30 | 60 | 90 | 180 | 365 = 90) {
   return request<ForecastIntelligence>(`/api/v1/cash-flow/forecast/intelligence?horizon_days=${horizonDays}`);
 }
 
@@ -1955,7 +1955,7 @@ export const api = {
     const query = params.toString() ? `?${params.toString()}` : "";
     return request<CashFlow>(`/api/v1/cash-flow${query}`);
   },
-  getCashFlowForecast: (horizonDays: 7 | 30 | 90 | 180 | 365 = 90) =>
+  getCashFlowForecast: (horizonDays: 7 | 30 | 60 | 90 | 180 | 365 = 90) =>
     request<CashFlowForecast>(`/api/v1/cash-flow/forecast?horizon_days=${horizonDays}`),
   givingSummary: () => request<GivingSummary>("/api/v1/giving/summary"),
   givingPolicies: () => request<GivingPolicy[]>("/api/v1/giving/policies"),
