@@ -2,7 +2,7 @@
 from __future__ import annotations  # noqa: I001
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from uuid import UUID, uuid5
 
@@ -155,14 +155,16 @@ def run_cash_flow_deterioration_alerts(
             continue
         try:
             amount = quantize_money(transaction_amount_in_base(row, household.base_currency))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, InvalidOperation):
             continue
         totals[key] += amount if row.type in inflows else -amount
     values = [quantize_money(totals[start.strftime("%Y-%m")]) for start, _ in month_ranges]
     triggered = values[0] > values[1] > values[2] and values[2] < 0
     entity_id = uuid5(household.id, "ipile:cash-flow-deterioration")
     period_key = month_ranges[-1][0].strftime("%Y-%m")
+    active_keys: set[tuple[str, UUID, str]] = set()
     if triggered:
+        active_keys.add(("cash_flow_deterioration", entity_id, period_key))
         _upsert_open_alert(
             db,
             household_id=household.id,
@@ -178,19 +180,14 @@ def run_cash_flow_deterioration_alerts(
             related_entity_id=entity_id,
             period_key=period_key,
         )
-    else:
-        from app.services.alerts import resolve_alert
-        resolve_alert(
-            db,
-            household_id=household.id,
-            alert_type="cash_flow_deterioration",
-            related_entity_id=entity_id,
-            period_key=period_key,
-        )
+    resolved = _resolve_inactive_alerts(
+        db, household.id, {"cash_flow_deterioration"}, active_keys
+    )
     return {
         "evaluated_months": [start.strftime("%Y-%m") for start, _ in month_ranges],
         "net_cash_flow": [format_money(value) for value in values],
         "alert_triggered": triggered,
+        "alerts_resolved": resolved,
     }
 
 
