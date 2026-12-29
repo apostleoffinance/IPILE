@@ -446,7 +446,12 @@ def _build_cash_flow_forecast_result(
     }
     # Preserve the complete generated event stream for internal analysis. Public
     # API and assistant projections continue to apply their existing caps.
-    analysis_input = {**forecast, "timeline": daily}
+    analysis_input = {
+        **forecast,
+        "timeline": daily,
+        "timeline_truncated": False,
+        "public_timeline_truncated": forecast["timeline_truncated"],
+    }
     return forecast, analysis_input
 
 
