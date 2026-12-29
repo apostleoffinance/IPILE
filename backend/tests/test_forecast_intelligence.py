@@ -34,7 +34,7 @@ def _event(day, kind, amount, *, source=None, safe_after="1000.00", cash_after="
         "cash_delta": f"{delta:.2f}",
         "projected_cash_after_event": cash_after,
         "projected_safe_to_spend_after_event": safe_after,
-        "projected_spendable_after_buffer": "500.00",
+        "projected_spendable_after_buffer": f"{Decimal(safe_after) - Decimal(500):.2f}",
         "funding_shortfall": Decimal(safe_after) < 0,
         "minimum_buffer_breached": Decimal(safe_after) < 500,
     }
