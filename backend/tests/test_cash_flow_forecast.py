@@ -271,3 +271,53 @@ def test_forecast_is_read_only_for_financial_rows_and_recurring_schedule(client:
     assert first.json()["read_only"] is True
     assert first.json()["persisted"] is False
     assert before == after
+
+
+
+def test_private_forecast_analysis_input_keeps_events_beyond_public_api_cap(client: TestClient):
+    from tests.conftest import TestingSessionLocal
+    from app.models.household import Household
+    from app.services.cash_flow_forecast import (
+        build_cash_flow_forecast,
+        build_cash_flow_forecast_analysis_input,
+    )
+
+    register(client, "forecast-private-analysis-input@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Complete timeline account", "type": "bank", "current_balance": "1000000.00"},
+    )
+    assert account.status_code == 201, account.text
+    for description in ("Daily expense A", "Daily expense B"):
+        response = client.post(
+            "/api/v1/recurring",
+            json={
+                "account_id": account.json()["id"],
+                "amount": "10.00",
+                "type": "expense",
+                "frequency": "daily",
+                "next_date": date.today().isoformat(),
+                "description": description,
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    db = TestingSessionLocal()
+    try:
+        household = db.query(Household).first()
+        assert household is not None
+        public = build_cash_flow_forecast(db, household, horizon_days=365, today=date.today())
+        private = build_cash_flow_forecast_analysis_input(
+            db, household, horizon_days=365, today=date.today()
+        )
+    finally:
+        db.close()
+
+    assert public["timeline_truncated"] is True
+    assert len(public["timeline"]) == 500
+    assert private["timeline_truncated"] is False
+    assert private["public_timeline_truncated"] is True
+    assert len(private["timeline"]) == private["event_count"]
+    assert len(private["timeline"]) > 500
+    assert private["read_only"] is True
+    assert private["persisted"] is False
