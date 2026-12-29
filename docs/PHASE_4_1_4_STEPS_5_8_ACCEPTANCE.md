@@ -35,6 +35,7 @@
 Run from the repository's backend directory:
 
 ```bash
+ruff check app tests
 pytest -q tests/test_forecast_intelligence.py tests/test_cash_flow_forecast.py
 pytest -q tests/test_assistant_tools.py tests/test_assistant_orchestration.py
 ```
@@ -47,7 +48,7 @@ Run from the frontend directory:
 
 ```bash
 npm run typecheck
-npm test -- --run
+npm test
 npm run build
 ```
 
