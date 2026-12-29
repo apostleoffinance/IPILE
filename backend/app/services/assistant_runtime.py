@@ -300,22 +300,22 @@ def _route_financial_intent(message: str, role: str, today: date | None = None) 
                 **schedule,
             })]
     intelligence_intent = re.search(
-        r"\\b(forecast intelligence|cash.flow risks?|funding gaps?|cash.flow recommendations?|"
-        r"what should i (?:watch|review|consider) in my forecast|explain (?:the )?(?:forecast )?risks?)\\b",
+        r"\b(forecast intelligence|cash.flow risks?|funding gaps?|cash.flow recommendations?|"
+        r"what should i (?:watch|review|consider) in my forecast|explain (?:the )?(?:forecast )?risks?)\b",
         text,
     )
     if intelligence_intent:
         if role not in {"owner", "partner"}:
             return []
         horizon = 90
-        match = re.search(r"\\b(7|30|90|180|365)[ -]?(?:day|days)\\b", text)
+        match = re.search(r"\b(7|30|90|180|365)[ -]?(?:day|days)\b", text)
         if match:
             horizon = int(match.group(1))
-        elif re.search(r"\\b(?:next|coming) week\\b", text):
+        elif re.search(r"\b(?:next|coming) week\b", text):
             horizon = 7
-        elif re.search(r"\\b(?:next|coming) month\\b", text):
+        elif re.search(r"\b(?:next|coming) month\b", text):
             horizon = 30
-        elif re.search(r"\\b(?:next|coming) year\\b", text):
+        elif re.search(r"\b(?:next|coming) year\b", text):
             horizon = 365
         return [("get_forecast_intelligence", {
             "horizon_days": horizon,
@@ -517,7 +517,7 @@ def _forecast_intelligence_fallback(tool_facts: list[dict[str, Any]]) -> str | N
             lines.append("Some lower-priority findings were omitted to keep the assistant payload within its safety limit.")
         if result.get("read_only") is not True or result.get("persisted") is not False:
             return None
-        return "\\n".join(lines)
+        return "\n".join(lines)
     return None
 
 
@@ -761,7 +761,7 @@ def orchestrate_assistant_message(
             # deterministic payload over a model paraphrase that might omit fields.
             intelligence_answer = _forecast_intelligence_fallback(verified_tool_facts)
             if intelligence_answer and re.search(
-                r"\\b(forecast intelligence|cash.flow risks?|funding gaps?|recommendations?|what should i)\\b",
+                r"\b(forecast intelligence|cash.flow risks?|funding gaps?|recommendations?|what should i)\b",
                 message,
                 re.IGNORECASE,
             ):
