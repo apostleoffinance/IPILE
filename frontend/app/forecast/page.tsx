@@ -21,7 +21,7 @@ export default function ForecastPage() {
   const [timeline, setTimeline] = useState<CashFlowForecast | null>(null);
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(true);
-  const [horizonDays, setHorizonDays] = useState<7 | 30 | 90 | 180 | 365>(90);
+  const [horizonDays, setHorizonDays] = useState<7 | 30 | 60 | 90 | 180 | 365>(90);
   const [intelligence, setIntelligence] = useState<ForecastIntelligence | null>(null);
   const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
   const [intelligenceLoading, setIntelligenceLoading] = useState(true);
@@ -113,7 +113,7 @@ export default function ForecastPage() {
                 {timeline ? <p className="text-xs text-muted">As of {timeline.as_of} · Through {timeline.horizon_end} · {timeline.event_count} dated events</p> : null}
               </div>
               <div className="flex flex-wrap gap-1" aria-label="Forecast horizon">
-                {([7, 30, 90, 180, 365] as const).map((days) => (
+                {([7, 30, 60, 90, 180, 365] as const).map((days) => (
                   <button
                     key={days}
                     type="button"
