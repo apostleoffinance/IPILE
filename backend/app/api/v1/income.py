@@ -63,7 +63,7 @@ def get_income_source_summary(
         .filter(
             Transaction.household_id == ctx.household.id,
             Transaction.type == "income",
-            Transaction.status == "cleared",
+            Transaction.status.in_(["cleared", "reconciled"]),
             Transaction.deleted_at.is_(None),
             Transaction.date >= start,
             Transaction.date <= end,
