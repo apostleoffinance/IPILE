@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -13,6 +13,7 @@ class ReceiptDocument(Base):
     __tablename__ = "receipt_documents"
     __table_args__ = (
         UniqueConstraint("household_id", "content_sha256", name="uq_receipt_household_content"),
+        CheckConstraint("document_type IN ('receipt', 'invoice')", name="ck_receipt_documents_document_type"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -21,6 +22,12 @@ class ReceiptDocument(Base):
     )
     account_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("accounts.id", ondelete="RESTRICT"), index=True
+    )
+    document_type: Mapped[str] = mapped_column(String(20), default="receipt", server_default="receipt")
+    document_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    obligation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("obligations.id", ondelete="SET NULL"), nullable=True
     )
     transaction_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True, unique=True

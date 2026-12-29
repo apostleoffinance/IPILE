@@ -1558,6 +1558,23 @@ export function payLiability(id: string, body: { account_id: string; amount: str
   });
 }
 
+export type WealthPerformance = {
+  currency: string; as_of: string; current_value: string; remaining_cost_basis: string;
+  invested_capital: string; unrealized_gain: string; realized_gain: string;
+  dividend_income: string; total_return: string; return_percent: string | null;
+  allocation: { type: string; value: string; weight_percent: string }[];
+  household_allocation: { type: string; value: string; weight_percent: string }[];
+  wealth_insights: { severity: string; code: string; title: string; explanation: string }[];
+  holdings: { id: string; name: string; type: string; institution: string | null; current_value: string; cost_basis: string; unrealized_gain: string; last_valued_at: string | null; valuation_history: { as_of: string; current_value: string; cost_basis: string; source: string }[] }[];
+  net_worth_history: { period_start: string; as_of: string; portfolio_value: string }[];
+  performance_method: string; read_only: true;
+};
+export const getWealthPerformance = () => request<WealthPerformance>("/api/v1/wealth/performance");
+export const recordInvestmentValuation = (id: string, body: { current_value: string; as_of: string; note?: string }) =>
+  request<{ investment_id: string; as_of: string; current_value: string; cost_basis: string; source: string; note: string | null }>(
+    "/api/v1/investments/" + id + "/valuation", { method: "POST", body: JSON.stringify(body) }
+  );
+
 export function getInvestments() {
   return request<HouseholdInvestment[]>("/api/v1/investments");
 }
@@ -2103,6 +2120,10 @@ export function recordContribution(id: string, body: {
 export type ReceiptDocument = {
   id: string;
   account_id: string;
+  document_type: "receipt" | "invoice";
+  document_reference: string | null;
+  due_date: string | null;
+  obligation_id: string | null;
   filename: string | null;
   media_type: string;
   status: string;
@@ -2123,10 +2144,11 @@ export function getReceipts() {
   return request<ReceiptDocument[]>("/api/v1/receipts");
 }
 
-export function previewReceipt(accountId: string, file: File) {
+export function previewReceipt(accountId: string, file: File, documentType: "auto" | "receipt" | "invoice" = "auto") {
   const body = new FormData();
   body.set("account_id", accountId);
   body.set("file", file);
+  body.set("document_type", documentType);
   return request<ReceiptDocument>("/api/v1/receipts/preview", { method: "POST", body });
 }
 
@@ -2135,6 +2157,8 @@ export function correctReceipt(id: string, body: {
   date?: string;
   merchant?: string | null;
   currency?: string;
+  document_reference?: string | null;
+  due_date?: string | null;
 }) {
   return request<ReceiptDocument>(`/api/v1/receipts/${id}`, {
     method: "PATCH",
@@ -2146,16 +2170,33 @@ export function approveReceipt(id: string) {
   return request<ReceiptDocument>(`/api/v1/receipts/${id}/approve`, { method: "POST" });
 }
 
+export function recordInvoicePayable(id: string) {
+  return request<ReceiptDocument>(`/api/v1/receipts/${id}/record-payable`, { method: "POST" });
+}
+
 export function rejectReceipt(id: string) {
   return request<ReceiptDocument>(`/api/v1/receipts/${id}/reject`, { method: "POST" });
 }
 
-export type BankConnection = { id: string; account_id: string; institution_name: string | null; masked_account_number: string | null; currency: string | null; status: string; data_status: string; last_error: string | null };
+export type BankConnection = {
+  id: string; account_id: string; provider: string; institution_name: string | null;
+  masked_account_number: string | null; currency: string | null; status: string;
+  data_status: string; provider_balance: string | null; provider_balance_as_of: string | null;
+  last_synced_at: string | null; last_error: string | null; created_at: string | null;
+};
+export type BankSyncRun = {
+  id: string; connection_id: string; reconciliation_session_id: string | null;
+  retry_of_id: string | null; trigger_type: string; status: string; attempt: number;
+  fetched_count: number; staged_count: number; duplicate_count: number; rejected_count: number;
+  error_code: string | null; error_message: string | null; started_at: string | null; completed_at: string | null;
+};
 export type ReconciliationItem = { id: string; date: string; amount: string; currency: string; type: string; merchant: string | null; description: string | null; status: string; match_reason: string | null; suggested_transaction: Transaction | null };
 export type ReconciliationSession = { id: string; account_id: string; source: string; status: string; total_rows: number; matched_count: number; suggested_count: number; unmatched_count: number; conflict_count: number; balance_difference: string | null; items?: ReconciliationItem[] };
 export const getBankConnections = () => request<BankConnection[]>("/api/v1/bank-connections");
-export const initiateBankConnection = (id: string) => request<{mono_url:string}>("/api/v1/bank-connections/initiate?account_id="+encodeURIComponent(id),{method:"POST"});
-export const syncBankConnection = (id: string) => request<{session_id:string}>("/api/v1/bank-connections/"+id+"/sync",{method:"POST"});
+export const initiateBankConnection = (id: string) => request<{connection: BankConnection; mono_url:string}>("/api/v1/bank-connections/initiate?account_id="+encodeURIComponent(id),{method:"POST"});
+export const syncBankConnection = (id: string) => request<{session_id:string; sync_run: BankSyncRun}>("/api/v1/bank-connections/"+id+"/sync",{method:"POST"});
+export const getBankSyncRuns = (id: string) => request<BankSyncRun[]>("/api/v1/bank-connections/"+id+"/sync-runs");
+export const retryBankSync = (id: string, runId: string) => request<{session_id:string; sync_run: BankSyncRun}>("/api/v1/bank-connections/"+id+"/sync-runs/"+runId+"/retry",{method:"POST"});
 export const disconnectBankConnection = (id: string) => request<BankConnection>("/api/v1/bank-connections/"+id+"/disconnect",{method:"POST"});
 export const reauthorizeBankConnection = (id: string) => request<{mono_url:string}>("/api/v1/bank-connections/"+id+"/reauthorize",{method:"POST"});
 export const getReconciliationSessions = () => request<ReconciliationSession[]>("/api/v1/reconciliation/sessions");

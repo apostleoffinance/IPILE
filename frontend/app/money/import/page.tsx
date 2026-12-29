@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
+import { BankConnectionsPanel } from "@/components/money/BankConnectionsPanel";
 import { AppShell } from "@/components/shared/AppShell";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -754,20 +755,7 @@ export default function ImportPage() {
           )}
 
 
-          {activeView === "connections" && (
-          <section className="space-y-3 rounded-xl border border-line bg-surface p-4" aria-labelledby="mono-connection-title">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Direct bank connection</p>
-                <h2 id="mono-connection-title" className="text-xl font-semibold">Connect with Mono</h2>
-                <p className="max-w-2xl text-sm text-muted">Connect a bank account directly when this service becomes available. Mono is not yet enabled for IPÌLẸ̀.</p>
-              </div>
-              <span className="rounded-full border border-line px-3 py-1 text-xs font-medium text-muted">Coming soon</span>
-            </div>
-            <p className="text-xs text-muted">We will introduce direct bank connectivity after the required regulatory and operational arrangements are in place. Your Gmail and document-upload options remain available in the meantime.</p>
-          </section>
-          )}
-
+          {activeView === "connections" && <BankConnectionsPanel accounts={accounts ?? []} />}
 
           {activeView === "imports" && (
           <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">

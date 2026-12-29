@@ -6,6 +6,7 @@ from app.models.audit import AuditLog
 from app.models.automation import Notification, SchedulerTick
 from app.models.banking import (
     BankConnection,
+    BankSyncRun,
     BankWebhookEvent,
     ReconciliationItem,
     ReconciliationSession,
@@ -32,13 +33,14 @@ from app.models.session import SessionToken
 from app.models.simulation import Simulation, SimulationRun
 from app.models.transaction import Transaction
 from app.models.user import User
-from app.models.wealth import Asset, Investment, InvestmentTransaction, Liability, NetWorthSnapshot
+from app.models.wealth import Asset, Investment, InvestmentTransaction, InvestmentValuationSnapshot, Liability, NetWorthSnapshot
 
 __all__ = [
     "Account",
     "AccountBalance",
     "AuditLog",
     "BankConnection",
+    "BankSyncRun",
     "BankWebhookEvent",
     "FinancialScore",
     "FinancialSnapshot",
@@ -75,6 +77,7 @@ __all__ = [
     "IdempotencyRecord",
     "Investment",
     "InvestmentTransaction",
+    "InvestmentValuationSnapshot",
     "Liability",
     "NetWorthSnapshot",
     "Notification",

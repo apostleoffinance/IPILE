@@ -67,3 +67,17 @@ def image_to_png(image: Image.Image) -> bytes:
     output = BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
+
+
+
+def test_invoice_parser_extracts_reference_and_due_date():
+    extracted = receipt_ocr._extract_fields(
+        "UTILITY SERVICES LTD\nTAX INVOICE\nInvoice No: INV-2026-041\n"
+        "Invoice Date: 2026-12-20\nPayment Due: 15/01/2027\n"
+        "Grand Total NGN 25,000.00",
+        0.93,
+    )
+    assert extracted["document_type"] == "invoice"
+    assert extracted["document_reference"] == "INV-2026-041"
+    assert extracted["due_date"] == "2027-01-15"
+    assert extracted["amount"] == "25000.00"

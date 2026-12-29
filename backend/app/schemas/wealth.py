@@ -111,6 +111,12 @@ class InvestmentTxCreate(BaseModel):
     account_id: UUID | None = None
 
 
+class InvestmentValuationIn(BaseModel):
+    current_value: MoneyAmount
+    as_of: Date
+    note: str | None = Field(default=None, max_length=300)
+
+
 class InvestmentTxOut(BaseModel):
     id: UUID
     investment_id: UUID
@@ -118,6 +124,8 @@ class InvestmentTxOut(BaseModel):
     amount: MoneyAmount
     type: str
     date: Date
+    cost_basis_released: MoneyAmount = "0.00"
+    realized_gain: MoneySigned = "0.00"
 
 
 class WealthBuckets(BaseModel):

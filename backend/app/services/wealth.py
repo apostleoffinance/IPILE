@@ -9,7 +9,7 @@ from app.models.account import Account
 from app.models.goal import Goal
 from app.models.household import Household
 from app.models.transaction import Transaction
-from app.models.wealth import Asset, Investment, InvestmentTransaction, Liability, NetWorthSnapshot
+from app.models.wealth import Asset, Investment, InvestmentTransaction, InvestmentValuationSnapshot, Liability, NetWorthSnapshot
 from app.money import format_money, quantize_money
 from app.schemas.wealth import (
     InvestmentOut,
@@ -34,7 +34,7 @@ from app.services.wealth_engine import (
     InvestmentSpec,
     LiabilitySpec,
     NetWorthResult,
-    apply_investment_tx,
+    apply_investment_tx_with_performance,
     apply_liability_payment,
     compute_net_worth,
 )
@@ -361,7 +361,63 @@ def create_investment(db: Session, household: Household, payload) -> Investment:
     )
     db.add(row)
     db.flush()
+    upsert_investment_valuation(
+        db, household, row, as_of=date.today(), source="opening",
+        note="Initial holding value",
+    )
     return row
+
+
+def upsert_investment_valuation(
+    db: Session,
+    household: Household,
+    investment: Investment,
+    *,
+    as_of: date,
+    source: str = "manual",
+    note: str | None = None,
+    current_value: Decimal | None = None,
+) -> InvestmentValuationSnapshot:
+    snapshot = db.query(InvestmentValuationSnapshot).filter(
+        InvestmentValuationSnapshot.household_id == household.id,
+        InvestmentValuationSnapshot.investment_id == investment.id,
+        InvestmentValuationSnapshot.as_of == as_of,
+    ).first()
+    if snapshot is None:
+        snapshot = InvestmentValuationSnapshot(
+            household_id=household.id, investment_id=investment.id, as_of=as_of
+        )
+    snapshot.current_value = quantize_money(
+        Decimal(str(current_value if current_value is not None else investment.current_value))
+    )
+    snapshot.cost_basis = quantize_money(Decimal(str(investment.cost_basis)))
+    snapshot.source = source
+    snapshot.note = note[:300] if note else None
+    db.add(snapshot)
+    db.flush()
+    return snapshot
+
+
+def record_investment_valuation(
+    db: Session,
+    household: Household,
+    investment: Investment,
+    *,
+    current_value: Decimal,
+    as_of: date,
+    note: str | None = None,
+) -> InvestmentValuationSnapshot:
+    if current_value < 0:
+        raise HTTPException(status_code=422, detail="Investment value cannot be negative.")
+    if as_of > date.today():
+        raise HTTPException(status_code=422, detail="Valuation date cannot be in the future.")
+    if as_of == date.today():
+        investment.current_value = quantize_money(current_value)
+        db.add(investment)
+    return upsert_investment_valuation(
+        db, household, investment, as_of=as_of, source="manual",
+        note=note, current_value=current_value,
+    )
 
 
 def record_investment_tx(
@@ -376,24 +432,31 @@ def record_investment_tx(
 ) -> InvestmentTransaction:
     if tx_type not in INVESTMENT_TX_TYPES:
         raise HTTPException(status_code=400, detail="Invalid investment transaction type.")
-    value, basis = apply_investment_tx(
-        Decimal(str(investment.current_value)),
-        Decimal(str(investment.cost_basis)),
-        tx_type,
-        amount,
-    )
+    account = _get_account(db, household.id, account_id) if account_id is not None else None
+    if tx_type == "dividend" and account is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Select a destination account for dividend income.",
+        )
+    if account is not None and account.currency != household.base_currency:
+        raise HTTPException(
+            status_code=422,
+            detail="Investment activity must use an account in the household base currency.",
+        )
+    try:
+        value, basis, basis_released, realised_gain = apply_investment_tx_with_performance(
+            Decimal(str(investment.current_value)),
+            Decimal(str(investment.cost_basis)),
+            tx_type,
+            amount,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     investment.current_value = value
     investment.cost_basis = basis
     db.add(investment)
     money_tx_id = None
-    account = None
-    if account_id is not None:
-        account = _get_account(db, household.id, account_id)
-        if account.currency != household.base_currency:
-            raise HTTPException(
-                status_code=422,
-                detail="Investment activity must use an account in the household base currency.",
-            )
+    if account is not None:
         effect_type = "investment" if tx_type == "buy" else None
         if tx_type == "sell":
             effect_type = "refund"
@@ -430,9 +493,15 @@ def record_investment_tx(
         type=tx_type,
         date=tx_date,
         transaction_id=money_tx_id,
+        cost_basis_released=basis_released,
+        realized_gain=realised_gain,
     )
     db.add(row)
     db.flush()
+    upsert_investment_valuation(
+        db, household, investment, as_of=date.today(), source="transaction",
+        note=f"{tx_type.title()} activity dated {tx_date.isoformat()}",
+    )
     return row
 
 
@@ -488,4 +557,230 @@ def serialize_investment_tx(row: InvestmentTransaction) -> InvestmentTxOut:
         amount=quantize_money(Decimal(str(row.amount))),
         type=row.type,
         date=row.date,
+        cost_basis_released=quantize_money(Decimal(str(row.cost_basis_released))),
+        realized_gain=quantize_money(Decimal(str(row.realized_gain))),
     )
+
+
+def serialize_wealth_performance(db: Session, household: Household) -> dict:
+    holdings = (
+        db.query(Investment)
+        .filter(
+            Investment.household_id == household.id,
+            Investment.deleted_at.is_(None),
+            Investment.status == "active",
+        )
+        .order_by(Investment.name)
+        .all()
+    )
+    transactions = (
+        db.query(InvestmentTransaction)
+        .filter(
+            InvestmentTransaction.household_id == household.id,
+            InvestmentTransaction.investment_id.in_([row.id for row in holdings]),
+        )
+        .all()
+    )
+    total_value = sum(
+        (quantize_money(Decimal(str(row.current_value))) for row in holdings),
+        Decimal("0.00"),
+    )
+    remaining_basis = sum(
+        (quantize_money(Decimal(str(row.cost_basis))) for row in holdings),
+        Decimal("0.00"),
+    )
+    released_basis = sum(
+        (quantize_money(Decimal(str(row.cost_basis_released))) for row in transactions),
+        Decimal("0.00"),
+    )
+    realised_gain = sum(
+        (quantize_money(Decimal(str(row.realized_gain))) for row in transactions),
+        Decimal("0.00"),
+    )
+    dividends = sum(
+        (quantize_money(Decimal(str(row.amount))) for row in transactions if row.type == "dividend"),
+        Decimal("0.00"),
+    )
+    unrealised_gain = quantize_money(total_value - remaining_basis)
+    total_return = quantize_money(unrealised_gain + realised_gain + dividends)
+    invested_capital = quantize_money(remaining_basis + released_basis)
+    return_pct = (
+        (total_return / invested_capital * Decimal("100")).quantize(Decimal("0.01"))
+        if invested_capital > 0 else None
+    )
+    allocation: dict[str, Decimal] = {}
+    for row in holdings:
+        allocation[row.type] = allocation.get(row.type, Decimal("0.00")) + quantize_money(
+            Decimal(str(row.current_value))
+        )
+    allocation_rows = [
+        {
+            "type": kind,
+            "value": format_money(value),
+            "weight_percent": format(
+                (value / total_value * Decimal("100")).quantize(Decimal("0.01"))
+                if total_value > 0 else Decimal("0.00"),
+                "f",
+            ),
+        }
+        for kind, value in sorted(allocation.items(), key=lambda item: item[1], reverse=True)
+    ]
+    history = (
+        db.query(NetWorthSnapshot)
+        .filter(NetWorthSnapshot.household_id == household.id)
+        .order_by(NetWorthSnapshot.period_start)
+        .limit(120)
+        .all()
+    )
+    valuation_rows = []
+    holding_weights: list[tuple[str, Decimal]] = []
+    stale_valuations = []
+    today = date.today()
+    for row in holdings:
+        snapshots = (
+            db.query(InvestmentValuationSnapshot)
+            .filter(
+                InvestmentValuationSnapshot.household_id == household.id,
+                InvestmentValuationSnapshot.investment_id == row.id,
+            )
+            .order_by(InvestmentValuationSnapshot.as_of.desc())
+            .limit(12)
+            .all()
+        )
+        latest = snapshots[0] if snapshots else None
+        current = quantize_money(Decimal(str(row.current_value)))
+        basis = quantize_money(Decimal(str(row.cost_basis)))
+        if total_value > 0:
+            holding_weights.append((row.name, current / total_value * Decimal("100")))
+        if latest is None or (today - latest.as_of).days > 90:
+            stale_valuations.append(row.name)
+        valuation_rows.append({
+            "id": str(row.id),
+            "name": row.name,
+            "type": row.type,
+            "institution": row.institution,
+            "current_value": format_money(current),
+            "cost_basis": format_money(basis),
+            "unrealized_gain": format_money(quantize_money(current - basis)),
+            "last_valued_at": latest.as_of.isoformat() if latest else None,
+            "valuation_history": [
+                {
+                    "as_of": item.as_of.isoformat(),
+                    "current_value": format_money(Decimal(str(item.current_value))),
+                    "cost_basis": format_money(Decimal(str(item.cost_basis))),
+                    "source": item.source,
+                }
+                for item in reversed(snapshots)
+            ],
+        })
+
+    household_result = household_net_worth(db, household)
+    household_buckets = {
+        "cash": household_result.assets.cash,
+        "savings": household_result.assets.savings,
+        "investments": household_result.assets.investments,
+        "business": household_result.assets.business,
+        "property": household_result.assets.property,
+        "vehicle": household_result.assets.vehicle,
+        "other": household_result.assets.other,
+    }
+    household_allocation = [
+        {
+            "type": kind,
+            "value": format_money(value),
+            "weight_percent": format(
+                (value / household_result.total_assets * Decimal("100")).quantize(Decimal("0.01"))
+                if household_result.total_assets > 0 else Decimal("0.00"),
+                "f",
+            ),
+        }
+        for kind, value in sorted(household_buckets.items(), key=lambda item: item[1], reverse=True)
+        if value > 0
+    ]
+    wealth_insights = []
+    largest_bucket = household_allocation[0] if household_allocation else None
+    if largest_bucket and Decimal(largest_bucket["weight_percent"]) >= Decimal("70"):
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "asset_class_concentration",
+            "title": "Household assets are concentrated in one category",
+            "explanation": (
+                f"{largest_bucket['type'].title()} represents {largest_bucket['weight_percent']}% "
+                "of recorded household assets. Consider whether this reflects your intended allocation."
+            ),
+        })
+    debt_ratio = (
+        household_result.total_liabilities / household_result.total_assets * Decimal("100")
+        if household_result.total_assets > 0 else None
+    )
+    if debt_ratio is not None and debt_ratio >= Decimal("50"):
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "high_debt_to_assets",
+            "title": "Liabilities are a substantial share of recorded assets",
+            "explanation": (
+                f"Recorded liabilities equal {debt_ratio.quantize(Decimal('0.01'))}% of household assets."
+            ),
+        })
+    if holding_weights:
+        largest_holding = max(holding_weights, key=lambda item: item[1])
+        if largest_holding[1] >= Decimal("40"):
+            wealth_insights.append({
+                "severity": "warning",
+                "code": "single_holding_concentration",
+                "title": "Investment portfolio has a concentrated holding",
+                "explanation": (
+                    f"{largest_holding[0]} represents "
+                    f"{largest_holding[1].quantize(Decimal('0.01'))}% of recorded investment value."
+                ),
+            })
+    if stale_valuations:
+        wealth_insights.append({
+            "severity": "info",
+            "code": "stale_investment_valuation",
+            "title": "Some investment valuations may be out of date",
+            "explanation": (
+                "Update the recorded value for: " + ", ".join(stale_valuations[:5])
+                + ". IPÌLẸ̀ does not fetch live market prices in this release."
+            ),
+        })
+    if total_return < 0:
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "negative_recorded_return",
+            "title": "Recorded investment return is negative",
+            "explanation": (
+                "Current recorded values and transaction history show a negative cumulative return. "
+                "This may exclude fees, taxes and unrecorded cash flows."
+            ),
+        })
+    return {
+        "currency": household.base_currency,
+        "as_of": date.today().isoformat(),
+        "current_value": format_money(total_value),
+        "remaining_cost_basis": format_money(remaining_basis),
+        "invested_capital": format_money(invested_capital),
+        "unrealized_gain": format_money(unrealised_gain),
+        "realized_gain": format_money(realised_gain),
+        "dividend_income": format_money(dividends),
+        "total_return": format_money(total_return),
+        "return_percent": format(return_pct, "f") if return_pct is not None else None,
+        "allocation": allocation_rows,
+        "household_allocation": household_allocation,
+        "wealth_insights": wealth_insights,
+        "holdings": valuation_rows,
+        "net_worth_history": [
+            {
+                "period_start": row.period_start.isoformat(),
+                "as_of": row.as_of.isoformat(),
+                "portfolio_value": format_money(Decimal(str(row.investments))),
+            }
+            for row in history
+        ],
+        "performance_method": (
+            "Simple accounting return using recorded cost basis, realised gains, "
+            "dividend income and manually updated valuations. Excludes fees, taxes, "
+            "unrecorded external cash flows and time-weighted return."
+        ),
+        "read_only": True,
+    }

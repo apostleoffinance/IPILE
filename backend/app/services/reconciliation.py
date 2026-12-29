@@ -114,6 +114,7 @@ def create_statement_session(db: Session, *, household_id: UUID, member_id: UUID
         suggest_match(db, item)
         db.add(item)
     session.duplicate_rows = duplicates
+    session.rejected_rows = rejected
     db.flush()
     refresh_summary(db, session)
     if opening_balance is not None and closing_balance is not None and all(x.type in {"income", "expense"} for x in rows):
@@ -135,14 +136,17 @@ def create_mono_session(db: Session, *, connection: BankConnection, account: Acc
         raw_rows.extend(rows)
         if not rows or not meta.get("next"):
             break
+        if page == 20:
+            raise ValueError("Bank transaction history exceeds the supported 20-page sync limit; narrow the provider date range or contact support.")
     session = ReconciliationSession(household_id=connection.household_id, account_id=account.id, created_by_member_id=connection.created_by_member_id, source="mono", status="review")
     db.add(session)
     db.flush()
-    dates, duplicates = [], 0
+    dates, duplicates, rejected = [], 0, 0
     seen_references: set[str] = set()
     for raw in raw_rows:
         reference, kind = str(raw.get("id") or raw.get("_id") or "").strip(), str(raw.get("type") or "").lower()
         if not reference or kind not in {"debit", "credit"}:
+            rejected += 1
             continue
         if reference in seen_references:
             duplicates += 1
@@ -153,6 +157,7 @@ def create_mono_session(db: Session, *, connection: BankConnection, account: Acc
             tx_date = parse_provider_date(str(raw.get("date") or ""))
             balance = minor_to_major(raw["balance"], currency, allow_nonpositive=True) if raw.get("balance") is not None else None
         except ValueError:
+            rejected += 1
             continue
         exists = db.query(ReconciliationItem.id).filter(ReconciliationItem.household_id == connection.household_id, ReconciliationItem.account_id == account.id, ReconciliationItem.source == "mono", ReconciliationItem.source_reference == reference).first()
         if exists:
@@ -164,6 +169,7 @@ def create_mono_session(db: Session, *, connection: BankConnection, account: Acc
         db.add(item)
         dates.append(tx_date)
     session.duplicate_rows = duplicates
+    session.rejected_rows = rejected
     if dates:
         session.statement_start, session.statement_end = min(dates), max(dates)
     db.flush()

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import HouseholdContext, get_db, require_roles
 from app.core.config import get_settings
 from app.models.account import Account
-from app.models.banking import BankConnection, BankWebhookEvent
+from app.models.banking import BankConnection, BankSyncRun, BankWebhookEvent
 from app.services.bank_security import (
     decrypt_provider_account_id,
     encrypt_provider_account_id,
@@ -105,39 +105,219 @@ def reauthorize(connection_id: UUID, ctx: HouseholdContext = Depends(require_rol
     return {"connection": _out(row), "mono_url": url}
 
 
-@router.post("/{connection_id}/sync")
-def sync(connection_id: UUID, ctx: HouseholdContext = Depends(require_roles("owner", "partner")), db: Session = Depends(get_db)):
+def _sync_run_out(row: BankSyncRun) -> dict:
+    return {
+        "id": str(row.id),
+        "connection_id": str(row.connection_id),
+        "reconciliation_session_id": str(row.reconciliation_session_id) if row.reconciliation_session_id else None,
+        "retry_of_id": str(row.retry_of_id) if row.retry_of_id else None,
+        "trigger_type": row.trigger_type,
+        "status": row.status,
+        "attempt": row.attempt,
+        "fetched_count": row.fetched_count,
+        "staged_count": row.staged_count,
+        "duplicate_count": row.duplicate_count,
+        "rejected_count": row.rejected_count,
+        "error_code": row.error_code,
+        "error_message": row.error_message,
+        "started_at": row.started_at.isoformat() if row.started_at else None,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
+
+
+def _perform_sync(
+    connection_id: UUID,
+    ctx: HouseholdContext,
+    db: Session,
+    *,
+    retry_of: BankSyncRun | None = None,
+) -> dict:
     _settings, client = _client()
-    row = db.query(BankConnection).filter(BankConnection.id == connection_id,
-        BankConnection.household_id == ctx.household.id, BankConnection.provider == "mono").with_for_update().first()
-    if row is None:
+    connection = db.query(BankConnection).filter(
+        BankConnection.id == connection_id,
+        BankConnection.household_id == ctx.household.id,
+        BankConnection.provider == "mono",
+    ).with_for_update().first()
+    if connection is None:
         client.close()
         raise HTTPException(status_code=404, detail="Bank connection not found.")
-    if row.status != "active" or row.data_status not in {"AVAILABLE", "PARTIAL"}:
+    if connection.status != "active" or connection.data_status not in {"AVAILABLE", "PARTIAL"}:
         client.close()
         raise HTTPException(status_code=409, detail="Bank transaction data is not available yet.")
-    account = _shared_account(db, ctx.household.id, row.account_id)
     try:
-        session = create_mono_session(db, connection=row, account=account, client=client)
+        account = _shared_account(db, ctx.household.id, connection.account_id)
+    except Exception:
+        client.close()
+        raise
+    attempt = (retry_of.attempt + 1) if retry_of else 1
+    if attempt > 3:
+        client.close()
+        raise HTTPException(status_code=409, detail="Maximum automatic retry attempts reached.")
+    run = BankSyncRun(
+        household_id=ctx.household.id,
+        connection_id=connection.id,
+        retry_of_id=retry_of.id if retry_of else None,
+        trigger_type="retry" if retry_of else "manual",
+        status="running",
+        attempt=attempt,
+    )
+    try:
+        db.add(run)
         db.commit()
-        db.refresh(session)
+        db.refresh(run)
+    except Exception:
+        db.rollback()
+        client.close()
+        raise
+    try:
+        session = create_mono_session(
+            db, connection=connection, account=account, client=client
+        )
+        now = datetime.now(UTC)
+        run.reconciliation_session_id = session.id
+        run.fetched_count = session.total_rows + session.duplicate_rows + session.rejected_rows
+        run.staged_count = session.total_rows
+        run.duplicate_count = session.duplicate_rows
+        run.rejected_count = session.rejected_rows
+        run.status = "partial" if session.rejected_rows else "succeeded"
+        run.error_code = "partial_provider_data" if session.rejected_rows else None
+        run.error_message = (
+            "Some provider rows were skipped because required transaction fields were missing or invalid."
+            if session.rejected_rows else None
+        )
+        run.completed_at = now
+        connection.last_synced_at = now
+        connection.last_error = run.error_message
+        db.add_all([run, connection])
+        db.commit()
+        db.refresh(run)
+        return {
+            "session_id": str(session.id),
+            "total_rows": session.total_rows,
+            "duplicate_rows": session.duplicate_rows,
+            "matched_count": session.matched_count,
+            "suggested_count": session.suggested_count,
+            "unmatched_count": session.unmatched_count,
+            "conflict_count": session.conflict_count,
+            "sync_run": _sync_run_out(run),
+        }
     except MonoReauthRequired as exc:
         db.rollback()
-        row = db.query(BankConnection).filter(BankConnection.id == connection_id, BankConnection.household_id == ctx.household.id).first()
-        if row:
-            row.status, row.last_error = "reauth_required", "The bank requires renewed customer authorisation."
-            db.add(row)
-            db.commit()
+        run = db.query(BankSyncRun).filter(BankSyncRun.id == run.id).first()
+        connection = db.query(BankConnection).filter(
+            BankConnection.id == connection_id,
+            BankConnection.household_id == ctx.household.id,
+        ).first()
+        if run:
+            run.status = "reauth_required"
+            run.error_code = "reauth_required"
+            run.error_message = "The bank requires renewed customer authorisation."
+            run.completed_at = datetime.now(UTC)
+            db.add(run)
+        if connection:
+            connection.status = "reauth_required"
+            connection.last_error = "The bank requires renewed customer authorisation."
+            db.add(connection)
+        db.commit()
         raise HTTPException(status_code=409, detail="Bank authorisation must be renewed.") from exc
     except (MonoAPIError, RuntimeError, ValueError) as exc:
         db.rollback()
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        run = db.query(BankSyncRun).filter(BankSyncRun.id == run.id).first()
+        connection = db.query(BankConnection).filter(
+            BankConnection.id == connection_id,
+            BankConnection.household_id == ctx.household.id,
+        ).first()
+        safe_message = (
+            "The bank provider request failed."
+            if isinstance(exc, MonoAPIError)
+            else "The provider returned transaction data that could not be processed safely."
+        )
+        if run:
+            run.status = "failed"
+            run.error_code = "provider_error" if isinstance(exc, MonoAPIError) else "invalid_provider_data"
+            run.error_message = safe_message
+            run.completed_at = datetime.now(UTC)
+            db.add(run)
+        if connection:
+            connection.last_error = safe_message
+            db.add(connection)
+        db.commit()
+        raise HTTPException(status_code=502, detail=safe_message) from exc
+    except Exception as exc:
+        db.rollback()
+        run = db.query(BankSyncRun).filter(BankSyncRun.id == run.id).first()
+        connection = db.query(BankConnection).filter(
+            BankConnection.id == connection_id,
+            BankConnection.household_id == ctx.household.id,
+        ).first()
+        if run:
+            run.status = "failed"
+            run.error_code = "internal_sync_error"
+            run.error_message = "The synchronization could not be completed. You can retry safely."
+            run.completed_at = datetime.now(UTC)
+            db.add(run)
+        if connection:
+            connection.last_error = "The synchronization could not be completed."
+            db.add(connection)
+        db.commit()
+        raise HTTPException(status_code=502, detail="The synchronization could not be completed. You can retry safely.") from exc
     finally:
         client.close()
-    return {"session_id": str(session.id), "total_rows": session.total_rows,
-        "duplicate_rows": session.duplicate_rows, "matched_count": session.matched_count,
-        "suggested_count": session.suggested_count, "unmatched_count": session.unmatched_count,
-        "conflict_count": session.conflict_count}
+
+
+@router.get("/{connection_id}/sync-runs", response_model=list[dict])
+def list_sync_runs(
+    connection_id: UUID,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    connection = db.query(BankConnection.id).filter(
+        BankConnection.id == connection_id,
+        BankConnection.household_id == ctx.household.id,
+    ).first()
+    if connection is None:
+        raise HTTPException(status_code=404, detail="Bank connection not found.")
+    rows = (
+        db.query(BankSyncRun)
+        .filter(
+            BankSyncRun.connection_id == connection_id,
+            BankSyncRun.household_id == ctx.household.id,
+        )
+        .order_by(BankSyncRun.started_at.desc())
+        .limit(50)
+        .all()
+    )
+    return [_sync_run_out(row) for row in rows]
+
+
+@router.post("/{connection_id}/sync")
+def sync(
+    connection_id: UUID,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    return _perform_sync(connection_id, ctx, db)
+
+
+@router.post("/{connection_id}/sync-runs/{run_id}/retry")
+def retry_sync(
+    connection_id: UUID,
+    run_id: UUID,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    previous = db.query(BankSyncRun).filter(
+        BankSyncRun.id == run_id,
+        BankSyncRun.connection_id == connection_id,
+        BankSyncRun.household_id == ctx.household.id,
+    ).first()
+    if previous is None:
+        raise HTTPException(status_code=404, detail="Synchronization run not found.")
+    if previous.status != "failed":
+        raise HTTPException(status_code=409, detail="Only failed synchronization runs can be retried.")
+    if previous.attempt >= 3:
+        raise HTTPException(status_code=409, detail="Maximum retry attempts reached.")
+    return _perform_sync(connection_id, ctx, db, retry_of=previous)
 
 
 @router.post("/{connection_id}/disconnect")

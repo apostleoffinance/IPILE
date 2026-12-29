@@ -39,3 +39,33 @@ Merged in PR #31 as commit `83e352452aca4228202db6d00eeb99183fa4ffa8`. Post-merg
 | Operational readiness | Backup/restore, monitoring, support, privacy and billing evidence | External operator evidence required |
 
 Production migrations and deployments are not authorized by this phase's code changes. The release decision remains NO-GO until the operational evidence in [OPERATIONAL_READINESS.md](OPERATIONAL_READINESS.md) is verified and signed off.
+
+
+## Product roadmap Phase 5 — IPÌLẸ̀ Connect (extension)
+
+**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181); CI and authenticated staging acceptance pending.
+
+- Existing Mono bank linking is now surfaced in the Connections UI.
+- Durable bank sync run history, row counts, partial/failure states and explicit bounded retry are added.
+- Provider pagination now fails visibly beyond the 20-page safety limit.
+- Invalid provider rows are counted instead of silently discarded.
+- Invoice OCR is distinguished from receipt OCR; reviewed invoices create one-time obligations rather than paid expense transactions.
+- Existing deterministic household-aware category suggestions now apply to imported statement rows and are included in import-job diagnostics.
+- Statement, provider-reference, receipt-content duplicate detection and manual reconciliation remain in place.
+- Migration `0030_connect_wealth_history` adds bank sync diagnostics and invoice metadata.
+
+## Product roadmap Phase 6 — Wealth and Investment Management (extension)
+
+**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181); CI and authenticated staging acceptance pending.
+
+- Existing savings goals, contributions, assets, liabilities and monthly net-worth snapshots remain in place.
+- Per-investment valuation snapshots and manual valuation updates are added.
+- Investment sales release proportional cost basis and report realised gains.
+- Dividends are recorded as cash income without increasing the investment's market value.
+- A portfolio performance endpoint reports cost basis, unrealised/realised gains, dividends, return and investment allocation.
+- Household allocation and wealth concentration/debt/stale-valuation observations are surfaced in the Wealth overview.
+- Historical valuation entries do not overwrite current holding values.
+
+See `docs/PHASE_5_6_IMPLEMENTATION.md` for architecture, API details, accounting boundaries, external prerequisites and the complete acceptance checklist.
+
+**Release gate:** do not mark either product phase complete until backend/frontend CI, PostgreSQL migration smoke, multi-household tests and authenticated staging provider/UI acceptance have passed. Mono staging credentials and test webhook delivery are required to prove live bank linking. No production migration or production deployment is included in this PR.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -145,7 +146,6 @@ def _extract_fields(text: str, confidence: float) -> dict:
     )
     receipt_date = None
     if date_match:
-        from datetime import datetime
         raw_date = date_match.group(1)
         for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%y"):
             try:
@@ -173,7 +173,40 @@ def _extract_fields(text: str, confidence: float) -> dict:
         "date": round(confidence, 3) if receipt_date else 0.0,
         "amount": round(confidence, 3) if amount else 0.0,
     }
+    invoice_match = re.search(
+        r"\b(?:invoice|inv\.?)\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9/-]{2,})",
+        normalised,
+        flags=re.IGNORECASE,
+    )
+    due_match = re.search(
+        r"\b(?:due date|payment due|pay by)\s*[:\-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+        normalised,
+        flags=re.IGNORECASE,
+    )
+    invoice_reference = invoice_match.group(1)[:120] if invoice_match else None
+    due_date = None
+    if due_match:
+        raw_due = due_match.group(1)
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%y"):
+            try:
+                due_date = datetime.strptime(raw_due, fmt).date().isoformat()
+                break
+            except ValueError:
+                continue
+    document_type = (
+        "invoice"
+        if re.search(r"\b(?:tax\s+invoice|invoice|amount\s+due|payment\s+due)\b", normalised, re.I)
+        else "receipt"
+    )
+    if document_type == "invoice" and not invoice_reference:
+        warnings.append("Invoice number could not be identified confidently.")
+    if document_type == "invoice" and not due_date:
+        warnings.append("Invoice due date was not identified; confirm it before recording a payable.")
+
     return {
+        "document_type": document_type,
+        "document_reference": invoice_reference,
+        "due_date": due_date,
         "merchant": merchant,
         "date": receipt_date,
         "amount": amount,

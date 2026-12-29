@@ -14,6 +14,7 @@ from app.services.balances import apply_transaction_effect
 from app.services.budgets import evaluate_budget_alerts
 from app.services.currencies import get_rate
 from app.services.import_adapters import ImportAdapter, ImportRow, get_adapter
+from app.services.transaction_intelligence import suggest_category
 
 
 def _category_id(db: Session, household_id: UUID, name: str | None) -> UUID | None:
@@ -55,6 +56,9 @@ def apply_import_rows(
     created_income = False
     skipped = 0
     errors: list[str] = []
+    category_suggestions = 0
+    uncategorized = 0
+    category_suggestion_details: list[dict] = []
     for row in rows:
         if _existing(db, household.id, row.external_id):
             skipped += 1
@@ -78,6 +82,19 @@ def apply_import_rows(
                     db, household.id, source_currency, household.base_currency, row.date
                 )
                 base_amount = (row.amount * rate).quantize(Decimal("0.01"))
+                category_name = row.category_name
+                category_suggestion = None
+                if not category_name:
+                    category_name, points, reason = suggest_category(
+                        db, household.id, row.description, row.merchant, row.type
+                    )
+                    if category_name:
+                        category_suggestion = {
+                            "external_id": row.external_id,
+                            "category_name": category_name,
+                            "confidence_points": points,
+                            "reason": reason,
+                        }
                 tx = Transaction(
                     household_id=household.id,
                     account_id=account.id,
@@ -89,7 +106,7 @@ def apply_import_rows(
                     exchange_rate_date=rate_date,
                     exchange_rate_source=rate_source,
                     type=row.type,
-                    category_id=_category_id(db, household.id, row.category_name),
+                    category_id=_category_id(db, household.id, category_name),
                     date=row.date,
                     merchant=row.merchant,
                     description=row.description,
@@ -110,6 +127,11 @@ def apply_import_rows(
                 db.add(account)
                 db.flush()
             created += 1
+            if category_suggestion:
+                category_suggestions += 1
+                category_suggestion_details.append(category_suggestion)
+            elif not row.category_name:
+                uncategorized += 1
             created_income = created_income or tx.type == "income"
         except IntegrityError as exc:
             # A competing import may have inserted the same provider/reference
@@ -145,7 +167,12 @@ def apply_import_rows(
         created_count=created,
         skipped_count=skipped,
         error_count=len(errors),
-        result={"errors": errors},
+        result={
+            "errors": errors,
+            "category_suggestions_applied": category_suggestions,
+            "uncategorized_rows": uncategorized,
+            "category_suggestion_details": category_suggestion_details,
+        },
     )
     db.add(job)
     db.flush()

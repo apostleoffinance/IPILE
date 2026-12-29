@@ -220,24 +220,45 @@ def compute_net_worth(
     )
 
 
+def apply_investment_tx_with_performance(
+    current_value: Decimal,
+    cost_basis: Decimal,
+    tx_type: str,
+    amount: Decimal,
+) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Return updated value, remaining basis, released basis and realised gain."""
+    amount = quantize_money(amount)
+    value = quantize_money(current_value)
+    basis = quantize_money(cost_basis)
+    if amount <= 0:
+        raise ValueError("Investment activity amount must be greater than zero.")
+    if tx_type == "buy":
+        return quantize_money(value + amount), quantize_money(basis + amount), Decimal("0.00"), Decimal("0.00")
+    if tx_type == "sell":
+        if amount > value:
+            raise ValueError("Sale proceeds cannot exceed the recorded holding value.")
+        released = quantize_money(basis * amount / value) if value > 0 else Decimal("0.00")
+        released = min(released, basis)
+        realised = quantize_money(amount - released)
+        return quantize_money(value - amount), quantize_money(basis - released), released, realised
+    if tx_type == "dividend":
+        # Dividends are cash income and must not inflate the holding valuation.
+        return value, basis, Decimal("0.00"), Decimal("0.00")
+    if tx_type == "adjustment":
+        return amount, basis, Decimal("0.00"), Decimal("0.00")
+    raise ValueError(f"Unsupported investment transaction type: {tx_type}")
+
+
 def apply_investment_tx(
     current_value: Decimal,
     cost_basis: Decimal,
     tx_type: str,
     amount: Decimal,
 ) -> tuple[Decimal, Decimal]:
-    amount = quantize_money(amount)
-    value = quantize_money(current_value)
-    basis = quantize_money(cost_basis)
-    if tx_type == "buy":
-        return quantize_money(value + amount), quantize_money(basis + amount)
-    if tx_type == "sell":
-        return quantize_money(max(Decimal("0.00"), value - amount)), basis
-    if tx_type == "dividend":
-        return quantize_money(value + amount), basis
-    if tx_type == "adjustment":
-        return amount, basis
-    raise ValueError(f"Unsupported investment transaction type: {tx_type}")
+    value, basis, _released, _realised = apply_investment_tx_with_performance(
+        current_value, cost_basis, tx_type, amount
+    )
+    return value, basis
 
 
 def apply_liability_payment(current_balance: Decimal, amount: Decimal) -> tuple[Decimal, str]:
