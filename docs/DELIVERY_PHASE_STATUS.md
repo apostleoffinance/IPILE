@@ -43,7 +43,7 @@ Production migrations and deployments are not authorized by this phase's code ch
 
 ## Product roadmap Phase 5 — IPÌLẸ̀ Connect (extension)
 
-**Implementation:** PR for `feat/phase-5-6-connect-and-wealth-management`; CI and authenticated staging acceptance pending.
+**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181); CI and authenticated staging acceptance pending.
 
 - Existing Mono bank linking is now surfaced in the Connections UI.
 - Durable bank sync run history, row counts, partial/failure states and explicit bounded retry are added.
@@ -56,7 +56,7 @@ Production migrations and deployments are not authorized by this phase's code ch
 
 ## Product roadmap Phase 6 — Wealth and Investment Management (extension)
 
-**Implementation:** same PR; CI and authenticated staging acceptance pending.
+**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181); CI and authenticated staging acceptance pending.
 
 - Existing savings goals, contributions, assets, liabilities and monthly net-worth snapshots remain in place.
 - Per-investment valuation snapshots and manual valuation updates are added.
