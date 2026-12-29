@@ -552,6 +552,7 @@ def _activate_recurring_charge(
         provider="paystack",
         reference=reference,
         provider_transaction_id=provider_id or None,
+        subscription_code=subscription_code or None,
         plan="family",
         amount=Decimal(PLANS["family"]["price_monthly"]),
         currency="NGN",
