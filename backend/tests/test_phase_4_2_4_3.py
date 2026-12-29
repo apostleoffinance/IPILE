@@ -7,13 +7,13 @@ from app.models.account import Account
 from app.models.alert import Alert
 from app.models.automation import Notification
 from app.models.household import Household
-from app.services.notifications import sync_notifications_from_alerts
 from app.services.financial_intelligence import (
     run_budget_pace_alerts,
     run_cash_flow_deterioration_alerts,
     run_forecast_monitoring,
     run_periodic_household_summaries,
 )
+from app.services.notifications import sync_notifications_from_alerts
 from tests.conftest import TestingSessionLocal, register
 
 
