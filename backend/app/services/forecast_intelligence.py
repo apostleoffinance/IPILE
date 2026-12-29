@@ -370,7 +370,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
             value=f'{facts["lowest_projected_safe_to_spend"]:.2f}',
             currency=currency,
             measure="lowest_projected_safe_to_spend",
-            effective_date=facts["horizon_end"].isoformat(),
+            effective_date=None,
             evidence_type="forecast_summary",
         ))
         refs = [ref]
