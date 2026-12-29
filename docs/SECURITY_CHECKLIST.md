@@ -40,6 +40,6 @@
 | Backups and disaster recovery | Operator runbook and isolated restore procedure exist | Provider backup policy and restore drill not evidenced |
 | Incident response | `docs/INCIDENT_RESPONSE.md` | Tabletop and named responders pending |
 | Load/performance | Read-only k6 profile at `ops/load/k6-staging-smoke.js` | Staging execution and measured results pending |
-| Billing/subscriptions | Pilot-only plan gate and explicit billing stub remain | No verified payment provider or subscription lifecycle; paid plans disabled |
+| Billing/subscriptions | Pilot-only plan gate and explicit billing stub remain | Paystack integration implemented; test/live credentials, sandbox acceptance and live cutover evidence pending; paid plans disabled |
 
 **Security sign-off:** not granted. Repository-level controls and tests do not replace independent security review, provider configuration evidence or a production incident/restore drill.
