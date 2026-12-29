@@ -24,7 +24,10 @@ from app.services.allocations import (
 from app.services.balances import apply_transaction_effect
 from app.services.budgets import evaluate_budget_alerts
 from app.services.currencies import get_rate
-from app.services.financial_intelligence import run_financial_intelligence
+from app.services.financial_intelligence import (
+    run_financial_intelligence,
+    run_periodic_household_summaries,
+)
 from app.services.funds import ensure_fund_account, record_contribution
 from app.services.notifications import sync_notifications_from_alerts
 from app.services.obligations import generate_occurrences
@@ -222,7 +225,9 @@ def run_income_recognized_chain(
     evaluate_budget_alerts(db, household.id)
     due = run_due_date_checks(db, household, today=today)
     sts = compute_safe_to_spend(db, household, today=today)
-    intelligence = run_financial_intelligence(db, household, today=today)
+    intelligence = run_financial_intelligence(
+        db, household, today=today, include_forecast=True
+    )
     notes = sync_notifications_from_alerts(db, household.id)
     return {
         "allocation_run_id": str(run.id),
@@ -241,11 +246,15 @@ def run_daily_chain(db: Session, household: Household, today: date | None = None
     evaluate_budget_alerts(db, household.id)
     due = run_due_date_checks(db, household, today=today)
     compute_safe_to_spend(db, household, today=today)
-    intelligence = run_financial_intelligence(db, household, today=today)
+    intelligence = run_financial_intelligence(
+        db, household, today=today, include_forecast=True
+    )
+    summaries = run_periodic_household_summaries(db, household, today=today)
     notes = sync_notifications_from_alerts(db, household.id)
     return {
         "due": due,
         "financial_intelligence": intelligence,
+        "periodic_summaries": summaries,
         "notifications_created": len(notes),
         "horizon": (today + timedelta(days=30)).isoformat(),
     }
