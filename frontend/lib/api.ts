@@ -79,6 +79,26 @@ export type IncomeSource = {
   is_active: boolean;
 };
 
+export type IncomeSourceSummary = {
+  period_start: string;
+  period_end: string;
+  currency: string;
+  expected_monthly_total: string;
+  actual_received_total: string;
+  unassigned_income: string;
+  sources: Array<{
+    source_id: string;
+    name: string;
+    type: string;
+    frequency: string;
+    active: boolean;
+    expected_monthly: string;
+    actual_received: string;
+    currency: string;
+  }>;
+  note: string;
+};
+
 export type Transaction = {
   id: string;
   account_id: string;
@@ -1922,6 +1942,7 @@ export const api = {
   }) => request<Account>(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => request<Category[]>("/api/v1/categories"),
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
+  incomeSourceSummary: () => request<IncomeSourceSummary>("/api/v1/income/sources/summary"),
   createIncomeSource: (
     body: { name: string; expected_amount: string; type?: string },
     idempotencyKey: string,
