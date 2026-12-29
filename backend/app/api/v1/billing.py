@@ -27,7 +27,7 @@ def get_billing(
     db: Session = Depends(get_db),
 ):
     snapshot = billing_snapshot(ctx.household, db)
-    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    snapshot["checkout_available"] = get_settings().paystack_checkout_enabled
     return snapshot
 
 
@@ -61,7 +61,7 @@ def post_billing_plan(
     db.commit()
     db.refresh(ctx.household)
     snapshot = billing_snapshot(ctx.household, db)
-    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    snapshot["checkout_available"] = get_settings().paystack_checkout_enabled
     return snapshot
 
 
@@ -131,7 +131,7 @@ def cancel_subscription(
     db.commit()
     db.refresh(ctx.household)
     snapshot = billing_snapshot(ctx.household, db)
-    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    snapshot["checkout_available"] = get_settings().paystack_checkout_enabled
     return snapshot
 
 
