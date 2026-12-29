@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     seed_on_start: bool = True
+    paystack_billing_enabled: bool = False
     paystack_secret_key: str = ""
     paystack_callback_url: str = ""
     paystack_family_plan_code: str = ""
@@ -60,12 +61,18 @@ class Settings(BaseSettings):
 
     @property
     def paystack_billing_configured(self) -> bool:
+        """Provider credentials are present; existing subscriptions can still be managed."""
         return all(value.strip() for value in (
             self.paystack_secret_key,
             self.paystack_callback_url,
             self.paystack_family_plan_code,
             self.billing_token_encryption_key,
         ))
+
+    @property
+    def paystack_checkout_enabled(self) -> bool:
+        """New paid checkout requires an explicit operator enablement switch."""
+        return self.paystack_billing_enabled and self.paystack_billing_configured
 
     @property
     def gmail_connect_configured(self) -> bool:
@@ -226,6 +233,11 @@ class Settings(BaseSettings):
                     "GMAIL_TOKEN_ENCRYPTION_KEY must be a valid URL-safe base64-encoded "
                     "32-byte Fernet key"
                 )
+
+        if self.paystack_billing_enabled and not self.paystack_billing_configured:
+            problems.append(
+                "PAYSTACK_BILLING_ENABLED requires all Paystack credentials and plan settings"
+            )
 
         paystack_values = (
             self.paystack_secret_key,
