@@ -756,12 +756,36 @@ def _activate_recurring_charge(
 
 
 
+def _paystack_event_matches_confirmed_payment(
+    payment: BillingPayment, data: dict[str, Any]
+) -> bool:
+    if str(data.get("status") or "").lower() != "success":
+        return False
+    try:
+        amount_kobo = int(data.get("amount") or 0)
+    except (TypeError, ValueError):
+        return False
+    if (
+        amount_kobo != int(payment.amount * 100)
+        or str(data.get("currency") or "").upper() != payment.currency.upper()
+    ):
+        return False
+    provider_id = str(data.get("id") or "")
+    if (
+        payment.provider_transaction_id
+        and provider_id
+        and payment.provider_transaction_id != provider_id
+    ):
+        return False
+    return True
+
+
 def process_paystack_event(
     db: Session,
     payload: dict[str, Any],
     raw_body: bytes,
     settings: Settings,
-) -> bool:
+) -> bool | None:
     event_type = str(payload.get("event") or "unknown")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     subscription_data = (
@@ -803,19 +827,24 @@ def process_paystack_event(
     existing = (
         db.query(BillingEvent)
         .filter(BillingEvent.provider_event_key == event_key)
+        .with_for_update()
         .first()
     )
-    if existing is not None:
+    if existing is not None and existing.status not in {"pending", "processing"}:
         return False
 
-    event = BillingEvent(
-        provider_event_key=event_key,
-        event_type=event_type,
-        reference=reference,
-        status="processed",
-    )
-    db.add(event)
-    db.flush()
+    if existing is not None:
+        event = existing
+        event.status = "processing"
+    else:
+        event = BillingEvent(
+            provider_event_key=event_key,
+            event_type=event_type,
+            reference=reference,
+            status="processing",
+        )
+        db.add(event)
+        db.flush()
 
     if event_type == "charge.success":
         payment = (
@@ -824,11 +853,16 @@ def process_paystack_event(
             .with_for_update()
             .first()
         )
-        activated = (
-            _activate_payment(db, payment, data, settings)
-            if payment is not None
-            else _activate_recurring_charge(db, data, reference, settings)
-        )
+        if payment is not None and payment.status == "success":
+            activated = _paystack_event_matches_confirmed_payment(payment, data)
+        elif payment is not None:
+            activated = _activate_payment(db, payment, data, settings)
+        else:
+            activated = _activate_recurring_charge(db, data, reference, settings)
+        if activated is None:
+            event.status = "pending"
+            db.add(event)
+            return None
         if not activated:
             event.status = "rejected"
     elif event_type == "charge.failed":
