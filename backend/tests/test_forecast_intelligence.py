@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.forecast_intelligence import (
+from app.services.privacy_gateway import sanitize_provider_context\nfrom app.services.forecast_intelligence import (
     ForecastIntelligenceInputError,
     analyze_forecast_intelligence,
     validate_forecast_input,
@@ -223,3 +223,19 @@ def test_evidence_references_are_non_identifying_and_risk_references_resolve():
     assert "1234567890" not in serialized
     assert "Sensitive name" not in serialized
     assert "account_id" not in serialized
+
+
+
+def test_provider_sanitizer_preserves_allowlisted_intelligence_contract_fields():
+    day = TODAY + timedelta(days=1)
+    source = _forecast([
+        _event(day, "obligation", "10.00", label="Private label"),
+        _event(day, "obligation", "20.00", label="Second private label"),
+    ])
+    result = sanitize_provider_context(analyze_forecast_intelligence(source))
+    assert result["schema_version"] == "forecast_intelligence.v1"
+    assert result["risks"][0]["risk_ref"].startswith("risk_")
+    assert "risk_id" not in result["risks"][0]
+    assert result["risks"][0]["explanation_text"]
+    assert result["evidence"][0]["evidence_ref"]
+    assert all("Private label" not in str(item) for item in result["evidence"])
