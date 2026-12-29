@@ -625,18 +625,27 @@ def serialize_wealth_performance(db: Session, household: Household) -> dict:
         .all()
     )
     valuation_rows = []
+    holding_weights: list[tuple[str, Decimal]] = []
+    stale_valuations = []
+    today = date.today()
     for row in holdings:
-        latest = (
+        snapshots = (
             db.query(InvestmentValuationSnapshot)
             .filter(
                 InvestmentValuationSnapshot.household_id == household.id,
                 InvestmentValuationSnapshot.investment_id == row.id,
             )
             .order_by(InvestmentValuationSnapshot.as_of.desc())
-            .first()
+            .limit(12)
+            .all()
         )
+        latest = snapshots[0] if snapshots else None
         current = quantize_money(Decimal(str(row.current_value)))
         basis = quantize_money(Decimal(str(row.cost_basis)))
+        if total_value > 0:
+            holding_weights.append((row.name, current / total_value * Decimal("100")))
+        if latest is None or (today - latest.as_of).days > 90:
+            stale_valuations.append(row.name)
         valuation_rows.append({
             "id": str(row.id),
             "name": row.name,
@@ -646,6 +655,95 @@ def serialize_wealth_performance(db: Session, household: Household) -> dict:
             "cost_basis": format_money(basis),
             "unrealized_gain": format_money(quantize_money(current - basis)),
             "last_valued_at": latest.as_of.isoformat() if latest else None,
+            "valuation_history": [
+                {
+                    "as_of": item.as_of.isoformat(),
+                    "current_value": format_money(Decimal(str(item.current_value))),
+                    "cost_basis": format_money(Decimal(str(item.cost_basis))),
+                    "source": item.source,
+                }
+                for item in reversed(snapshots)
+            ],
+        })
+
+    household_result = household_net_worth(db, household)
+    household_buckets = {
+        "cash": household_result.assets.cash,
+        "savings": household_result.assets.savings,
+        "investments": household_result.assets.investments,
+        "business": household_result.assets.business,
+        "property": household_result.assets.property,
+        "vehicle": household_result.assets.vehicle,
+        "other": household_result.assets.other,
+    }
+    household_allocation = [
+        {
+            "type": kind,
+            "value": format_money(value),
+            "weight_percent": format(
+                (value / household_result.total_assets * Decimal("100")).quantize(Decimal("0.01"))
+                if household_result.total_assets > 0 else Decimal("0.00"),
+                "f",
+            ),
+        }
+        for kind, value in sorted(household_buckets.items(), key=lambda item: item[1], reverse=True)
+    ]
+    wealth_insights = []
+    largest_bucket = household_allocation[0] if household_allocation else None
+    if largest_bucket and Decimal(largest_bucket["weight_percent"]) >= Decimal("70"):
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "asset_class_concentration",
+            "title": "Household assets are concentrated in one category",
+            "explanation": (
+                f"{largest_bucket['type'].title()} represents {largest_bucket['weight_percent']}% "
+                "of recorded household assets. Consider whether this reflects your intended allocation."
+            ),
+        })
+    debt_ratio = (
+        household_result.total_liabilities / household_result.total_assets * Decimal("100")
+        if household_result.total_assets > 0 else None
+    )
+    if debt_ratio is not None and debt_ratio >= Decimal("50"):
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "high_debt_to_assets",
+            "title": "Liabilities are a substantial share of recorded assets",
+            "explanation": (
+                f"Recorded liabilities equal {debt_ratio.quantize(Decimal('0.01'))}% of household assets."
+            ),
+        })
+    if holding_weights:
+        largest_holding = max(holding_weights, key=lambda item: item[1])
+        if largest_holding[1] >= Decimal("40"):
+            wealth_insights.append({
+                "severity": "warning",
+                "code": "single_holding_concentration",
+                "title": "Investment portfolio has a concentrated holding",
+                "explanation": (
+                    f"{largest_holding[0]} represents "
+                    f"{largest_holding[1].quantize(Decimal('0.01'))}% of recorded investment value."
+                ),
+            })
+    if stale_valuations:
+        wealth_insights.append({
+            "severity": "info",
+            "code": "stale_investment_valuation",
+            "title": "Some investment valuations may be out of date",
+            "explanation": (
+                "Update the recorded value for: " + ", ".join(stale_valuations[:5])
+                + ". IPÌLẸ̀ does not fetch live market prices in this release."
+            ),
+        })
+    if total_return < 0:
+        wealth_insights.append({
+            "severity": "warning",
+            "code": "negative_recorded_return",
+            "title": "Recorded investment return is negative",
+            "explanation": (
+                "Current recorded values and transaction history show a negative cumulative return. "
+                "This may exclude fees, taxes and unrecorded cash flows."
+            ),
         })
     return {
         "currency": household.base_currency,
@@ -659,6 +757,8 @@ def serialize_wealth_performance(db: Session, household: Household) -> dict:
         "total_return": format_money(total_return),
         "return_percent": format(return_pct, "f") if return_pct is not None else None,
         "allocation": allocation_rows,
+        "household_allocation": household_allocation,
+        "wealth_insights": wealth_insights,
         "holdings": valuation_rows,
         "net_worth_history": [
             {
