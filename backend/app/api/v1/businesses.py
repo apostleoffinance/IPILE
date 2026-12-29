@@ -189,6 +189,8 @@ def post_transaction(
         raise HTTPException(status_code=400, detail="Invalid business transaction type.")
     business = _get(db, ctx.household.id, business_id)
     selected_account = get_account(db, ctx.household.id, payload.account_id) if payload.account_id else None
+    if selected_account is not None and selected_account.currency != ctx.household.base_currency:
+        raise HTTPException(status_code=422, detail="Business transactions must use a household-currency business account.")
     if payload.employee_id:
         employee = (
             db.query(BusinessEmployee)
@@ -272,7 +274,7 @@ def post_transaction(
             raise HTTPException(status_code=422, detail="Revenue must be recorded against an account linked to this business.")
         apply_transaction_effect(
             db,
-            account=vault,
+            account=selected_account or vault,
             counterparty=None,
             tx_type="income",
             amount=amount,
@@ -283,7 +285,7 @@ def post_transaction(
             raise HTTPException(status_code=422, detail="Business expenses and payroll must use an account linked to this business.")
         apply_transaction_effect(
             db,
-            account=vault,
+            account=selected_account or vault,
             counterparty=None,
             tx_type="expense",
             amount=amount,
