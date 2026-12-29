@@ -11,13 +11,20 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { getBusinessPortfolioReport, type BusinessPortfolioReport } from "@/lib/api";
 import { useHouseholdCurrency } from "@/hooks/useHouseholdCurrency";
 
+function localDate(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function currentMonthStart() {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate(new Date());
 }
 
 export default function BusinessReportsPage() {
