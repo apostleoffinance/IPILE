@@ -414,7 +414,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
         if coverage_limits else ["ENGINE_FLAG_DIRECT", "EVENT_COVERAGE_COMPLETE"]
     )
 
-    risks: list[dict[str, Any]] =
+    risks: list[dict[str, Any]] = []
     opening_ref = "ev_opening_safe_to_spend"
     evidence.append(_evidence(
         opening_ref,
