@@ -282,7 +282,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
     coverage_flags = facts["coverage"]
     coverage_limits = [
         key for key, value in coverage_flags.items()
-        if key != "coverage_note" and value is False
+        if key not in {"coverage_note", "minimum_buffer_applied_to_raw_safe_to_spend"} and value is False
     ]
     other_currency = facts["contributions"].get("other_currency_outstanding", {})
     excluded_foreign = {
