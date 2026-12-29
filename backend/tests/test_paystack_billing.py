@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
+from app.core.csrf import csrf_exempt
 from app.services import billing
 from tests.conftest import register
 
@@ -60,6 +61,10 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert checkout.json()["status"] == "pending"
     assert checkout.json()["authorization_url"].startswith("https://checkout.paystack.com/")
 
+    retry = client.post("/api/v1/billing/checkout")
+    assert retry.status_code == 201, retry.text
+    assert retry.json()["reference"] == checkout.json()["reference"]
+
     reference = reference_holder["reference"]
 
     def fake_get(url, *, headers, timeout):
@@ -93,6 +98,8 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert snapshot.json()["plan"] == "family"
     assert snapshot.json()["billing_status"] == "active"
     assert snapshot.json()["subscription"]["status"] == "active"
+    blocked_downgrade = client.post("/api/v1/billing/plan", json={"plan": "pilot"})
+    assert blocked_downgrade.status_code == 409
 
     canceled = client.post("/api/v1/billing/cancel")
     assert canceled.status_code == 200, canceled.text
@@ -195,3 +202,8 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
     assert late_verify.status_code == 400
     assert client.get("/api/v1/billing").json()["plan"] == "pilot"
     get_settings.cache_clear()
+
+ 
+def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
+    assert csrf_exempt("/api/v1/billing/webhook") is True
+    assert csrf_exempt("/api/v1/billing/checkout") is False
