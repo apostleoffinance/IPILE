@@ -70,7 +70,11 @@ def create_business(
     selected_account = None
     if payload.account_id:
         selected_account = get_account(db, ctx.household.id, payload.account_id)
-        if selected_account.type != "business" or selected_account.business_id is not None:
+        if (
+            selected_account.type != "business"
+            or selected_account.business_id is not None
+            or selected_account.access_scope != "shared"
+        ):
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -204,6 +208,12 @@ def post_transaction(
         if payload.account_id
         else None
     )
+    if (
+        selected_account is not None
+        and selected_account.access_scope == "personal"
+        and selected_account.owner_member_id != ctx.member.id
+    ):
+        raise HTTPException(status_code=404, detail="Account not found.")
     if selected_account is not None and selected_account.currency != ctx.household.base_currency:
         raise HTTPException(
             status_code=422,
@@ -297,7 +307,13 @@ def post_transaction(
         )
         household_tx_id = household_tx.id
     elif payload.type == "revenue":
-        if selected_account is not None and selected_account.business_id != business.id:
+        if (
+            selected_account is not None
+            and (
+                selected_account.business_id != business.id
+                or selected_account.access_scope != "shared"
+            )
+        ):
             raise HTTPException(
                 status_code=422,
                 detail="Revenue must be recorded against an account linked to this business.",
