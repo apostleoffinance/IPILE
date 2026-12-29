@@ -7,7 +7,9 @@ from app.api.deps import HouseholdContext, get_db, require_roles
 from app.schemas.cash_flow import CashFlowDayOut, CashFlowOut
 from app.schemas.cash_flow_forecast import CashFlowForecastOut
 from app.services.cash_flow import compute_cash_flow
-from app.services.cash_flow_forecast import build_cash_flow_forecast
+from app.services.cash_flow_forecast import build_cash_flow_forecast, build_cash_flow_forecast_analysis_input
+from app.services.forecast_intelligence import analyze_forecast_intelligence
+from app.services.privacy_gateway import sanitize_provider_context
 
 router = APIRouter(prefix="/cash-flow", tags=["cash-flow"])
 
@@ -58,3 +60,21 @@ def get_cash_flow_forecast(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return CashFlowForecastOut(**payload)
+
+
+
+@router.get("/forecast/intelligence")
+def get_cash_flow_forecast_intelligence(
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+    horizon_days: int = Query(default=90, enum=[7, 30, 90, 180, 365]),
+):
+    """Return on-demand deterministic forecast intelligence; never writes financial records."""
+    try:
+        forecast = build_cash_flow_forecast_analysis_input(
+            db, ctx.household, horizon_days=horizon_days
+        )
+        result = analyze_forecast_intelligence(forecast)
+        return sanitize_provider_context(result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
