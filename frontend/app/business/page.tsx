@@ -24,6 +24,7 @@ import {
 
 export default function BusinessPage() {
   const [rows, setRows] = useState<HouseholdBusiness[]>([]);
+  const [activeBusinessId, setActiveBusinessId] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -37,6 +38,7 @@ export default function BusinessPage() {
   async function refresh() {
     const [nextRows, nextAccounts] = await Promise.all([getBusinesses(), getAccounts()]);
     setRows(nextRows);
+    setActiveBusinessId((current) => nextRows.some((row) => row.id === current) ? current : nextRows[0]?.id ?? "");
     setAccounts(nextAccounts.filter((account) => account.type !== "business"));
     if (!accountId && nextAccounts[0]) {
       const household = nextAccounts.find((account) => account.type !== "business");
@@ -49,7 +51,7 @@ export default function BusinessPage() {
     refresh().catch((err: Error) => setError(err.message));
   }, []);
 
-  const salon = rows[0];
+  const salon = rows.find((row) => row.id === activeBusinessId) ?? rows[0];
 
   async function onCreate(event: FormEvent) {
     event.preventDefault();
@@ -113,6 +115,15 @@ export default function BusinessPage() {
           title="Businesses"
           description="How much has the family invested? Capital is not lifestyle spend."
         />
+        <p className="mb-4 text-sm"><a className="underline" href="/business/reports">Open consolidated business performance →</a></p>
+        {rows.length > 1 ? (
+          <label className="mb-4 block max-w-sm text-sm">
+            <span className="mb-1 block text-muted">Select business</span>
+            <Select value={salon?.id ?? ""} onChange={(event) => setActiveBusinessId(event.target.value)}>
+              {rows.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
+            </Select>
+          </label>
+        ) : null}
         {error ? <ErrorState message={error} /> : null}
         {!loaded && !error ? <LoadingState /> : null}
         {!rows.length && loaded ? (

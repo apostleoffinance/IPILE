@@ -1710,6 +1710,66 @@ export function postBusinessTx(
   });
 }
 
+export type BusinessCashFlow = {
+  business_id: string;
+  business_name: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  operating_inflows: string;
+  operating_outflows: string;
+  operating_net_cash_flow: string;
+  capital_contributions: string;
+  owner_withdrawals: string;
+  financing_net_cash_flow: string;
+  net_cash_flow: string;
+  current_business_cash: string | null;
+  transaction_count: number;
+  cash_balance_note: string;
+};
+
+export type BusinessPortfolioReport = {
+  household_id: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  businesses: BusinessCashFlow[];
+  totals: {
+    operating_inflows: string;
+    operating_outflows: string;
+    operating_net_cash_flow: string;
+    capital_contributions: string;
+    owner_withdrawals: string;
+    financing_net_cash_flow: string;
+    net_cash_flow: string;
+    current_business_cash: string;
+    business_count: number;
+    currency: string;
+  };
+  separation: {
+    household_income_and_expenses_included: boolean;
+    business_cash_included_in_household_safe_to_spend: boolean;
+    capital_contributions_are_operating_expenses: boolean;
+    note: string;
+  };
+};
+
+export function getBusinessPortfolioReport(periodStart?: string, periodEnd?: string) {
+  const query = new URLSearchParams();
+  if (periodStart) query.set("period_start", periodStart);
+  if (periodEnd) query.set("period_end", periodEnd);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return request<BusinessPortfolioReport>(`/api/v1/businesses/reports/consolidated${suffix}`);
+}
+
+export function getBusinessCashFlow(id: string, periodStart?: string, periodEnd?: string) {
+  const query = new URLSearchParams();
+  if (periodStart) query.set("period_start", periodStart);
+  if (periodEnd) query.set("period_end", periodEnd);
+  const suffix = query.size ? `?${query.toString()}` : "";
+  return request<BusinessCashFlow>(`/api/v1/businesses/${id}/cash-flow${suffix}`);
+}
+
 export function contributeToGoal(id: string, body: { account_id: string; amount: string }) {
   return request<HouseholdGoal>(`/api/v1/goals/${id}/contributions`, {
     method: "POST",
@@ -1799,6 +1859,8 @@ export const api = {
   createBusiness,
   getBusiness,
   getBusinessPnL,
+  getBusinessPortfolioReport,
+  getBusinessCashFlow,
   addBusinessEmployee,
   postBusinessTx,
   households: () => request<HouseholdMembership[]>("/api/v1/households"),

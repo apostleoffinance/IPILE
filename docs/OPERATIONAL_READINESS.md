@@ -305,3 +305,29 @@ Render production request logs returned no entries for `/health` or `/health/liv
 8. Keep paid billing disabled and Family unavailable until a real provider integration and its complete lifecycle are implemented and tested.
 
 **Current release decision: NO-GO.** No production deployment or production migration has been performed or authorized. A separate, explicit approval must be requested after every blocker has evidence and before any production deployment or migration begins.
+
+
+
+## 10. Business expansion and production scale gate (2026-12-29)
+
+The Phase 7/8 expansion adds multi-business consolidated cash-flow reporting, income-source expectation-versus-actual reporting, strict household/business account separation, business activity audit events and additional reporting indexes. See `docs/PHASE_7_8_EXPANSION.md`.
+
+The following are implementation artifacts, not live evidence:
+
+- Read-only staging load profile: `ops/load/k6-staging-smoke.js`. Run only against staging with a dedicated synthetic user; never point it at production without a separately approved capacity exercise.
+- Incident response procedure: `docs/INCIDENT_RESPONSE.md`.
+- Existing database backup/restore procedure: `docs/BACKUP_RESTORE.md`.
+- Existing security controls and dependency/migration CI: `docs/SECURITY_CHECKLIST.md` and `.github/workflows/ci.yml`.
+
+**Outstanding release gates (not yet verified):**
+
+1. CI backend tests, lint, frontend typecheck/tests/build and PostgreSQL migration smoke on the Phase 7/8 branch.
+2. Cloudflare staging build and authenticated UI acceptance.
+3. Multi-household/role acceptance and independent security/penetration testing.
+4. k6 staging run with p95 and error-rate output retained as evidence.
+5. Provider confirmation of daily backup/PITR policy, retention and encrypted access; isolated restore drill with measured RPO/RTO.
+6. Sentry DSN, alert routing and a delivered test alert; named on-call ownership.
+7. Incident tabletop for tenant exposure and database recovery.
+8. Payment provider integration, signed webhook verification, subscription lifecycle and reconciliation remain unimplemented; paid plans must remain disabled.
+
+Do not interpret repository test definitions, a passing build or the existence of a runbook as proof that an external provider control has been enabled or exercised. No production rollout or backup/restore drill is claimed by this code change.

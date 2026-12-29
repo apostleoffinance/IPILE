@@ -1,7 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,7 @@ from app.api.v1.transactions import _visible_account, _visible_transaction, crea
 from app.models.income import IncomeSource
 from app.models.member import HouseholdMember
 from app.models.transaction import Transaction
+from app.money import quantize_money
 from app.schemas.income import IncomeCreate, IncomeSourceCreate, IncomeSourceOut
 from app.schemas.transaction import TransactionCreate, TransactionOut
 from app.services.audit import write_audit
@@ -30,6 +32,88 @@ def list_income_sources(
         .order_by(IncomeSource.created_at)
         .all()
     )
+
+
+@router.get("/income/sources/summary")
+def get_income_source_summary(
+    period_start: date | None = Query(default=None),
+    period_end: date | None = Query(default=None),
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    """Compare recurring income expectations with actual ledger receipts by source."""
+    end = period_end or date.today()
+    start = period_start or end.replace(day=1)
+    if start > end:
+        raise HTTPException(status_code=400, detail="period_start must be on or before period_end.")
+    if (end - start).days > 366:
+        raise HTTPException(status_code=400, detail="Reporting periods cannot exceed 367 days.")
+
+    sources = (
+        db.query(IncomeSource)
+        .filter(
+            IncomeSource.household_id == ctx.household.id,
+            IncomeSource.deleted_at.is_(None),
+        )
+        .order_by(IncomeSource.name)
+        .all()
+    )
+    transactions = (
+        db.query(Transaction)
+        .filter(
+            Transaction.household_id == ctx.household.id,
+            Transaction.type == "income",
+            Transaction.status == "cleared",
+            Transaction.deleted_at.is_(None),
+            Transaction.date >= start,
+            Transaction.date <= end,
+        )
+        .all()
+    )
+    actual_by_source: dict[str, Decimal] = {}
+    for transaction in transactions:
+        key = str(transaction.income_source_id) if transaction.income_source_id else "unassigned"
+        actual_by_source[key] = actual_by_source.get(key, Decimal("0.00")) + Decimal(str(transaction.amount))
+
+    monthly_factor = {
+        "weekly": Decimal(52) / Decimal(12),
+        "biweekly": Decimal(26) / Decimal(12),
+        "monthly": Decimal(1),
+        "quarterly": Decimal(1) / Decimal(3),
+        "annual": Decimal(1) / Decimal(12),
+        "yearly": Decimal(1) / Decimal(12),
+        "one_off": Decimal(0),
+        "once": Decimal(0),
+    }
+    items = []
+    for source in sources:
+        expected_monthly = quantize_money(
+            Decimal(str(source.expected_amount)) * monthly_factor.get(source.frequency.lower(), Decimal(0))
+        )
+        actual = quantize_money(actual_by_source.pop(str(source.id), Decimal("0.00")))
+        items.append({
+            "source_id": str(source.id),
+            "name": source.name,
+            "type": source.type,
+            "frequency": source.frequency,
+            "active": source.is_active,
+            "expected_monthly": str(expected_monthly),
+            "actual_received": str(actual),
+            "currency": ctx.household.base_currency,
+        })
+    unassigned = quantize_money(actual_by_source.get("unassigned", Decimal("0.00")))
+    expected_total = quantize_money(sum((Decimal(item["expected_monthly"]) for item in items if item["active"]), Decimal("0.00")))
+    actual_total = quantize_money(sum((Decimal(item["actual_received"]) for item in items), unassigned))
+    return {
+        "period_start": start.isoformat(),
+        "period_end": end.isoformat(),
+        "currency": ctx.household.base_currency,
+        "expected_monthly_total": str(expected_total),
+        "actual_received_total": str(actual_total),
+        "unassigned_income": str(unassigned),
+        "sources": items,
+        "note": "Expected monthly values normalise recurring source frequency. Actual received includes cleared household income transactions only; business revenue remains in business books.",
+    }
 
 
 @router.post("/income/sources", response_model=IncomeSourceOut, status_code=status.HTTP_201_CREATED)
