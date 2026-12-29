@@ -114,7 +114,7 @@ def start_paystack_checkout(
     user: User,
     settings: Settings,
 ) -> BillingPayment:
-    if not settings.paystack_billing_configured:
+    if not settings.paystack_checkout_enabled:
         raise ValueError("Paystack checkout is not configured.")
     if household.base_currency != "NGN":
         raise ValueError(
