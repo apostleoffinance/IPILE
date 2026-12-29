@@ -127,3 +127,71 @@ def test_paystack_webhook_rejects_invalid_signature(client: TestClient, monkeypa
     )
     assert response.status_code == 401
     get_settings.cache_clear()
+
+
+def test_older_charge_cannot_reactivate_after_disable_webhook(
+    client: TestClient, monkeypatch
+) -> None:
+    secret = _configure_paystack(monkeypatch)
+    register(client, "phase78-billing-order@example.com")
+
+    def fake_post(url, *, headers, json, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "reference": json["reference"],
+                    "authorization_url": "https://checkout.paystack.com/ordered-session",
+                },
+            },
+        )
+
+    reference_holder: dict[str, str] = {}
+
+    def capture_post(url, *, headers, json, timeout):
+        reference_holder["reference"] = json["reference"]
+        return fake_post(url, headers=headers, json=json, timeout=timeout)
+
+    monkeypatch.setattr(billing.httpx, "post", capture_post)
+    checkout = client.post("/api/v1/billing/checkout")
+    assert checkout.status_code == 201, checkout.text
+    reference = reference_holder["reference"]
+
+    disable_body = (
+        b'{"event":"subscription.disable","data":{"id":9010,'
+        b'"subscription_code":"SUB_ordered"}}'
+    )
+    signature = hmac.new(secret.encode(), disable_body, hashlib.sha512).hexdigest()
+    disabled = client.post(
+        "/api/v1/billing/webhook",
+        content=disable_body,
+        headers={"x-paystack-signature": signature, "content-type": "application/json"},
+    )
+    assert disabled.status_code == 202, disabled.text
+
+    def fake_get(url, *, headers, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "id": 987655,
+                    "reference": reference,
+                    "status": "success",
+                    "amount": 1500000,
+                    "currency": "NGN",
+                    "customer": {"customer_code": "CUS_ordered"},
+                    "subscription": {
+                        "subscription_code": "SUB_ordered",
+                        "email_token": "late-token",
+                    },
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_get)
+    late_verify = client.get(f"/api/v1/billing/verify/{reference}")
+    assert late_verify.status_code == 400
+    assert client.get("/api/v1/billing").json()["plan"] == "pilot"
+    get_settings.cache_clear()
