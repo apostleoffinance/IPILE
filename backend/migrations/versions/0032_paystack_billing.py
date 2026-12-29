@@ -56,6 +56,10 @@ def upgrade() -> None:
             "status IN ('pending', 'success', 'failed', 'reversed')",
             name="ck_billing_payments_status",
         ),
+        sa.UniqueConstraint(
+            "provider_transaction_id",
+            name="uq_billing_payments_provider_transaction_id",
+        ),
     )
     op.create_index("ix_billing_payments_household_id", "billing_payments", ["household_id"])
     op.create_index("ix_billing_payments_user_id", "billing_payments", ["user_id"])
@@ -98,6 +102,12 @@ def upgrade() -> None:
         ),
     )
 
+    op.create_index(
+        "ix_billing_subscriptions_customer_plan",
+        "billing_subscriptions",
+        ["customer_code", "plan_code"],
+    )
+
     op.create_table(
         "billing_events",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -124,6 +134,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_billing_events_reference", table_name="billing_events")
     op.drop_table("billing_events")
+    op.drop_index("ix_billing_subscriptions_customer_plan", table_name="billing_subscriptions")
     op.drop_table("billing_subscriptions")
     op.drop_index("ix_billing_payments_user_id", table_name="billing_payments")
     op.drop_index("ix_billing_payments_household_id", table_name="billing_payments")
