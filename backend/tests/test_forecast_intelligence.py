@@ -9,6 +9,7 @@ from app.services.forecast_intelligence import (
     analyze_forecast_intelligence,
     validate_forecast_input,
 )
+from app.services.privacy_gateway import sanitize_provider_context
 
 
 TODAY = date(2026, 12, 29)
