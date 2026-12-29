@@ -305,3 +305,30 @@ def test_imports_apply_deterministic_household_category_suggestions(
         assert transaction.category_id == category.id
     finally:
         db.close()
+
+
+
+def test_historical_investment_valuation_does_not_overwrite_current_value(
+    client: TestClient,
+):
+    register(client, "phase56-historical-valuation@example.com")
+    created = client.post(
+        "/api/v1/investments",
+        json={"name": "Treasury fund", "type": "fund", "current_value": "100000.00", "cost_basis": "95000.00"},
+    )
+    assert created.status_code == 201, created.text
+    response = client.post(
+        f"/api/v1/investments/{created.json()['id']}/valuation",
+        json={
+            "current_value": "90000.00",
+            "as_of": (date.today().replace(day=max(1, date.today().day - 1))).isoformat(),
+            "note": "Prior statement valuation",
+        },
+    )
+    assert response.status_code == 200, response.text
+    current = client.get("/api/v1/investments").json()[0]
+    assert current["current_value"] == "100000.00"
+    performance = client.get("/api/v1/wealth/performance").json()
+    holding = performance["holdings"][0]
+    assert holding["current_value"] == "100000.00"
+    assert len(holding["valuation_history"]) >= 2
