@@ -258,6 +258,7 @@ def test_investment_performance_tracks_realized_unrealized_and_dividends(
     assert result["total_return"] == "25000.00"
     assert result["return_percent"] == "25.00"
     assert result["allocation"][0]["type"] == "fund"
+    assert result["household_allocation"]
     assert result["read_only"] is True
 
 
@@ -333,3 +334,19 @@ def test_historical_investment_valuation_does_not_overwrite_current_value(
     holding = performance["holdings"][0]
     assert holding["current_value"] == "100000.00"
     assert len(holding["valuation_history"]) >= 2
+
+
+
+def test_bank_sync_history_is_not_visible_to_another_household(client: TestClient):
+    register(client, "phase56-bank-scope-a@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current A", "type": "bank", "current_balance": "10000.00"},
+    ).json()
+    connection_id = _create_connection(account["id"])
+
+    register(client, "phase56-bank-scope-b@example.com")
+    response = client.get(
+        f"/api/v1/bank-connections/{connection_id}/sync-runs"
+    )
+    assert response.status_code == 404
