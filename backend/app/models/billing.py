@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Index,
     Numeric,
     String,
     Text,
@@ -42,8 +43,8 @@ class BillingPayment(Base):
     )
     provider: Mapped[str] = mapped_column(String(24), default="paystack")
     reference: Mapped[str] = mapped_column(String(100), unique=True)
-    provider_transaction_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    subscription_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    provider_transaction_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    subscription_code: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     plan: Mapped[str] = mapped_column(String(32))
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     currency: Mapped[str] = mapped_column(String(3))
@@ -74,7 +75,7 @@ class BillingSubscription(Base):
         Uuid, ForeignKey("households.id", ondelete="CASCADE")
     )
     provider: Mapped[str] = mapped_column(String(24), default="paystack")
-    customer_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    customer_code: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     subscription_code: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     plan_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
     plan: Mapped[str] = mapped_column(String(32), default="family")
