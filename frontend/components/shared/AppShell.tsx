@@ -91,6 +91,7 @@ const primaryNav: NavGroup[] = [
       { href: "/business/revenue", label: "Business revenue" },
       { href: "/business/expenses", label: "Business expenses" },
       { href: "/business/pnl", label: "Business P&L" },
+      { href: "/business/reports", label: "Consolidated reporting" },
     ],
   },
   {
@@ -116,6 +117,7 @@ const moreLinks = [
   { href: "/simulate", label: "Simulator", icon: Sparkles },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/settings/billing", label: "Billing", icon: Settings },
   { href: "/help", label: "Help", icon: CircleHelp },
 ];
 
