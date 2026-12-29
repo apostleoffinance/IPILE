@@ -15,6 +15,7 @@
 - **Period controls:** reports accept `period_start` and `period_end`, default to month-to-date, reject inverted ranges and cap ranges at 367 days.
 - **Multi-account businesses:** all active accounts linked to a business contribute to its current business cash balance and equity calculation.
 - **Income-source reporting:** `GET /api/v1/income/sources/summary` compares normalised monthly expected income by source with cleared household income received during the requested period. Business revenue remains outside household income.
+  - The report now includes expected-period totals (recurring run-rate prorated to the selected dates; one-off sources use their due date) so period actuals are not compared with a monthly-only denominator.
 - **Business dashboard:** `/business/reports` presents the consolidated business cash-flow view; the business workspace supports switching between multiple businesses.
 - **Governance and audit:** business creation, employee creation and business transaction posting write audit events. Business books and reports remain owner/partner-only.
 - **Strict account boundaries:** household accounts cannot be converted into business cash by attaching them to a business. Business operating activity must use an account linked to that business. Capital contributions must originate in a household-owned account; withdrawals must return to a household-owned account.
