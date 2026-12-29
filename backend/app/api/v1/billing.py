@@ -1,13 +1,22 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import HouseholdContext, get_db, require_roles
 from app.core.config import get_settings
-from app.schemas.public import BillingChange, BillingOut
+from app.schemas.public import BillingChange, BillingCheckoutOut, BillingOut
 from app.services.audit import write_audit
-from app.services.billing import billing_snapshot, change_plan
+from app.services.billing import (
+    billing_snapshot,
+    cancel_paystack_subscription,
+    change_plan,
+    process_paystack_event,
+    start_paystack_checkout,
+    verify_paystack_payment,
+    verify_paystack_signature,
+)
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -17,7 +26,7 @@ def get_billing(
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
-    return billing_snapshot(ctx.household)
+    return billing_snapshot(ctx.household, db)
 
 
 @router.post("/plan", response_model=BillingOut)
@@ -32,51 +41,111 @@ def post_billing_plan(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(ctx.household)
-    return billing_snapshot(ctx.household)
+    return billing_snapshot(ctx.household, db)
+
+
+@router.post("/checkout", response_model=BillingCheckoutOut, status_code=201)
+def create_checkout(
+    ctx: HouseholdContext = Depends(require_roles("owner")),
+    db: Session = Depends(get_db),
+):
+    try:
+        payment = start_paystack_checkout(db, ctx.household, ctx.user, get_settings())
+        db.commit()
+        db.refresh(payment)
+    except ValueError as exc:
+        db.commit()
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return BillingCheckoutOut(
+        reference=payment.reference,
+        authorization_url=payment.authorization_url,
+        amount=str(payment.amount),
+        currency=payment.currency,
+        status=payment.status,
+    )
+
+
+@router.get("/verify/{reference}", response_model=BillingCheckoutOut)
+def verify_checkout(
+    reference: str,
+    ctx: HouseholdContext = Depends(require_roles("owner")),
+    db: Session = Depends(get_db),
+):
+    try:
+        payment = verify_paystack_payment(
+            db, ctx.household, ctx.user, reference, get_settings()
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    db.commit()
+    db.refresh(payment)
+    return BillingCheckoutOut(
+        reference=payment.reference,
+        authorization_url=payment.authorization_url,
+        amount=str(payment.amount),
+        currency=payment.currency,
+        status=payment.status,
+    )
+
+
+@router.post("/cancel", response_model=BillingOut)
+def cancel_subscription(
+    ctx: HouseholdContext = Depends(require_roles("owner")),
+    db: Session = Depends(get_db),
+):
+    try:
+        cancel_paystack_subscription(db, ctx.household, ctx.user, get_settings())
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    db.commit()
+    db.refresh(ctx.household)
+    return billing_snapshot(ctx.household, db)
 
 
 @router.post("/webhook", status_code=status.HTTP_202_ACCEPTED)
 async def billing_webhook(
     request: Request,
     db: Session = Depends(get_db),
-    x_billing_secret: str | None = Header(default=None, alias="X-Billing-Secret"),
 ) -> dict[str, Any]:
-    """PSP-ready stub. Verify shared secret; audit the event; return 202.
-
-    Wire Paystack/Stripe signature verification here later — see docs/BILLING.md.
-    """
-    secret = (get_settings().billing_webhook_secret or "").strip()
-    if not secret:
+    """Verify Paystack's raw-body signature and process lifecycle events idempotently."""
+    settings = get_settings()
+    if not settings.paystack_billing_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Billing webhook is not configured.",
+            detail="Paystack billing webhook is not configured.",
         )
-    if not x_billing_secret or x_billing_secret != secret:
+    raw_body = await request.body()
+    signature = request.headers.get("x-paystack-signature", "")
+    if not verify_paystack_signature(
+        raw_body, signature, settings.paystack_secret_key
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid billing secret.",
+            detail="Invalid Paystack signature.",
         )
-
     try:
         payload = await request.json()
-    except Exception:
-        payload = {}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook JSON.",
+        ) from exc
     if not isinstance(payload, dict):
-        payload = {"raw": str(payload)}
-
-    event_type = str(payload.get("event") or payload.get("type") or "billing.webhook")
-    write_audit(
-        db,
-        household_id=None,
-        user_id=None,
-        action="webhook",
-        entity_type="billing",
-        entity_id=str(payload.get("id") or payload.get("reference") or ""),
-        detail={
-            "event": event_type,
-            "provider": payload.get("provider"),
-            "keys": list(payload.keys()),
-        },
-    )
-    db.commit()
-    return {"status": "accepted", "event": event_type}
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook payload.",
+        )
+    try:
+        processed = process_paystack_event(db, payload, raw_body, settings)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Concurrent retries may race on the unique provider event key. The
+        # already committed event is the idempotent winner.
+        return {"status": "accepted", "duplicate": True}
+    except Exception:
+        db.rollback()
+        raise
+    return {"status": "accepted", "duplicate": not processed}
