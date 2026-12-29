@@ -113,6 +113,7 @@ export default function BusinessPage() {
           title="Businesses"
           description="How much has the family invested? Capital is not lifestyle spend."
         />
+        <p className="mb-4 text-sm"><a className="underline" href="/business/reports">Open consolidated business performance →</a></p>
         {error ? <ErrorState message={error} /> : null}
         {!loaded && !error ? <LoadingState /> : null}
         {!rows.length && loaded ? (
