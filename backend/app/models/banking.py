@@ -111,3 +111,39 @@ class BankWebhookEvent(Base):
     payload_sha256: Mapped[str] = mapped_column(String(64))
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BankSyncRun(Base):
+    __tablename__ = "bank_sync_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'succeeded', 'failed', 'reauth_required')",
+            name="ck_bank_sync_runs_status",
+        ),
+        CheckConstraint("attempt >= 1 AND attempt <= 3", name="ck_bank_sync_runs_attempt"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    connection_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("bank_connections.id", ondelete="CASCADE"), index=True
+    )
+    reconciliation_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("reconciliation_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    retry_of_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("bank_sync_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    trigger_type: Mapped[str] = mapped_column(String(24), default="manual")
+    status: Mapped[str] = mapped_column(String(24), default="running", server_default="running")
+    attempt: Mapped[int] = mapped_column(default=1, server_default="1")
+    fetched_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    staged_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    duplicate_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    rejected_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
