@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     seed_on_start: bool = True
     paystack_billing_enabled: bool = False
     paystack_webhook_secret: str = ""
+    paystack_webhook_secret_previous: str = ""
     paystack_secret_key: str = ""
     paystack_callback_url: str = ""
     paystack_family_plan_code: str = ""
