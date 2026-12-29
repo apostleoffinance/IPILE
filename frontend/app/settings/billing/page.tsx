@@ -82,6 +82,11 @@ export default function BillingSettingsPage() {
                   <p className="text-xs text-muted">per month</p>
                 </div>
               </div>
+              {billing.plan === "pilot" ? (
+                <p className="mt-3 text-sm text-muted">
+                  Family plan: <MoneyAmount amount={billing.plans.find((plan) => plan.id === "family")?.price_monthly ?? "15000.00"} currency={billing.plans.find((plan) => plan.id === "family")?.currency ?? "NGN"} /> per month.
+                </p>
+              ) : null}
               {billing.subscription ? (
                 <div className="mt-4 space-y-1 border-t border-line pt-4 text-sm">
                   <p>Provider: {billing.subscription.provider}</p>
