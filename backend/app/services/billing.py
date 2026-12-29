@@ -889,6 +889,37 @@ def process_paystack_event(
                     )
                     household.billing_status = subscription.status
                     db.add(household)
+            elif event_type == "invoice.payment_success":
+                try:
+                    invoice_amount = int(data.get("amount") or 0)
+                except (TypeError, ValueError):
+                    invoice_amount = 0
+                plan_data = data.get("plan") if isinstance(data.get("plan"), dict) else {}
+                event_plan_code = str(plan_data.get("plan_code") or "")
+                if (
+                    subscription.status in {"canceled", "expired"}
+                    or invoice_amount
+                    != int(Decimal(PLANS["family"]["price_monthly"]) * 100)
+                    or str(data.get("currency") or "").upper() != "NGN"
+                    or subscription.plan_code != settings.paystack_family_plan_code
+                    or (
+                        event_plan_code
+                        and event_plan_code != settings.paystack_family_plan_code
+                    )
+                    or (
+                        customer_code
+                        and subscription.customer_code
+                        and str(customer_code) != subscription.customer_code
+                    )
+                ):
+                    event.status = "rejected"
+                    db.add(event)
+                    return True
+                subscription.status = "active"
+                if household:
+                    household.plan = subscription.plan
+                    household.billing_status = "active"
+                    db.add(household)
             elif event_type in {"invoice.payment_failed"}:
                 if subscription.status in {"canceled", "expired"}:
                     event.status = "ignored"
