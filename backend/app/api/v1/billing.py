@@ -141,7 +141,7 @@ def cancel_subscription(
 async def billing_webhook(
     request: Request,
     db: Session = Depends(get_db),
-) -> dict[str, Any]:
+) -> Any:
     """Verify Paystack's raw-body signature and process lifecycle events idempotently."""
     settings = get_settings()
     if not settings.paystack_billing_configured:
