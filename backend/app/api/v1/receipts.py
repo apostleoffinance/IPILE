@@ -13,16 +13,20 @@ from app.api.deps import HouseholdContext, get_db, require_roles
 from app.core.config import get_settings
 from app.models.account import Account
 from app.models.receipt import ReceiptDocument
+from app.models.obligation import Obligation
 from app.models.transaction import Transaction
 from app.services.import_adapters import ImportRow
 from app.services.imports import apply_import_rows
 from app.services.receipt_ocr import extract_receipt
+from app.services.obligations import generate_occurrences, obligation_category
 
 router = APIRouter(prefix="/receipts", tags=["receipts"])
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
 
 
 class ReceiptCorrectionBody(BaseModel):
+    document_reference: str | None = Field(default=None, max_length=120)
+    due_date: Date | None = None
     amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     date: Date | None = None
     merchant: str | None = Field(default=None, max_length=200)
@@ -33,6 +37,10 @@ def _out(receipt: ReceiptDocument) -> dict:
     return {
         "id": str(receipt.id),
         "account_id": str(receipt.account_id),
+        "document_type": receipt.document_type,
+        "document_reference": receipt.document_reference,
+        "due_date": receipt.due_date.isoformat() if receipt.due_date else None,
+        "obligation_id": str(receipt.obligation_id) if receipt.obligation_id else None,
         "filename": receipt.filename,
         "media_type": receipt.media_type,
         "status": receipt.status,
@@ -50,9 +58,12 @@ def _out(receipt: ReceiptDocument) -> dict:
 async def preview_receipt(
     account_id: UUID = Form(...),
     file: UploadFile = File(...),
+    document_type: str = Form(default="auto"),
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
+    if document_type not in {"auto", "receipt", "invoice"}:
+        raise HTTPException(status_code=422, detail="Document type must be auto, receipt or invoice.")
     account = db.query(Account).filter(
         Account.id == account_id,
         Account.household_id == ctx.household.id,
@@ -104,6 +115,9 @@ async def preview_receipt(
         content_sha256=digest,
         status="pending_review",
         extracted=extracted,
+        document_type=(document_type if document_type != "auto" else extracted.get("document_type", "receipt")),
+        document_reference=extracted.get("document_reference"),
+        due_date=Date.fromisoformat(extracted["due_date"]) if extracted.get("due_date") else None,
         amount=amount,
         currency=currency,
         merchant=extracted.get("merchant"),
@@ -158,6 +172,10 @@ def correct_receipt(
     if receipt.status != "pending_review":
         raise HTTPException(status_code=409, detail="Only pending receipts can be corrected.")
     changes = payload.model_dump(exclude_unset=True)
+    if "document_reference" in changes:
+        receipt.document_reference = changes["document_reference"]
+    if "due_date" in changes:
+        receipt.due_date = changes["due_date"]
     if "amount" in changes:
         receipt.amount = changes["amount"]
     if "date" in changes:
@@ -187,6 +205,8 @@ def approve_receipt(
     ).with_for_update().first()
     if receipt is None:
         raise HTTPException(status_code=404, detail="Receipt not found.")
+    if receipt.document_type != "receipt":
+        raise HTTPException(status_code=409, detail="Invoices must be recorded as payables, not posted as paid expenses.")
     if receipt.status != "pending_review":
         raise HTTPException(status_code=409, detail="Receipt is no longer awaiting review.")
     if receipt.amount is None or receipt.receipt_date is None:
@@ -270,3 +290,75 @@ def reject_receipt(
     db.commit()
     db.refresh(receipt)
     return _out(receipt)
+
+
+
+@router.post("/{receipt_id}/record-payable")
+def record_invoice_payable(
+    receipt_id: UUID,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    receipt = db.query(ReceiptDocument).filter(
+        ReceiptDocument.id == receipt_id,
+        ReceiptDocument.household_id == ctx.household.id,
+    ).with_for_update().first()
+    if receipt is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if receipt.document_type != "invoice":
+        raise HTTPException(status_code=409, detail="Only invoice documents can create a payable.")
+    if receipt.obligation_id is not None:
+        obligation = db.query(Obligation).filter(
+            Obligation.id == receipt.obligation_id,
+            Obligation.household_id == ctx.household.id,
+        ).first()
+        if obligation is not None:
+            return {**_out(receipt), "obligation": {
+                "id": str(obligation.id), "name": obligation.name,
+                "amount": str(obligation.amount), "due_date": obligation.next_due_date.isoformat(),
+            }}
+    if receipt.status != "pending_review":
+        raise HTTPException(status_code=409, detail="Invoice is no longer awaiting review.")
+    if receipt.amount is None or receipt.due_date is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Confirm the invoice amount and due date before recording the payable.",
+        )
+    if (receipt.currency or "").upper() != ctx.household.base_currency.upper():
+        raise HTTPException(
+            status_code=422,
+            detail="Invoice currency must match the household base currency before it can become a household payable.",
+        )
+    account = db.query(Account).filter(
+        Account.id == receipt.account_id,
+        Account.household_id == ctx.household.id,
+        Account.access_scope == "shared",
+        Account.deleted_at.is_(None),
+    ).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Shared household account not found.")
+    obligation = Obligation(
+        household_id=ctx.household.id,
+        name=(receipt.merchant or receipt.document_reference or receipt.filename or "Invoice payable")[:200],
+        amount=receipt.amount,
+        currency=ctx.household.base_currency,
+        frequency="one_time",
+        next_due_date=receipt.due_date,
+        priority="medium",
+        sinking_fund=False,
+        auto_allocate=False,
+        category_id=obligation_category(db, ctx.household.id).id,
+        status="active",
+    )
+    db.add(obligation)
+    db.flush()
+    generate_occurrences(db, obligation)
+    receipt.obligation_id = obligation.id
+    receipt.status = "approved"
+    db.add(receipt)
+    db.commit()
+    db.refresh(receipt)
+    return {**_out(receipt), "obligation": {
+        "id": str(obligation.id), "name": obligation.name,
+        "amount": str(obligation.amount), "due_date": obligation.next_due_date.isoformat(),
+    }}
