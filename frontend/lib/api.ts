@@ -1563,7 +1563,9 @@ export type WealthPerformance = {
   invested_capital: string; unrealized_gain: string; realized_gain: string;
   dividend_income: string; total_return: string; return_percent: string | null;
   allocation: { type: string; value: string; weight_percent: string }[];
-  holdings: { id: string; name: string; type: string; institution: string | null; current_value: string; cost_basis: string; unrealized_gain: string; last_valued_at: string | null }[];
+  household_allocation: { type: string; value: string; weight_percent: string }[];
+  wealth_insights: { severity: string; code: string; title: string; explanation: string }[];
+  holdings: { id: string; name: string; type: string; institution: string | null; current_value: string; cost_basis: string; unrealized_gain: string; last_valued_at: string | null; valuation_history: { as_of: string; current_value: string; cost_basis: string; source: string }[] }[];
   net_worth_history: { period_start: string; as_of: string; portfolio_value: string }[];
   performance_method: string; read_only: true;
 };
