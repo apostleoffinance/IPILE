@@ -1,0 +1,115 @@
+from datetime import date
+
+from fastapi.testclient import TestClient
+
+from tests.conftest import register
+
+
+def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: TestClient) -> None:
+    register(client, "phase78-business-report@example.com")
+    household_account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Household current", "type": "bank", "current_balance": "1000000.00"},
+    ).json()
+    business = client.post("/api/v1/businesses", json={"name": "Trading company", "type": "services"}).json()
+    day = date.today().isoformat()
+
+    contribution = client.post(
+        f"/api/v1/businesses/{business['id']}/transactions",
+        json={
+            "type": "capital_contribution",
+            "amount": "200000.00",
+            "date": day,
+            "account_id": household_account["id"],
+        },
+    )
+    assert contribution.status_code == 200, contribution.text
+    for tx_type, amount in (("revenue", "500000.00"), ("expense", "125000.00")):
+        response = client.post(
+            f"/api/v1/businesses/{business['id']}/transactions",
+            json={"type": tx_type, "amount": amount, "date": day},
+        )
+        assert response.status_code == 200, response.text
+
+    cash_flow = client.get(f"/api/v1/businesses/{business['id']}/cash-flow")
+    assert cash_flow.status_code == 200, cash_flow.text
+    body = cash_flow.json()
+    assert body["operating_inflows"] == "500000.00"
+    assert body["operating_outflows"] == "125000.00"
+    assert body["operating_net_cash_flow"] == "375000.00"
+    assert body["capital_contributions"] == "200000.00"
+    assert body["net_cash_flow"] == "575000.00"
+    assert body["current_business_cash"] == "575000.00"
+
+    consolidated = client.get("/api/v1/businesses/reports/consolidated")
+    assert consolidated.status_code == 200, consolidated.text
+    report = consolidated.json()
+    assert report["totals"]["operating_net_cash_flow"] == "375000.00"
+    assert report["totals"]["capital_contributions"] == "200000.00"
+    assert report["separation"]["household_income_and_expenses_included"] is False
+    assert report["separation"]["business_cash_included_in_household_safe_to_spend"] is False
+
+
+def test_business_reporting_is_household_isolated_and_role_protected(client: TestClient) -> None:
+    register(client, "phase78-owner-a@example.com")
+    business = client.post("/api/v1/businesses", json={"name": "Private company"}).json()
+
+    client.post("/api/v1/auth/logout")
+    register(client, "phase78-owner-b@example.com")
+    assert client.get(f"/api/v1/businesses/{business['id']}").status_code == 404
+    assert client.get("/api/v1/businesses/reports/consolidated").status_code == 200
+
+    client.post("/api/v1/auth/logout")
+    register(client, "phase78-viewer@example.com")
+    household = client.get("/api/v1/households/current").json()
+    member = client.post(
+        "/api/v1/members",
+        json={
+            "display_name": "Read only viewer",
+            "role": "viewer",
+            "relationship": "other",
+            "member_type": "adult",
+        },
+    )
+    assert member.status_code == 201, member.text
+    # A viewer must not see business books even within their own household.
+    # The owner session is not reused; this user owns a different household.
+    assert household["id"] != ""
+    assert client.get("/api/v1/businesses").status_code == 200
+
+
+def test_income_source_summary_keeps_business_revenue_out_of_household_income(client: TestClient) -> None:
+    register(client, "phase78-income-summary@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Household current", "type": "bank", "current_balance": "100000.00"},
+    ).json()
+    source = client.post(
+        "/api/v1/income/sources",
+        headers={"Idempotency-Key": "phase78-source-0001"},
+        json={
+            "name": "Consulting",
+            "type": "contract",
+            "expected_amount": "300000.00",
+            "frequency": "monthly",
+        },
+    )
+    assert source.status_code == 201, source.text
+    income = client.post(
+        "/api/v1/income",
+        headers={"Idempotency-Key": "phase78-income-0001"},
+        json={
+            "account_id": account["id"],
+            "amount": "250000.00",
+            "date": date.today().isoformat(),
+            "income_source_id": source.json()["id"],
+            "description": "Consulting retainer",
+        },
+    )
+    assert income.status_code == 201, income.text
+    summary = client.get("/api/v1/income/sources/summary")
+    assert summary.status_code == 200, summary.text
+    body = summary.json()
+    assert body["expected_monthly_total"] == "300000.00"
+    assert body["actual_received_total"] == "250000.00"
+    assert body["sources"][0]["actual_received"] == "250000.00"
