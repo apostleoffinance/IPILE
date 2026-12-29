@@ -100,6 +100,25 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert snapshot.json()["billing_status"] == "active"
     assert snapshot.json()["checkout_available"] is True
     assert snapshot.json()["subscription"]["status"] == "active"
+    failed_invoice = (
+        b'{"event":"invoice.payment_failed","data":{"id":9000,'
+        b'"subscription_code":"SUB_phase78"}}'
+    )
+    failed_signature = hmac.new(
+        secret.encode(), failed_invoice, hashlib.sha512
+    ).hexdigest()
+    failed_response = client.post(
+        "/api/v1/billing/webhook",
+        content=failed_invoice,
+        headers={
+            "x-paystack-signature": failed_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert failed_response.status_code == 202, failed_response.text
+    past_due = client.get("/api/v1/billing").json()
+    assert past_due["plan"] == "pilot"
+    assert past_due["billing_status"] == "past_due"
     blocked_downgrade = client.post("/api/v1/billing/plan", json={"plan": "pilot"})
     assert blocked_downgrade.status_code == 409
 
