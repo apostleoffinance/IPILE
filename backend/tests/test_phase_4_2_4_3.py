@@ -4,10 +4,12 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 from app.models.account import Account
+from app.models.alert import Alert
 from app.models.automation import Notification
 from app.models.household import Household
 from app.services.financial_intelligence import (
     run_budget_pace_alerts,
+    run_forecast_monitoring,
     run_periodic_household_summaries,
 )
 from tests.conftest import TestingSessionLocal, register
@@ -135,5 +137,72 @@ def test_weekly_household_summary_is_idempotent(client: TestClient):
         assert len(summaries) == 1
         assert summaries[0].channel == "in_app"
         assert summaries[0].status == "unread"
+    finally:
+        db.close()
+
+
+
+def test_forecast_monitoring_creates_and_deduplicates_material_risk_alerts(
+    client: TestClient, monkeypatch
+):
+    register(client, "phase43-forecast-alerts@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
+    ).json()
+    today = date(2026, 12, 29)
+    forecast = {
+        "lowest_projected_cash": "50.00",
+        "safe_to_spend_context": {"minimum_buffer": "100.00"},
+        "timeline": [{
+            "kind": "obligation",
+            "date": "2026-12-31",
+            "amount": "250.00",
+            "description": "Recorded obligation",
+        }],
+    }
+    risks = {
+        "risks": [
+            {
+                "rule_code": "FUNDING_SHORTFALL_V1",
+                "title": "Projected Safe-to-Spend falls below zero",
+                "explanation_text": "The forecast shows a shortfall.",
+                "affected_amount": "250.00",
+            },
+            {
+                "rule_code": "MINIMUM_BUFFER_BREACH_V1",
+                "title": "Projected Safe-to-Spend falls below the minimum buffer",
+                "explanation_text": "The forecast breaches the configured buffer.",
+                "affected_amount": "350.00",
+            },
+        ]
+    }
+    monkeypatch.setattr(
+        "app.services.financial_intelligence.build_cash_flow_forecast_analysis_input",
+        lambda *args, **kwargs: forecast,
+    )
+    monkeypatch.setattr(
+        "app.services.financial_intelligence.analyze_forecast_intelligence",
+        lambda _forecast: risks,
+    )
+
+    db = TestingSessionLocal()
+    try:
+        household = _household_for_account(db, account["id"])
+        first = run_forecast_monitoring(db, household, today=today)
+        second = run_forecast_monitoring(db, household, today=today)
+        db.commit()
+        assert first["alerts_created"] == 4
+        assert second["alerts_created"] == 0
+        types = {
+            row.type
+            for row in db.query(Alert).filter(Alert.household_id == household.id).all()
+        }
+        assert {
+            "forecast_funding_shortfall",
+            "forecast_buffer_breach",
+            "forecast_low_balance",
+            "upcoming_payment_due",
+        }.issubset(types)
     finally:
         db.close()
