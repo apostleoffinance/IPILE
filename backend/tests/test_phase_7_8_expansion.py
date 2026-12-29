@@ -255,6 +255,11 @@ def test_business_linked_accounts_stay_out_of_household_safe_to_spend(
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["include_in_safe_to_spend"] is False
+    cash_flow = client.get(
+        f"/api/v1/businesses/{business['id']}/cash-flow"
+    )
+    assert cash_flow.status_code == 200, cash_flow.text
+    assert cash_flow.json()["current_business_cash"] == "750000.00"
 
     private_link = client.post(
         "/api/v1/accounts",
