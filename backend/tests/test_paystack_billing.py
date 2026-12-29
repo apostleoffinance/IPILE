@@ -102,6 +102,31 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert snapshot.json()["billing_status"] == "active"
     assert snapshot.json()["checkout_available"] is True
     assert snapshot.json()["subscription"]["status"] == "active"
+
+    renewal_body = (
+        b'{"event":"charge.success","data":{"id":987655,'
+        b'"reference":"RENEWAL_phase78","status":"success",'
+        b'"amount":1500000,"currency":"NGN",'
+        b'"customer":{"customer_code":"CUS_phase78"},'
+        b'"plan":{"plan_code":"PLN_test_family"},'
+        b'"subscription":{"subscription_code":"SUB_phase78",'
+        b'"next_payment_date":"2027-02-01T00:00:00.000Z"},'
+        b'"paid_at":"2027-01-01T00:00:00.000Z"}}'
+    )
+    renewal_signature = hmac.new(
+        secret.encode(), renewal_body, hashlib.sha512
+    ).hexdigest()
+    renewal_response = client.post(
+        "/api/v1/billing/webhook",
+        content=renewal_body,
+        headers={
+            "x-paystack-signature": renewal_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert renewal_response.status_code == 202, renewal_response.text
+    assert len(client.get("/api/v1/billing").json()["recent_payments"]) == 2
+
     failed_invoice = (
         b'{"event":"invoice.payment_failed","data":{"id":9000,'
         b'"subscription_code":"SUB_phase78"}}'
@@ -117,7 +142,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert failed_response.status_code == 200, failed_response.text
+    assert failed_response.status_code == 202, failed_response.text
     past_due = client.get("/api/v1/billing").json()
     assert past_due["plan"] == "pilot"
     assert past_due["billing_status"] == "past_due"
