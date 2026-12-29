@@ -8,7 +8,7 @@ The Family plan is NGN 15,000 per month and uses a Paystack recurring plan. Paid
 
 Set these variables in the backend secret manager (Render staging first):
 
-- `PAYSTACK_BILLING_ENABLED` — explicit kill switch; keep `false` until sandbox acceptance is complete. Set `true` only in the environment where billing is approved.
+- `PAYSTACK_BILLING_ENABLED` — explicit kill switch for new paid checkout; keep `false` until sandbox acceptance is complete. Turning it off pauses new checkouts but does not disable signed webhooks, payment verification or cancellation for existing subscriptions while provider credentials remain configured.
 - `PAYSTACK_SECRET_KEY` — Paystack test key in staging; live secret only after explicit production approval.
 - `PAYSTACK_WEBHOOK_SECRET` — current dedicated webhook signing secret; required when enabling billing in production.
 - `PAYSTACK_WEBHOOK_SECRET_PREVIOUS` — optional previous signing secret during Paystack's rotation overlap; remove it after the overlap ends.
