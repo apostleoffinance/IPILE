@@ -120,7 +120,7 @@ The current plan endpoint allows a household owner to change a plan label. The w
 
 Before charging customers, implement and verify:
 
-- Paystack or Stripe checkout with server-created payment sessions.
+- Paystack recurring checkout with server-created payment sessions and server-side transaction verification.
 - Provider signature verification over the raw webhook body.
 - Event-id idempotency and replay protection.
 - Subscription lifecycle handling: pending, active, past due, canceled, expired and refunded.
@@ -213,7 +213,7 @@ This section supersedes older observations only where it explicitly records a ne
 | Sentry | Code supports Sentry and strips request bodies, cookies, query strings, user data and sensitive headers. No live test event/alert delivery evidence was available. | **Not verified / release blocker** |
 | Support | Support-ticket endpoints exist, but no named primary/backup owner, monitored response channel or staffed SLA was evidenced. | **Not verified / release blocker** |
 | Privacy | `docs/PRIVACY_NOTICE_DRAFT.md` remains a draft requiring controller identity, contact, retention schedule, vendor review and qualified Nigerian privacy review. | **Not approved / release blocker** |
-| Billing | Payment provider integration is not implemented. The plan mutation endpoint previously allowed an owner to select the `family` plan without payment. A follow-up code change now rejects non-pilot plan activation until a verified payment integration is deliberately enabled. | **Passed — pilot-only entitlement guard merged in PR #33; backend regression suite and release acceptance passed** |
+| Billing (historical review) | At the time of the earlier review, payment provider integration was not implemented and the pilot-only entitlement guard was the active control. This is superseded by the Paystack integration documented in `docs/BILLING.md` and `docs/PHASE_7_8_EXPANSION.md`. | **Current Paystack sandbox and live cutover gates remain pending** |
 
 ### Required operator actions before production GO
 
@@ -224,7 +224,7 @@ This section supersedes older observations only where it explicitly records a ne
 5. Configure Sentry production DSN and alert routing, then trigger a synthetic exception and capture proof that the monitored operator receives the alert. Recheck event scrubbing.
 6. Assign named support primary and backup owners, publish a monitored contact channel, and test an end-to-end support ticket.
 7. Complete the privacy notice, data retention schedule, processor/transfer review and qualified NDPA/NDPC review before publication.
-8. Keep billing in pilot mode. Do not enable paid plan activation until checkout, raw-body signature verification, idempotency, payment reconciliation, subscription lifecycle, refunds and sandbox acceptance are complete.
+8. Keep billing in pilot mode until Paystack test-mode checkout, signature verification, idempotency, subscription lifecycle, cancellation, refund/dispute handling and provider reconciliation have passed staging acceptance. Live secrets and commercial activation require separate approval.
 
 **Production release decision on 2026-11-25: NO-GO.** The successful staging rollout does not authorize production deployment or migrations.
 
@@ -302,7 +302,7 @@ Render production request logs returned no entries for `/health` or `/health/liv
 5. Configure Sentry production DSN and alert routing, then deliver and acknowledge a synthetic test alert with PII scrubbing verified.
 6. Name support primary and backup owners, activate a monitored contact channel and response SLA, and test delivery and response.
 7. Complete controller identity/contact, retention periods, actual vendor and international-transfer review, and qualified Nigerian privacy review; publish only after approval.
-8. Keep paid billing disabled and Family unavailable until a real provider integration and its complete lifecycle are implemented and tested.
+8. Paystack lifecycle code is now implemented in the Phase 7/8 expansion. Keep paid billing disabled until provider test credentials/plan code are configured and sandbox, reconciliation and cancellation acceptance pass.
 
 **Current release decision: NO-GO.** No production deployment or production migration has been performed or authorized. A separate, explicit approval must be requested after every blocker has evidence and before any production deployment or migration begins.
 
