@@ -214,6 +214,37 @@ def _activate_payment(
     household = db.get(Household, payment.household_id)
     if household is None or household.deleted_at is not None:
         return False
+    subscription_data = (
+        data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+    )
+    subscription_code = (
+        subscription_data.get("subscription_code") or data.get("subscription_code")
+    )
+    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    customer_code = customer.get("customer_code")
+    canceled_event = None
+    event_references = [str(value) for value in (subscription_code, customer_code) if value]
+    if event_references:
+        canceled_event = (
+            db.query(BillingEvent)
+            .filter(
+                BillingEvent.event_type == "subscription.disable",
+                BillingEvent.reference.in_(event_references),
+            )
+            .first()
+        )
+    if canceled_event is not None:
+        return False
+    nonrenew_event = None
+    if event_references:
+        nonrenew_event = (
+            db.query(BillingEvent)
+            .filter(
+                BillingEvent.event_type == "subscription.not_renew",
+                BillingEvent.reference.in_(event_references),
+            )
+            .first()
+        )
     existing_subscription = (
         db.query(BillingSubscription)
         .filter(BillingSubscription.household_id == household.id)
@@ -240,12 +271,6 @@ def _activate_payment(
     db.add(payment)
     db.add(household)
 
-    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
-    subscription_data = (
-        data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
-    )
-    customer_code = customer.get("customer_code")
-    subscription_code = subscription_data.get("subscription_code") or data.get("subscription_code")
     if customer_code or subscription_code:
         subscription = (
             db.query(BillingSubscription)
@@ -264,7 +289,10 @@ def _activate_payment(
             str(subscription_code) if subscription_code else subscription.subscription_code
         )
         subscription.plan_code = settings.paystack_family_plan_code
-        subscription.status = "active"
+        subscription.status = "canceling" if nonrenew_event is not None else "active"
+        subscription.cancel_at_period_end = nonrenew_event is not None
+        if nonrenew_event is not None:
+            household.billing_status = "canceling"
         next_date = subscription_data.get("next_payment_date") or data.get("next_payment_date")
         if next_date:
             try:
@@ -353,7 +381,15 @@ def process_paystack_event(
 ) -> bool:
     event_type = str(payload.get("event") or "unknown")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    reference = str(data.get("reference") or "") or None
+    subscription_data = data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    reference = str(
+        data.get("reference")
+        or data.get("subscription_code")
+        or subscription_data.get("subscription_code")
+        or customer.get("customer_code")
+        or ""
+    ) or None
     provider_id = data.get("id")
     event_key = (
         f"paystack:{event_type}:{provider_id}"
