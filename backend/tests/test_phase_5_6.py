@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 from app.models.account import Account
+from app.models.category import Category
 from app.models.banking import BankConnection, BankSyncRun, ReconciliationSession
 from app.models.household import Household
 from app.models.member import HouseholdMember
@@ -11,6 +12,8 @@ from app.models.obligation import Obligation
 from app.models.receipt import ReceiptDocument
 from app.models.transaction import Transaction
 from app.services.mono import MonoAPIError
+from app.services.import_adapters import ImportRow
+from app.services.imports import apply_import_rows
 from tests.conftest import TestingSessionLocal, register
 
 
@@ -176,10 +179,10 @@ def test_invoice_ocr_can_create_one_time_payable_without_posting_expense(
 
     db = TestingSessionLocal()
     try:
+        account_row = db.query(Account).filter(Account.id == UUID(account["id"])).first()
+        assert account_row is not None
         obligations = db.query(Obligation).filter(
-            Obligation.household_id == UUID(
-                db.query(Account).filter(Account.id == UUID(account["id"])).first().household_id
-            )
+            Obligation.household_id == account_row.household_id
         ).all()
         assert len(obligations) == 1
         assert obligations[0].frequency == "one_time"
@@ -253,3 +256,50 @@ def test_investment_performance_tracks_realized_unrealized_and_dividends(
     assert result["return_percent"] == "25.00"
     assert result["allocation"][0]["type"] == "fund"
     assert result["read_only"] is True
+
+
+
+def test_imports_apply_deterministic_household_category_suggestions(
+    client: TestClient,
+):
+    register(client, "phase56-categorization@example.com")
+    account_data = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "50000.00"},
+    ).json()
+    db = TestingSessionLocal()
+    try:
+        account = db.query(Account).filter(Account.id == UUID(account_data["id"])).first()
+        assert account is not None
+        household = db.query(Household).filter(Household.id == account.household_id).first()
+        assert household is not None
+        category = Category(
+            household_id=household.id,
+            name="Groceries",
+            kind="expense",
+            is_system=False,
+        )
+        db.add(category)
+        db.flush()
+        row = ImportRow(
+            date=date.today(),
+            amount=Decimal("4500.00"),
+            type="expense",
+            description="Weekly supermarket grocery purchase",
+            merchant="Neighbourhood Supermarket",
+            external_id="phase56-category-001",
+        )
+        job = apply_import_rows(
+            db, household, account, [row], source="csv", filename="statement.csv"
+        )
+        db.commit()
+        assert job.created_count == 1
+        assert job.result["category_suggestions_applied"] == 1
+        transaction = db.query(Transaction).filter(
+            Transaction.household_id == household.id,
+            Transaction.external_id == "phase56-category-001",
+        ).first()
+        assert transaction is not None
+        assert transaction.category_id == category.id
+    finally:
+        db.close()
