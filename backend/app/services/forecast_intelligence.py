@@ -190,11 +190,36 @@ def validate_forecast_input(forecast: dict[str, Any]) -> dict[str, Any]:
             }),
         })
 
+    safe_context = forecast.get("safe_to_spend_context")
+    if not isinstance(safe_context, dict):
+        raise ForecastIntelligenceInputError("Safe-to-Spend context is required.")
+    minimum_buffer = _money(
+        safe_context.get("minimum_buffer"),
+        "safe_to_spend_context.minimum_buffer",
+        non_negative=True,
+    )
+    if normalized["funding_shortfall"] != (normalized["lowest_projected_safe_to_spend"] < 0):
+        raise ForecastIntelligenceInputError("Funding-shortfall flag conflicts with projected Safe-to-Spend.")
+    if normalized["minimum_buffer_breached"] != (
+        normalized["lowest_projected_safe_to_spend"] < minimum_buffer
+    ):
+        raise ForecastIntelligenceInputError("Minimum-buffer flag conflicts with the configured buffer.")
+    for index, event in enumerate(events):
+        if event["funding_shortfall"] != (event["projected_safe_to_spend_after_event"] < 0):
+            raise ForecastIntelligenceInputError(f"timeline[{index}] funding flag conflicts with its projection.")
+        if event["minimum_buffer_breached"] != (
+            event["projected_safe_to_spend_after_event"] < minimum_buffer
+        ):
+            raise ForecastIntelligenceInputError(f"timeline[{index}] buffer flag conflicts with its projection.")
+        if event["projected_spendable_after_buffer"] != (
+            event["projected_safe_to_spend_after_event"] - minimum_buffer
+        ):
+            raise ForecastIntelligenceInputError(f"timeline[{index}] after-buffer value is inconsistent.")
     normalized["timeline"] = events
     normalized["coverage"] = forecast.get("coverage") if isinstance(forecast.get("coverage"), dict) else {}
     normalized["warnings"] = forecast.get("warnings") if isinstance(forecast.get("warnings"), list) else []
     normalized["contributions"] = forecast.get("contributions") if isinstance(forecast.get("contributions"), dict) else {}
-    normalized["safe_to_spend_context"] = forecast.get("safe_to_spend_context") if isinstance(forecast.get("safe_to_spend_context"), dict) else {}
+    normalized["safe_to_spend_context"] = safe_context
     return normalized
 
 
@@ -471,6 +496,12 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
     risks.sort(key=lambda item: (
         severity_rank.get(item["severity"], 9), item["rule_code"], item["risk_id"]
     ))
+    non_coverage_risks = [risk for risk in risks if risk["rule_code"] != "FORECAST_COVERAGE_LIMITATION_V1"]
+    status = (
+        "risks_detected" if non_coverage_risks else
+        "coverage_limited" if coverage_limits else
+        "no_triggered_risks"
+    )
     return {
         "schema_version": SCHEMA_VERSION,
         "source_engine": SOURCE_ENGINE,
@@ -479,11 +510,13 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
         "horizon_days": facts["horizon_days"],
         "horizon_end": facts["horizon_end"].isoformat(),
         "summary": {
-            "status": "risks_detected" if risks else "no_triggered_risks",
+            "status": status,
             "summary_text": (
-                f"{len(risks)} forecast finding(s) identified across "
+                f"{len(non_coverage_risks)} cash-flow risk finding(s) identified across "
                 f"{facts['horizon_days']} days."
-                if risks else
+                if non_coverage_risks else
+                "No configured cash-flow risk rule was triggered; coverage limitations remain."
+                if coverage_limits else
                 f"No configured deterministic risk rule was triggered in this {facts['horizon_days']}-day forecast."
             ),
             "funding_shortfall": facts["funding_shortfall"],
