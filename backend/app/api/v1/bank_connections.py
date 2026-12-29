@@ -161,9 +161,14 @@ def _perform_sync(
         status="running",
         attempt=attempt,
     )
-    db.add(run)
-    db.commit()
-    db.refresh(run)
+    try:
+        db.add(run)
+        db.commit()
+        db.refresh(run)
+    except Exception:
+        db.rollback()
+        client.close()
+        raise
     try:
         session = create_mono_session(
             db, connection=connection, account=account, client=client
