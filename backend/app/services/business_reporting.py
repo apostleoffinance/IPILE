@@ -68,7 +68,9 @@ def business_cash_flow(
         "net_cash_flow": str(quantize_money(operating_net + financing_net)),
         "current_business_cash": None if current_cash is None else str(current_cash),
         "transaction_count": len(rows),
-        "cash_balance_note": "Current balance is a present-day balance, not a historical period-end balance.",
+        "cash_balance_note": (
+            "Current balance is a present-day balance, not a historical period-end balance."
+        ),
     }
 
 
@@ -121,6 +123,10 @@ def consolidated_business_report(
             "household_income_and_expenses_included": False,
             "business_cash_included_in_household_safe_to_spend": False,
             "capital_contributions_are_operating_expenses": False,
-            "note": "Business results are consolidated across this household's businesses only. Household ledger activity remains separate; no business cash is added to household Safe to Spend.",
+            "note": (
+                "Business results are consolidated across this household's businesses only. "
+                "Household ledger activity remains separate; no business cash is added "
+                "to household Safe to Spend."
+            ),
         },
     }
