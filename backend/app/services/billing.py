@@ -571,8 +571,8 @@ def _activate_recurring_charge(
     data: dict[str, Any],
     reference: str | None,
     settings: Settings,
-) -> bool:
-    """Apply a verified Paystack renewal charge to its existing subscription."""
+) -> bool | None:
+    """Apply a verified renewal; None means wait for subscription.create and retry."""
     if str(data.get("status") or "").lower() != "success" or not reference:
         return False
 
@@ -594,21 +594,54 @@ def _activate_recurring_charge(
         or ""
     )
 
-    if not customer_code or plan_code != settings.paystack_family_plan_code:
+    if not customer_code and not subscription_code:
+        return False
+    if plan_code and plan_code != settings.paystack_family_plan_code:
         return False
 
     query = db.query(BillingSubscription).filter(
-        BillingSubscription.customer_code == customer_code,
-        BillingSubscription.plan_code == plan_code,
-        BillingSubscription.plan == "family",
+        BillingSubscription.plan == "family"
     )
     if subscription_code:
-        query = query.filter(BillingSubscription.subscription_code == subscription_code)
+        query = query.filter(
+            BillingSubscription.subscription_code == subscription_code
+        )
+    else:
+        query = query.filter(
+            BillingSubscription.customer_code == customer_code
+        )
+        if plan_code:
+            query = query.filter(BillingSubscription.plan_code == plan_code)
     candidates = query.with_for_update().all()
+    if not candidates:
+        if subscription_code and customer_code:
+            current_for_customer = (
+                db.query(BillingSubscription)
+                .filter(
+                    BillingSubscription.customer_code == customer_code,
+                    BillingSubscription.plan == "family",
+                )
+                .first()
+            )
+            if (
+                current_for_customer is not None
+                and current_for_customer.subscription_code
+                and current_for_customer.subscription_code != subscription_code
+            ):
+                return False
+        # Paystack may deliver charge.success before subscription.create.
+        # Do not acknowledge it as permanently rejected; allow provider retry.
+        return None
     if len(candidates) != 1:
         return False
     subscription = candidates[0]
-    if subscription.status in {"canceled", "expired"}:
+    if customer_code and subscription.customer_code != customer_code:
+        return False
+    if (
+        subscription.status in {"canceled", "expired"}
+        or subscription.plan_code != settings.paystack_family_plan_code
+        or (plan_code and subscription.plan_code != plan_code)
+    ):
         return False
 
     try:
@@ -623,15 +656,27 @@ def _activate_recurring_charge(
         return False
 
     provider_id = str(data.get("id") or "")
-    if provider_id and db.query(BillingPayment.id).filter(
-        BillingPayment.provider == "paystack",
-        BillingPayment.provider_transaction_id == provider_id,
-    ).first():
-        return False
-    if db.query(BillingPayment.id).filter(
-        BillingPayment.reference == reference
-    ).first():
-        return False
+    if provider_id:
+        prior_provider_payment = (
+            db.query(BillingPayment)
+            .filter(
+                BillingPayment.provider == "paystack",
+                BillingPayment.provider_transaction_id == provider_id,
+            )
+            .first()
+        )
+        if prior_provider_payment is not None:
+            return (
+                prior_provider_payment.status == "success"
+                and prior_provider_payment.reference == reference
+            )
+    prior_reference_payment = (
+        db.query(BillingPayment)
+        .filter(BillingPayment.reference == reference)
+        .first()
+    )
+    if prior_reference_payment is not None:
+        return prior_reference_payment.status == "success"
 
     prior_payment = (
         db.query(BillingPayment)
@@ -643,22 +688,34 @@ def _activate_recurring_charge(
         .first()
     )
     if prior_payment is None:
-        return False
+        # Initial payment confirmation may still be arriving.
+        return None
 
-    paid_at = _parse_provider_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.now(UTC)
+    paid_at = (
+        _parse_provider_datetime(data.get("paid_at") or data.get("paidAt"))
+        or datetime.now(UTC)
+    )
     last_state_change = subscription.updated_at
-    if subscription.status == "past_due" and last_state_change is not None:
+    if (
+        last_state_change is not None
+        and (subscription.status == "past_due" or not subscription_code)
+    ):
         if last_state_change.tzinfo is None:
             last_state_change = last_state_change.replace(tzinfo=UTC)
         if paid_at <= last_state_change:
             return False
+
+    household = db.get(Household, subscription.household_id)
+    if household is None or household.deleted_at is not None:
+        return False
+
     renewal = BillingPayment(
         household_id=subscription.household_id,
         user_id=prior_payment.user_id,
         provider="paystack",
         reference=reference,
         provider_transaction_id=provider_id or None,
-        subscription_code=subscription_code or None,
+        subscription_code=subscription_code or subscription.subscription_code,
         plan="family",
         amount=Decimal(PLANS["family"]["price_monthly"]),
         currency="NGN",
@@ -675,9 +732,6 @@ def _activate_recurring_charge(
         subscription.next_payment_date = parsed_next_date
         subscription.current_period_end = parsed_next_date
 
-    household = db.get(Household, subscription.household_id)
-    if household is None or household.deleted_at is not None:
-        return False
     household.plan = "family"
     household.billing_status = (
         "canceling" if subscription.cancel_at_period_end else "active"
@@ -699,6 +753,7 @@ def _activate_recurring_charge(
         },
     )
     return True
+
 
 
 def process_paystack_event(
