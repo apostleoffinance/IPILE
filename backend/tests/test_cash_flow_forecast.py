@@ -281,6 +281,7 @@ def test_private_forecast_analysis_input_keeps_events_beyond_public_api_cap(clie
         build_cash_flow_forecast,
         build_cash_flow_forecast_analysis_input,
     )
+    from app.services.forecast_intelligence import analyze_forecast_intelligence
 
     register(client, "forecast-private-analysis-input@example.com")
     account = client.post(
@@ -321,3 +322,7 @@ def test_private_forecast_analysis_input_keeps_events_beyond_public_api_cap(clie
     assert len(private["timeline"]) > 500
     assert private["read_only"] is True
     assert private["persisted"] is False
+    intelligence = analyze_forecast_intelligence(private)
+    assert intelligence["summary"]["event_count"] == private["event_count"]
+    assert intelligence["read_only"] is True
+    assert intelligence["persisted"] is False
