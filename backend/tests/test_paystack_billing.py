@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import time
 from types import SimpleNamespace
 
 from cryptography.fernet import Fernet
@@ -15,6 +16,7 @@ def _configure_paystack(monkeypatch) -> str:
     secret = "sk_test_ipile_phase78_secret"
     monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
     monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", "whsec_test_ipile_phase78")
+    monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET_PREVIOUS", "whsec_test_ipile_previous")
     monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
     monkeypatch.setenv("PAYSTACK_SECRET_KEY", secret)
     monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", secret)
@@ -397,13 +399,61 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
 def test_paystack_modern_signature_header_uses_signing_secret(client: TestClient, monkeypatch) -> None:
     _configure_paystack(monkeypatch)
     body = b'{"event":"ping","data":{}}'
+    timestamp = str(int(time.time()))
+    signed_payload = timestamp.encode() + b"." + body
     signing_secret = "whsec_test_ipile_phase78"
-    signature = hmac.new(signing_secret.encode(), body, hashlib.sha512).hexdigest()
+    signature = hmac.new(signing_secret.encode(), signed_payload, hashlib.sha512).hexdigest()
     response = client.post(
-        "/api/v1/billing/webhook", content=body,
-        headers={"paystack-signature": signature, "content-type": "application/json"},
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "paystack-signature": f"t={timestamp},v1=whk_current:{signature}",
+            "content-type": "application/json",
+        },
     )
     assert response.status_code == 200, response.text
+    get_settings.cache_clear()
+
+
+def test_paystack_modern_signature_accepts_previous_secret_during_rotation(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    body = b'{"event":"ping","data":{}}'
+    timestamp = str(int(time.time()))
+    signed_payload = timestamp.encode() + b"." + body
+    previous_secret = "whsec_test_ipile_previous"
+    signature = hmac.new(previous_secret.encode(), signed_payload, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "paystack-signature": f"t={timestamp},v1=whk_previous:{signature}",
+            "content-type": "application/json",
+        },
+    )
+    assert response.status_code == 200, response.text
+    get_settings.cache_clear()
+
+
+def test_paystack_modern_signature_rejects_stale_timestamp(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    body = b'{"event":"ping","data":{}}'
+    timestamp = str(int(time.time()) - 301)
+    signed_payload = timestamp.encode() + b"." + body
+    signing_secret = "whsec_test_ipile_phase78"
+    signature = hmac.new(signing_secret.encode(), signed_payload, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "paystack-signature": f"t={timestamp},v1=whk_current:{signature}",
+            "content-type": "application/json",
+        },
+    )
+    assert response.status_code == 401
     get_settings.cache_clear()
 
 
