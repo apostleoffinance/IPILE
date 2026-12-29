@@ -1558,6 +1558,21 @@ export function payLiability(id: string, body: { account_id: string; amount: str
   });
 }
 
+export type WealthPerformance = {
+  currency: string; as_of: string; current_value: string; remaining_cost_basis: string;
+  invested_capital: string; unrealized_gain: string; realized_gain: string;
+  dividend_income: string; total_return: string; return_percent: string | null;
+  allocation: { type: string; value: string; weight_percent: string }[];
+  holdings: { id: string; name: string; type: string; institution: string | null; current_value: string; cost_basis: string; unrealized_gain: string; last_valued_at: string | null }[];
+  net_worth_history: { period_start: string; as_of: string; portfolio_value: string }[];
+  performance_method: string; read_only: true;
+};
+export const getWealthPerformance = () => request<WealthPerformance>("/api/v1/wealth/performance");
+export const recordInvestmentValuation = (id: string, body: { current_value: string; as_of: string; note?: string }) =>
+  request<{ investment_id: string; as_of: string; current_value: string; cost_basis: string; source: string; note: string | null }>(
+    "/api/v1/investments/" + id + "/valuation", { method: "POST", body: JSON.stringify(body) }
+  );
+
 export function getInvestments() {
   return request<HouseholdInvestment[]>("/api/v1/investments");
 }
