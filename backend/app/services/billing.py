@@ -590,9 +590,20 @@ def process_paystack_event(
             elif event_type in {"charge.dispute.create", "refund.processed"}:
                 subscription.status = "canceled"
                 subscription.cancel_at_period_end = False
+                payment = (
+                    db.query(BillingPayment)
+                    .filter(BillingPayment.reference == reference)
+                    .with_for_update()
+                    .first()
+                )
+                if payment is not None:
+                    payment.status = "reversed"
+                    db.add(payment)
                 if household:
                     household.plan = "pilot"
-                    household.billing_status = "refunded"
+                    household.billing_status = (
+                        "disputed" if event_type == "charge.dispute.create" else "refunded"
+                    )
                     db.add(household)
             db.add(subscription)
             if household:
