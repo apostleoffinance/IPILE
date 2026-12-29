@@ -24,3 +24,22 @@
 | 20 | Dashboard/engine query performance | Done | Indexes on `(household_id, date/type)` transactions and alerts status |
 | 21 | CSRF for cookie mutations | Done | Double-submit `ffos_csrf` + `X-CSRF-Token` (`app/core/csrf.py`); login/register exempt |
 | 22 | Same-origin cookies | Done | Cloudflare Worker same-origin API proxy; `COOKIE_SAMESITE=lax` + `COOKIE_SECURE=true` in production |
+
+
+## Phase 8 expansion review (2026-12-29)
+
+| Control | Implementation evidence | Release evidence |
+|---|---|---|
+| Business/household data separation | Business account linking rejects household accounts; business operating transactions require accounts linked to that business; business cash excluded from Safe to Spend by default | Staging account-flow acceptance pending |
+| Business role governance | Business APIs and consolidated reports require owner/partner role | New viewer-denial test authored; CI execution pending |
+| Cross-tenant business isolation | Business queries include household scope; consolidated report uses authenticated household id | New cross-household test authored; CI execution pending |
+| Income-source reporting | Summary uses household-scoped cleared income transactions; business revenue is explicitly excluded | New test authored; CI execution pending |
+| Query performance | Migration `0031_business_reporting_indexes` indexes business and income reporting access paths | PostgreSQL migration smoke pending |
+| Request correlation and privacy-safe diagnostics | Request IDs, structured request timing, Sentry scrubber and no-default-PII configuration | Sentry production configuration and alert delivery pending |
+| Dependency and build security | Existing CI uses dependency audits, lint, typecheck and production build | Run on expansion branch pending |
+| Backups and disaster recovery | Operator runbook and isolated restore procedure exist | Provider backup policy and restore drill not evidenced |
+| Incident response | `docs/INCIDENT_RESPONSE.md` | Tabletop and named responders pending |
+| Load/performance | Read-only k6 profile at `ops/load/k6-staging-smoke.js` | Staging execution and measured results pending |
+| Billing/subscriptions | Paystack checkout, server verification, signed webhook, idempotent event records and encrypted subscription tokens implemented | Test/live credentials, sandbox acceptance, policy approval and live cutover evidence pending; paid plans disabled |
+
+**Security sign-off:** not granted. Repository-level controls and tests do not replace independent security review, provider configuration evidence or a production incident/restore drill.

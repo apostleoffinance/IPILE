@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.account import Account
@@ -28,17 +29,27 @@ def _lines(rows: list[BusinessTransaction]) -> list[BusinessLine]:
 
 
 def account_balance(db: Session, business: Business) -> Decimal | None:
-    if business.account_id is None:
-        return None
-    account = db.get(Account, business.account_id)
-    if account is None:
-        return None
     household = db.get(Household, business.household_id)
     if household is None:
         return None
-    return amount_in_base_currency(
-        db, household, Decimal(str(account.current_balance)), account.currency, date.today()
+    accounts = (
+        db.query(Account)
+        .filter(
+            Account.household_id == business.household_id,
+            Account.deleted_at.is_(None),
+            Account.access_scope == "shared",
+            or_(Account.business_id == business.id, Account.id == business.account_id),
+        )
+        .all()
     )
+    if not accounts:
+        return None
+    total = Decimal("0.00")
+    for account in accounts:
+        total += amount_in_base_currency(
+            db, household, Decimal(str(account.current_balance)), account.currency, date.today()
+        )
+    return quantize_money(total)
 
 
 def business_pnl(db: Session, business: Business) -> BusinessPnL:

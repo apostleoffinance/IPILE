@@ -22,7 +22,13 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     seed_on_start: bool = True
-    billing_webhook_secret: str = ""
+    paystack_billing_enabled: bool = False
+    paystack_webhook_secret: str = ""
+    paystack_webhook_secret_previous: str = ""
+    paystack_secret_key: str = ""
+    paystack_callback_url: str = ""
+    paystack_family_plan_code: str = ""
+    billing_token_encryption_key: str = ""
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.0
     inbound_email_domain: str = ""
@@ -54,6 +60,28 @@ class Settings(BaseSettings):
     ai_external_provider_enabled: bool = False
     ai_privacy_gateway_enabled: bool = False
     ai_financial_context_enabled: bool = False
+
+    @property
+    def paystack_credentials_configured(self) -> bool:
+        """Provider credentials needed to verify and manage existing subscriptions."""
+        return all(
+            value.strip()
+            for value in (
+                self.paystack_secret_key,
+                self.paystack_callback_url,
+                self.paystack_family_plan_code,
+                self.billing_token_encryption_key,
+            )
+        )
+
+    @property
+    def paystack_billing_configured(self) -> bool:
+        """New paid checkout requires an explicit operator enablement switch."""
+        return self.paystack_billing_enabled and self.paystack_credentials_configured
+
+    @property
+    def paystack_checkout_enabled(self) -> bool:
+        return self.paystack_billing_configured
 
     @property
     def gmail_connect_configured(self) -> bool:
@@ -212,6 +240,46 @@ class Settings(BaseSettings):
             except (ValueError, UnicodeEncodeError):
                 problems.append(
                     "GMAIL_TOKEN_ENCRYPTION_KEY must be a valid URL-safe base64-encoded "
+                    "32-byte Fernet key"
+                )
+
+        if self.paystack_billing_enabled and not self.paystack_billing_configured:
+            problems.append(
+                "PAYSTACK_BILLING_ENABLED requires all Paystack credentials and plan settings"
+            )
+        if self.paystack_billing_enabled and not self.paystack_webhook_secret.strip():
+            problems.append(
+                "PAYSTACK_WEBHOOK_SECRET is required when paid billing is enabled in production"
+            )
+
+        paystack_values = (
+            self.paystack_secret_key,
+            self.paystack_callback_url,
+            self.paystack_family_plan_code,
+            self.billing_token_encryption_key,
+        )
+        if any(value.strip() for value in paystack_values) and not all(
+            value.strip() for value in paystack_values
+        ):
+            problems.append(
+                "Paystack billing requires PAYSTACK_SECRET_KEY, PAYSTACK_CALLBACK_URL, "
+                "PAYSTACK_FAMILY_PLAN_CODE and BILLING_TOKEN_ENCRYPTION_KEY together"
+            )
+        if self.paystack_callback_url:
+            callback = urlsplit(self.paystack_callback_url)
+            if (
+                callback.scheme.lower() != "https"
+                or not callback.hostname
+                or callback.username
+                or callback.password
+            ):
+                problems.append("PAYSTACK_CALLBACK_URL must be an absolute HTTPS URL")
+        if self.billing_token_encryption_key:
+            try:
+                Fernet(self.billing_token_encryption_key.encode("ascii"))
+            except (ValueError, UnicodeEncodeError):
+                problems.append(
+                    "BILLING_TOKEN_ENCRYPTION_KEY must be a valid URL-safe base64-encoded "
                     "32-byte Fernet key"
                 )
 

@@ -16,7 +16,7 @@ This document distinguishes implementation from live operational evidence. A gre
 | External error reporting | Optional Sentry integration and sensitive-data scrubbing are implemented; no production DSN or alert delivery evidence has been verified. | **Release blocker until configured and test alert delivered** |
 | Privacy | Household isolation, export, soft-delete, session security and audit logging are implemented. A public privacy notice and operational retention schedule are required. | Documentation/action required |
 | Support | Authenticated support-ticket creation and per-user ticket listing exist. No staffed response SLA or customer-facing escalation channel has been verified. | Operational owner required |
-| Billing | Household plan labels and a shared-secret webhook stub exist. No Paystack/Stripe checkout, provider signature verification, subscription lifecycle, reconciliation or refund flow is implemented. | **Paid billing is not ready** |
+| Billing | Paystack checkout, server-side verification, HMAC-SHA512 webhook verification, idempotent events, encrypted cancellation tokens and subscription lifecycle are implemented. Provider configuration, sandbox acceptance, refund/cancellation policy and live cutover remain pending. | **Paid billing is not ready for commercial use** |
 
 ## 1. Database durability and backups
 
@@ -116,22 +116,17 @@ Authenticated users can create support tickets and view their own tickets. Ticke
 
 ## 5. Billing and payments
 
-The current plan endpoint allows a household owner to change a plan label. The webhook is a provider-agnostic shared-secret stub. Neither is proof of payment.
+The Phase 7/8 expansion implements Paystack recurring checkout, server-side transaction verification, timestamped Paystack-Signature verification over the raw body with a replay window and secret rotation, plus legacy X-Paystack-Signature fallback, provider-event idempotency, unique provider transaction IDs, encrypted subscription tokens, recurring renewal handling, failed-payment recovery, cancellation, dispute/refund state handling and household-scoped billing history. New paid checkout is disabled by default and requires `PAYSTACK_BILLING_ENABLED=true` plus complete provider configuration. Production additionally requires `PAYSTACK_WEBHOOK_SECRET`; the modern `Paystack-Signature` header is preferred, with the deprecated `x-paystack-signature` accepted only as a compatibility fallback.
 
-Before charging customers, implement and verify:
+The code implementation is not commercial acceptance. Before charging customers, operators must:
 
-- Paystack or Stripe checkout with server-created payment sessions.
-- Provider signature verification over the raw webhook body.
-- Event-id idempotency and replay protection.
-- Subscription lifecycle handling: pending, active, past due, canceled, expired and refunded.
-- Server-authoritative plan entitlements; clients cannot grant paid access.
-- Payment reconciliation against provider transactions.
-- Receipts, failed-payment handling, cancellations and refunds.
-- Currency, tax, pricing and renewal disclosures.
-- Billing audit trail and household-level authorization.
-- Sandbox-to-live cutover checklist and a low-value live transaction/reversal test.
+- Run the complete Paystack test-mode checkout, verification, recurring renewal, failed-payment, cancellation, dispute and refund scenarios against a synthetic staging household.
+- Reconcile provider transactions, payment references, amounts, currency and subscription status against persisted records.
+- Approve Family pricing, currency, tax treatment, renewal disclosures, refund/cancellation policy and customer receipts/records.
+- Verify webhook delivery and retries from the Paystack dashboard; prove duplicate and out-of-order events cannot grant or revoke access incorrectly.
+- Complete a separately approved live cutover and low-value transaction/reversal test.
 
-Until then, keep the product in a clearly identified pilot/free state and do not represent the Family plan as a paid subscription.
+Keep `PAYSTACK_BILLING_ENABLED=false` until all sandbox and commercial gates are signed off. Provider credentials alone do not enable new paid checkout. No live billing activation is claimed.
 
 ## 6. Release decision
 
@@ -213,7 +208,7 @@ This section supersedes older observations only where it explicitly records a ne
 | Sentry | Code supports Sentry and strips request bodies, cookies, query strings, user data and sensitive headers. No live test event/alert delivery evidence was available. | **Not verified / release blocker** |
 | Support | Support-ticket endpoints exist, but no named primary/backup owner, monitored response channel or staffed SLA was evidenced. | **Not verified / release blocker** |
 | Privacy | `docs/PRIVACY_NOTICE_DRAFT.md` remains a draft requiring controller identity, contact, retention schedule, vendor review and qualified Nigerian privacy review. | **Not approved / release blocker** |
-| Billing | Payment provider integration is not implemented. The plan mutation endpoint previously allowed an owner to select the `family` plan without payment. A follow-up code change now rejects non-pilot plan activation until a verified payment integration is deliberately enabled. | **Passed — pilot-only entitlement guard merged in PR #33; backend regression suite and release acceptance passed** |
+| Billing (historical review) | At the time of the earlier review, payment provider integration was not implemented and the pilot-only entitlement guard was the active control. This is superseded by the Paystack integration documented in `docs/BILLING.md` and `docs/PHASE_7_8_EXPANSION.md`. | **Current Paystack sandbox and live cutover gates remain pending** |
 
 ### Required operator actions before production GO
 
@@ -224,7 +219,7 @@ This section supersedes older observations only where it explicitly records a ne
 5. Configure Sentry production DSN and alert routing, then trigger a synthetic exception and capture proof that the monitored operator receives the alert. Recheck event scrubbing.
 6. Assign named support primary and backup owners, publish a monitored contact channel, and test an end-to-end support ticket.
 7. Complete the privacy notice, data retention schedule, processor/transfer review and qualified NDPA/NDPC review before publication.
-8. Keep billing in pilot mode. Do not enable paid plan activation until checkout, raw-body signature verification, idempotency, payment reconciliation, subscription lifecycle, refunds and sandbox acceptance are complete.
+8. Keep billing in pilot mode until Paystack test-mode checkout, signature verification, idempotency, subscription lifecycle, cancellation, refund/dispute handling and provider reconciliation have passed staging acceptance. Live secrets and commercial activation require separate approval.
 
 **Production release decision on 2026-11-25: NO-GO.** The successful staging rollout does not authorize production deployment or migrations.
 
@@ -302,6 +297,50 @@ Render production request logs returned no entries for `/health` or `/health/liv
 5. Configure Sentry production DSN and alert routing, then deliver and acknowledge a synthetic test alert with PII scrubbing verified.
 6. Name support primary and backup owners, activate a monitored contact channel and response SLA, and test delivery and response.
 7. Complete controller identity/contact, retention periods, actual vendor and international-transfer review, and qualified Nigerian privacy review; publish only after approval.
-8. Keep paid billing disabled and Family unavailable until a real provider integration and its complete lifecycle are implemented and tested.
+8. Paystack lifecycle code is now implemented in the Phase 7/8 expansion. Keep paid billing disabled until provider test credentials/plan code are configured and sandbox, reconciliation and cancellation acceptance pass.
 
 **Current release decision: NO-GO.** No production deployment or production migration has been performed or authorized. A separate, explicit approval must be requested after every blocker has evidence and before any production deployment or migration begins.
+
+
+
+## 10. Business expansion and production scale gate (2026-12-29)
+
+### Direct provider revalidation — 2026-12-29
+
+A read-only Neon inspection of project `ipile` (`rough-wave-86185521`, AWS `us-east-2`, PostgreSQL 18) found:
+
+- Project history retention is 21,600 seconds (6 hours).
+- Production branch `br-mute-rice-bedagamw` is `ready`, is the default branch, and reports `protected=false`.
+- Staging branch `br-bitter-term-bex566zc` (`ipile-staging`) is `ready`.
+- Staging Alembic revision is `0030_connect_wealth_history`; production Alembic revision is `0028_gmail_sync_diagnostics`.
+- Both production and staging automatic snapshot schedules are empty.
+- The only listed project snapshot is the manual `ipile-before-first-migration-2026-11-19`, created before application schema migration. It is not a current recovery point.
+- The old `ipile-restore-drill-2026-11-25` branch is archived and marked restored from that pre-migration snapshot; the historical inspection found no usable application tables in that restored branch.
+
+The new Phase 7/8 migrations `0031_business_reporting_indexes` and `0032_paystack_billing` have not been applied to either live branch. Apply them only to staging after CI/migration smoke passes and explicit staging-deployment approval. Do not apply them to production as part of this PR.
+
+**Backup/restore remains a hard NO-GO:** the current Neon project has no automatic snapshot schedule, only six-hour history retention, no current manual snapshot, and no measured current-schema restore evidence. Enabling scheduled backups, increasing retention/snapshot capacity or changing branch protection may require a Neon plan change and can affect cost; obtain the account owner's approval before making provider-side changes.
+
+
+
+The Phase 7/8 expansion adds multi-business consolidated cash-flow reporting, income-source expectation-versus-actual reporting, strict household/business account separation, business activity audit events and additional reporting indexes. See `docs/PHASE_7_8_EXPANSION.md`.
+
+The following are implementation artifacts, not live evidence:
+
+- Read-only staging load profile: `ops/load/k6-staging-smoke.js`. Run only against staging with a dedicated synthetic user; never point it at production without a separately approved capacity exercise.
+- Incident response procedure: `docs/INCIDENT_RESPONSE.md`.
+- Existing database backup/restore procedure: `docs/BACKUP_RESTORE.md`.
+- Existing security controls and dependency/migration CI: `docs/SECURITY_CHECKLIST.md` and `.github/workflows/ci.yml`.
+
+**Outstanding release gates (not yet verified):**
+
+1. CI backend tests, lint, frontend typecheck/tests/build and PostgreSQL migration smoke on the Phase 7/8 branch.
+2. Cloudflare staging build and authenticated UI acceptance.
+3. Multi-household/role acceptance and independent security/penetration testing.
+4. k6 staging run with p95 and error-rate output retained as evidence.
+5. Provider confirmation of daily backup/PITR policy, retention and encrypted access; isolated restore drill with measured RPO/RTO.
+6. Sentry DSN, alert routing and a delivered test alert; named on-call ownership.
+7. Incident tabletop for tenant exposure and database recovery.
+8. Paystack checkout, server-side verification, signed webhooks, event idempotency, cancellation and subscription lifecycle code are implemented. Provider test credentials/plan code, sandbox acceptance, live cutover approval and commercial policy remain external gates; paid plans must remain commercially disabled until these pass.
+
+Do not interpret repository test definitions, a passing build or the existence of a runbook as proof that an external provider control has been enabled or exercised. No production rollout or backup/restore drill is claimed by this code change.

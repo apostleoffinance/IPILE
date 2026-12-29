@@ -43,7 +43,7 @@ Production migrations and deployments are not authorized by this phase's code ch
 
 ## Product roadmap Phase 5 — IPÌLẸ̀ Connect (extension)
 
-**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181); CI and authenticated staging acceptance pending.
+**Implementation:** [PR #181](https://github.com/apostleoffinance/IPILE/pull/181) — merged to main. CI and authenticated staging acceptance remain pending.
 
 - Existing Mono bank linking is now surfaced in the Connections UI.
 - Durable bank sync run history, row counts, partial/failure states and explicit bounded retry are added.
@@ -68,4 +68,29 @@ Production migrations and deployments are not authorized by this phase's code ch
 
 See `docs/PHASE_5_6_IMPLEMENTATION.md` for architecture, API details, accounting boundaries, external prerequisites and the complete acceptance checklist.
 
-**Release gate:** do not mark either product phase complete until backend/frontend CI, PostgreSQL migration smoke, multi-household tests and authenticated staging provider/UI acceptance have passed. Mono staging credentials and test webhook delivery are required to prove live bank linking. No production migration or production deployment is included in this PR.
+**Release gate:** do not mark either extension complete until backend/frontend CI, PostgreSQL migration smoke, multi-household tests and authenticated staging provider/UI acceptance have passed. Mono staging credentials and test webhook delivery are required to prove live bank linking. No production migration or production deployment is included in the merged PR.
+
+
+## Product roadmap Phase 7/ — Business and Household Expansion (extension)
+
+**Implementation:** [PR #182](https://github.com/apostleoffinance/IPILE/pull/182); implementation committed, validation pending.
+
+- Consolidated cash-flow reporting across multiple active businesses, with period filters and business-level cash-flow views.
+- Expected-versus-actual household income reporting across multiple recurring income sources.
+- Multiple linked business accounts contribute to business cash/equity while remaining outside household Safe to Spend.
+- Private household accounts cannot be used by another member for business contributions or withdrawals.
+- Business creation, employee creation and transaction posting write audit events; business reports remain owner/partner-only.
+- Business workspace supports switching between multiple businesses.
+- Added tenant/role/account-separation tests and migration 0031_business_reporting_indexes.
+
+## Product roadmap Phase 8 — Production Readiness and Scale (extension)
+
+**Implementation:** [PR #182](https://github.com/apostleoffinance/IPILE/pull/182); implementation committed, validation and operator evidence pending.
+
+- Paystack recurring checkout, server-side payment verification, HMAC-SHA512 webhook verification, idempotent provider events, encrypted subscription tokens, cancellation and payment lifecycle state handling.
+- Owner-only billing management and payment callback UI; paid access is never activated by a browser redirect.
+- New migration 0032_paystack_billing persists payments, subscriptions and provider events.
+- Added a read-only k6 staging profile, incident response runbook and explicit security/operations release gates.
+- Existing readiness, dependency audit, request correlation, privacy-safe Sentry and backup/restore foundations are documented for operational verification.
+
+**Release gate:** backend CI, frontend typecheck/build, PostgreSQL migration smoke, Cloudflare staging build, Paystack sandbox, authenticated multi-household/role acceptance, k6 staging run, provider backup/restore drill, alert delivery and independent security review must pass before production approval. Paystack secrets and plan code must be configured in the backend secret manager; never place them in chat or source control. No production rollout or live billing activation has been performed.

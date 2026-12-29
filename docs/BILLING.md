@@ -1,57 +1,86 @@
-# Billing readiness and payment acceptance
+# Billing and subscription management
 
-## Current implementation — pilot only
+## Paystack integration
 
-IPÌLẸ̀ currently stores household `plan` and `billing_status` fields and exposes:
+The Family plan is NGN 15,000 per month and uses a Paystack recurring plan. Paid entitlements are granted only after a server-to-server verification or a valid signed webhook confirms the payment.
 
-| Endpoint | Current behavior |
+### Server configuration
+
+Set these variables in the backend secret manager (Render staging first):
+
+- `PAYSTACK_BILLING_ENABLED` — explicit kill switch for new paid checkout; keep `false` until sandbox acceptance is complete. Turning it off pauses new checkouts but does not disable signed webhooks, payment verification or cancellation for existing subscriptions while provider credentials remain configured.
+- `PAYSTACK_SECRET_KEY` — Paystack test key in staging; live secret only after explicit production approval.
+- `PAYSTACK_WEBHOOK_SECRET` — current dedicated webhook signing secret; required when enabling billing in production.
+- `PAYSTACK_WEBHOOK_SECRET_PREVIOUS` — optional previous signing secret during Paystack's rotation overlap; remove it after the overlap ends.
+- `PAYSTACK_FAMILY_PLAN_CODE` — recurring Family plan code created in the matching Paystack dashboard environment.
+- `PAYSTACK_CALLBACK_URL` — absolute HTTPS callback URL, normally `https://<frontend-host>/billing/callback`.
+- `BILLING_TOKEN_ENCRYPTION_KEY` — Fernet URL-safe base64 key used to encrypt Paystack's subscription email token at rest.
+
+Generate an encryption key in a trusted operator environment with:
+
+```bash
+python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+
+Never commit, log or paste any of these secrets. Test and live Paystack keys/plan codes must never be mixed.
+
+### Endpoints
+
+| Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/billing` | Returns the household plan snapshot |
-| `POST /api/v1/billing/plan` | Owner can change the plan label in-app |
-| `POST /api/v1/billing/webhook` | Shared-secret audit stub; not a payment processor |
+| `GET /api/v1/billing` | Household plan, subscription status and recent payments |
+| `POST /api/v1/billing/checkout` | Owner-only server-side Paystack checkout initialization |
+| `GET /api/v1/billing/verify/{reference}` | Owner-only server-to-server verification of the checkout reference |
+| `POST /api/v1/billing/cancel` | Owner-only subscription renewal cancellation |
+| `POST /api/v1/billing/webhook` | Verify Paystack `Paystack-Signature` (legacy `x-paystack-signature` fallback) and process provider lifecycle events |
+| `POST /api/v1/billing/plan` | Pilot-only direct plan change; cannot grant paid access |
 
-The current webhook accepts a shared secret and records an audit event. It does **not** verify Paystack or Stripe signatures, reconcile a payment, deduplicate provider event IDs, issue receipts, handle refunds, or enforce subscription lifecycle state.
+### Security and accounting controls
 
-**A plan label is not evidence of payment.** Do not sell or advertise paid access as active until a real provider integration and the acceptance cases below are complete. Keep the product in pilot/free mode in the meantime.
+- The modern `Paystack-Signature` is verified over the timestamp plus exact raw request body, with a 300-second replay window, constant-time comparison and support for current/previous secrets during rotation. The deprecated `x-paystack-signature` fallback verifies HMAC-SHA512 over the raw body with `PAYSTACK_SECRET_KEY`.
+- Checkout reference, expected amount (kobo), currency, status and household mapping are checked before activating a plan.
+- A browser redirect never grants paid entitlements; the callback calls the server verification endpoint.
+- Payments, subscriptions and provider events are persisted. Provider event keys have a unique constraint and duplicate webhook delivery is idempotent.
+- If a valid charge arrives before its subscription linkage exists, the event is persisted as pending and the endpoint returns 503 so Paystack retries; the pending event is reprocessed after the subscription is linked.
+- Subscription email tokens are encrypted with Fernet. They are not returned to the frontend or included in audit details.
+- Business and household money are unaffected by billing transactions.
+- Billing state changes are audit logged.
+- Failed, pending, reversed, refunded, past-due, canceling and canceled states do not silently become active. A failed renewal pauses paid access until a signed successful `charge.success` renewal, matched to the stored customer and plan with amount/currency validation, restores it.
+- New paid checkout requires `PAYSTACK_BILLING_ENABLED=true`; the switch defaults to false even when provider credentials are present. Existing subscriptions can still be reconciled and canceled while checkout is disabled.
+- A canceled/expired subscription cannot be reactivated by an older out-of-order charge event.
+- Paid access is removed when Paystack confirms subscription disablement or a verified reversal/refund.
 
-## Required provider integration
+### Paystack events handled
 
-Choose one provider and implement its server-side integration:
+- `charge.success`
+- `charge.failed` — marks a pending checkout as failed; a later server verification can still confirm a genuine successful payment.
+- `subscription.create`
+- `subscription.not_renew`
+- `subscription.disable`
+- `invoice.create` — retained as a provider event. `invoice.update` is a secondary reconciliation source when it contains a successful paid transaction; `charge.success` remains the primary successful-charge event.
+- `invoice.payment_failed`
+- `charge.dispute.create`
+- `refund.processed`
 
-- Paystack: initialize checkout server-side; verify `x-paystack-signature` using HMAC SHA-512 over the raw body; verify transaction status server-side before granting entitlements.
-- Stripe: use Checkout/Customer Portal; verify `Stripe-Signature` against the raw body with the endpoint signing secret.
+Unknown events are retained as ignored event records; no entitlement change is made.
 
-For either provider:
-1. Persist provider customer/subscription IDs against the household.
-2. Persist processed webhook event IDs with a unique constraint.
-3. Verify signature before parsing/processing the event.
-4. Make webhook processing idempotent under retries and concurrent delivery.
-5. Reconcile payment amount, currency, household, plan and provider status.
-6. Handle pending, active, past-due, canceled, expired and refunded states.
-7. Grant entitlements only from verified server-side payment/subscription state.
-8. Record an audit event for every billing state transition.
-9. Provide customer-visible receipts, renewal/cancellation terms and refund route.
-10. Never expose provider secret keys in frontend bundles or logs.
+## Sandbox acceptance checklist
 
-## Required sandbox acceptance
+Run with Paystack test credentials and a dedicated synthetic household:
 
-- Successful checkout activates only the intended household.
-- Failed/canceled checkout grants no paid entitlement.
-- Invalid signature is rejected.
-- Duplicate event delivery changes state once.
-- Out-of-order events cannot reactivate a canceled/expired subscription.
-- Wrong amount/currency/household mapping is rejected and alerted.
-- Refund and chargeback revoke or adjust entitlements according to policy.
-- Customer cancellation stops renewal and is reflected in the app.
-- Reconciliation job detects provider/app state mismatch.
+1. Initialize checkout and confirm the authorization URL and reference are stored.
+2. Complete a test payment and confirm server verification activates only the initiating household.
+3. Confirm wrong amount, currency, reference or payment status cannot activate a plan.
+4. Confirm an invalid signature returns 401.
+5. Deliver the same signed event twice; the second delivery must be a no-op.
+6. Deliver disable before an older charge event; the old event must not reactivate the subscription.
+7. Exercise payment failure, renewal success, cancellation, dispute and refund events.
+8. Confirm cancellation encrypts/decrypts the provider token only server-side.
+9. Confirm viewer/member/advisor roles cannot start checkout, verify payments or cancel.
+10. Reconcile the provider dashboard against persisted payments and subscriptions.
 
 ## Launch gate
 
-Until all required cases pass in provider sandbox and the live cutover is approved, label plans accurately as pilot access and do not collect subscription payments.
+The code path is implemented, but paid billing is **not enabled for commercial use** until Paystack test-mode acceptance passes, the live plan and pricing are approved, webhook delivery is verified, refund/cancellation policy is published, and production secrets are configured. The live cutover requires a separately approved low-value transaction and reversal test.
 
-
-## Pilot-mode enforcement
-
-As of the operational-readiness follow-up, paid plan activation is explicitly disabled in the billing service. The owner-only plan endpoint may retain a household on the `pilot` plan, but requests to activate `family` are rejected until a verified payment integration is implemented and separately reviewed. The plan catalogue labels Family as planned/unavailable. The webhook remains an audit-only stub and cannot grant paid entitlements.
-
-Do not remove this guard or enable `PAID_PLANS_ENABLED` as a configuration shortcut. The release must include provider checkout, signature verification, idempotent event handling, reconciliation and lifecycle acceptance described above.
+The feature flag defaults to off. No Paystack credentials or provider-side plan have been configured by this repository change.

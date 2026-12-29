@@ -121,26 +121,42 @@ def test_seed_login_still_works_when_present(client: TestClient) -> None:
     assert response.status_code == 200, response.text
 
 
-def test_billing_webhook_requires_secret(client: TestClient, monkeypatch) -> None:
+def test_billing_webhook_requires_paystack_configuration_and_signature(
+    client: TestClient, monkeypatch
+) -> None:
     from app.core.config import get_settings
 
-    monkeypatch.setenv("BILLING_WEBHOOK_SECRET", "")
+    monkeypatch.delenv("PAYSTACK_BILLING_ENABLED", raising=False)
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.delenv("PAYSTACK_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("PAYSTACK_CALLBACK_URL", raising=False)
+    monkeypatch.delenv("PAYSTACK_FAMILY_PLAN_CODE", raising=False)
+    monkeypatch.delenv("BILLING_TOKEN_ENCRYPTION_KEY", raising=False)
     get_settings.cache_clear()
     try:
         empty = client.post("/api/v1/billing/webhook", json={"event": "charge.success"})
         assert empty.status_code == 503
 
-        monkeypatch.setenv("BILLING_WEBHOOK_SECRET", "psp-shared-secret")
-        get_settings.cache_clear()
-        denied = client.post("/api/v1/billing/webhook", json={"event": "charge.success"})
-        assert denied.status_code == 401
-        accepted = client.post(
-            "/api/v1/billing/webhook",
-            headers={"X-Billing-Secret": "psp-shared-secret"},
-            json={"event": "charge.success", "provider": "paystack", "id": "evt_1"},
+        monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
+        monkeypatch.setenv("PAYSTACK_SECRET_KEY", "sk_test_configured")
+        monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", "sk_test_configured")
+        monkeypatch.setenv("PAYSTACK_CALLBACK_URL", "https://staging.example.com/billing/callback")
+        monkeypatch.setenv("PAYSTACK_FAMILY_PLAN_CODE", "PLN_test")
+        from cryptography.fernet import Fernet
+
+        monkeypatch.setenv(
+            "BILLING_TOKEN_ENCRYPTION_KEY",
+            Fernet.generate_key().decode("ascii"),
         )
-        assert accepted.status_code == 202, accepted.text
-        assert accepted.json()["status"] == "accepted"
+        get_settings.cache_clear()
+        denied = client.post(
+            "/api/v1/billing/webhook",
+            content=b'{"event":"charge.success","data":{}}',
+            headers={
+                "x-paystack-signature": "not-a-valid-signature",
+                "content-type": "application/json",
+            },
+        )
+        assert denied.status_code == 401
     finally:
-        monkeypatch.delenv("BILLING_WEBHOOK_SECRET", raising=False)
         get_settings.cache_clear()

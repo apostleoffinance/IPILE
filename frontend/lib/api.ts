@@ -79,6 +79,64 @@ export type IncomeSource = {
   is_active: boolean;
 };
 
+export type BillingSnapshot = {
+  household_id: string;
+  plan: string;
+  plan_name: string;
+  price_monthly: string;
+  currency: string;
+  billing_status: string;
+  checkout_available: boolean;
+  plans: Array<{ id: string; name: string; price_monthly: string; currency: string; description: string }>;
+  subscription: {
+    provider: string;
+    plan: string;
+    status: string;
+    next_payment_date: string | null;
+    current_period_end: string | null;
+    cancel_at_period_end: boolean;
+  } | null;
+  recent_payments: Array<{
+    reference: string;
+    plan: string;
+    amount: string;
+    currency: string;
+    status: string;
+    paid_at: string | null;
+    created_at: string | null;
+  }>;
+};
+
+export type BillingCheckout = {
+  reference: string;
+  authorization_url: string | null;
+  amount: string;
+  currency: string;
+  status: string;
+};
+
+export type IncomeSourceSummary = {
+  period_start: string;
+  period_end: string;
+  currency: string;
+  expected_monthly_total: string;
+  expected_period_total: string;
+  actual_received_total: string;
+  unassigned_income: string;
+  sources: Array<{
+    source_id: string;
+    name: string;
+    type: string;
+    frequency: string;
+    active: boolean;
+    expected_monthly: string;
+    expected_period: string;
+    actual_received: string;
+    currency: string;
+  }>;
+  note: string;
+};
+
 export type Transaction = {
   id: string;
   account_id: string;
@@ -1710,6 +1768,68 @@ export function postBusinessTx(
   });
 }
 
+export type BusinessCashFlow = {
+  business_id: string;
+  business_name: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  operating_inflows: string;
+  operating_outflows: string;
+  operating_net_cash_flow: string;
+  capital_contributions: string;
+  owner_withdrawals: string;
+  financing_net_cash_flow: string;
+  net_cash_flow: string;
+  current_business_cash: string | null;
+  transaction_count: number;
+  cash_balance_note: string;
+};
+
+export type BusinessPortfolioReport = {
+  household_id: string;
+  period_start: string;
+  period_end: string;
+  currency: string;
+  businesses: BusinessCashFlow[];
+  totals: {
+    operating_inflows: string;
+    operating_outflows: string;
+    operating_net_cash_flow: string;
+    capital_contributions: string;
+    owner_withdrawals: string;
+    financing_net_cash_flow: string;
+    net_cash_flow: string;
+    current_business_cash: string;
+    business_count: number;
+    currency: string;
+  };
+  separation: {
+    household_income_and_expenses_included: boolean;
+    business_cash_included_in_household_safe_to_spend: boolean;
+    capital_contributions_are_operating_expenses: boolean;
+    note: string;
+  };
+};
+
+export function getBusinessPortfolioReport(periodStart?: string, periodEnd?: string) {
+  const query = new URLSearchParams();
+  if (periodStart) query.set("period_start", periodStart);
+  if (periodEnd) query.set("period_end", periodEnd);
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
+  return request<BusinessPortfolioReport>(`/api/v1/businesses/reports/consolidated${suffix}`);
+}
+
+export function getBusinessCashFlow(id: string, periodStart?: string, periodEnd?: string) {
+  const query = new URLSearchParams();
+  if (periodStart) query.set("period_start", periodStart);
+  if (periodEnd) query.set("period_end", periodEnd);
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
+  return request<BusinessCashFlow>(`/api/v1/businesses/${id}/cash-flow${suffix}`);
+}
+
 export function contributeToGoal(id: string, body: { account_id: string; amount: string }) {
   return request<HouseholdGoal>(`/api/v1/goals/${id}/contributions`, {
     method: "POST",
@@ -1799,6 +1919,8 @@ export const api = {
   createBusiness,
   getBusiness,
   getBusinessPnL,
+  getBusinessPortfolioReport,
+  getBusinessCashFlow,
   addBusinessEmployee,
   postBusinessTx,
   households: () => request<HouseholdMembership[]>("/api/v1/households"),
@@ -1859,7 +1981,15 @@ export const api = {
     status?: string;
   }) => request<Account>(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => request<Category[]>("/api/v1/categories"),
+  billing: () => request<BillingSnapshot>("/api/v1/billing"),
+  startBillingCheckout: () =>
+    request<BillingCheckout>("/api/v1/billing/checkout", { method: "POST" }),
+  verifyBillingPayment: (reference: string) =>
+    request<BillingCheckout>(`/api/v1/billing/verify/${encodeURIComponent(reference)}`),
+  cancelBillingSubscription: () =>
+    request<BillingSnapshot>("/api/v1/billing/cancel", { method: "POST" }),
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
+  incomeSourceSummary: () => request<IncomeSourceSummary>("/api/v1/income/sources/summary"),
   createIncomeSource: (
     body: { name: string; expected_amount: string; type?: string },
     idempotencyKey: string,

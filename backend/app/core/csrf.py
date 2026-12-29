@@ -17,6 +17,7 @@ EXEMPT_PREFIXES = (
     "/api/v1/auth/register",
     "/api/v1/auth/csrf",
     "/api/v1/webhooks",
+    "/api/v1/billing/webhook",
     "/docs",
     "/openapi.json",
     "/redoc",
