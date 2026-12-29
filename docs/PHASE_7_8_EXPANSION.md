@@ -73,7 +73,7 @@ Expected report semantics:
 - Financing net cash flow = capital contributions − owner withdrawals.
 - Net cash flow = operating net cash flow + financing net cash flow.
 - Expected monthly income = source expected amount normalised by its recurrence frequency.
-- Actual household income = cleared household income transactions only.
+- Actual household income = cleared or reconciled household income transactions only.
 
 ## Verification status
 
