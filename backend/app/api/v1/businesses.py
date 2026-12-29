@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from app.api.deps import HouseholdContext, get_db, require_roles
 from app.api.v1.transactions import create_transaction
 from app.models.business import Business, BusinessEmployee
-from app.models.account import Account
 from app.schemas.business import (
     BusinessCreate,
     BusinessEmployeeCreate,
@@ -85,14 +84,6 @@ def create_business(
         db, household_id=ctx.household.id, user_id=ctx.user.id,
         action="create", entity_type="business", entity_id=business.id,
         detail={"name": business.name, "type": business.type},
-    )
-    write_audit(
-        db, household_id=ctx.household.id, user_id=ctx.user.id,
-        action="create", entity_type="business_transaction", entity_id=None,
-        detail={
-            "business_id": str(business.id), "type": payload.type,
-            "amount": str(amount), "date": when.isoformat(),
-        },
     )
     db.commit()
     db.refresh(business)
@@ -196,8 +187,7 @@ def post_transaction(
     if payload.type not in BUSINESS_TX_TYPES:
         raise HTTPException(status_code=400, detail="Invalid business transaction type.")
     business = _get(db, ctx.household.id, business_id)
-    if payload.account_id:
-        get_account(db, ctx.household.id, payload.account_id)
+    selected_account = get_account(db, ctx.household.id, payload.account_id) if payload.account_id else None
     if payload.employee_id:
         employee = (
             db.query(BusinessEmployee)
@@ -309,6 +299,14 @@ def post_transaction(
         employee_id=payload.employee_id,
         description=payload.description,
         household_transaction_id=household_tx_id,
+    )
+    write_audit(
+        db, household_id=ctx.household.id, user_id=ctx.user.id,
+        action="create", entity_type="business_transaction",
+        detail={
+            "business_id": str(business.id), "type": payload.type,
+            "amount": str(amount), "date": when.isoformat(),
+        },
     )
     db.commit()
     db.refresh(business)
