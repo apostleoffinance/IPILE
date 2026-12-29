@@ -143,7 +143,7 @@ def get_income_source_summary(
         "sources": items,
         "note": (
             "Expected monthly values normalise recurring source frequency. "
-            "Actual received includes cleared household income transactions only; "
+            "Actual received includes cleared or reconciled household income transactions only; "
             "business revenue remains in business books."
         ),
     }
