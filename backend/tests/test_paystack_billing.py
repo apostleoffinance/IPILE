@@ -602,6 +602,29 @@ def test_paystack_modern_signature_accepts_previous_secret_during_rotation(
     get_settings.cache_clear()
 
 
+def test_paystack_modern_signature_checks_every_rotation_signature(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    body = b'{"event":"ping","data":{}}'
+    timestamp = str(int(time.time()))
+    signed_payload = timestamp.encode() + b"." + body
+    signing_secret = "whsec_test_ipile_phase78"
+    valid = hmac.new(signing_secret.encode(), signed_payload, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "paystack-signature": (
+                f"t={timestamp},v1=whk_old:{'0' * 128},v1=whk_current:{valid}"
+            ),
+            "content-type": "application/json",
+        },
+    )
+    assert response.status_code == 200, response.text
+    get_settings.cache_clear()
+
+
 def test_paystack_modern_signature_rejects_stale_timestamp(
     client: TestClient, monkeypatch
 ) -> None:
