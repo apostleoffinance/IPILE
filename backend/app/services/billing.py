@@ -237,7 +237,7 @@ def _activate_payment(
     data: dict[str, Any],
     settings: Settings,
 ) -> bool:
-    if payment.status in {"success", "reversed"}:
+    if payment.status == "reversed":
         return False
     reversed_event = (
         db.query(BillingEvent)
@@ -274,6 +274,8 @@ def _activate_payment(
         )
     ):
         return False
+    if payment.status == "success":
+        return True
     household = db.get(Household, payment.household_id)
     if household is None or household.deleted_at is not None:
         return False
@@ -325,13 +327,36 @@ def _activate_payment(
                 return False
         except TypeError:
             return False
+    provider_paid_at = (
+        _parse_provider_datetime(data.get("paid_at") or data.get("paidAt"))
+        or datetime.now(UTC)
+    )
+    if (
+        existing_subscription is not None
+        and existing_subscription.status in {"past_due", "canceling"}
+        and existing_subscription.updated_at is not None
+    ):
+        try:
+            if provider_paid_at <= existing_subscription.updated_at:
+                return False
+        except TypeError:
+            return False
+    nonrenew_requested = (
+        nonrenew_event is not None
+        or (
+            existing_subscription is not None
+            and existing_subscription.cancel_at_period_end
+        )
+    )
     previous_status = household.billing_status
     payment.status = "success"
     payment.provider_transaction_id = str(data.get("id") or "") or None
-    payment.subscription_code = str(subscription_code) if subscription_code else payment.subscription_code
-    payment.paid_at = datetime.now(UTC)
+    payment.subscription_code = (
+        str(subscription_code) if subscription_code else payment.subscription_code
+    )
+    payment.paid_at = provider_paid_at
     household.plan = payment.plan
-    household.billing_status = "active"
+    household.billing_status = "canceling" if nonrenew_requested else "active"
     db.add(payment)
     db.add(household)
 
@@ -355,9 +380,9 @@ def _activate_payment(
             str(subscription_code) if subscription_code else subscription.subscription_code
         )
         subscription.plan_code = settings.paystack_family_plan_code
-        subscription.status = "canceling" if nonrenew_event is not None else "active"
-        subscription.cancel_at_period_end = nonrenew_event is not None
-        if nonrenew_event is not None:
+        subscription.status = "canceling" if nonrenew_requested else "active"
+        subscription.cancel_at_period_end = nonrenew_requested
+        if nonrenew_requested:
             household.billing_status = "canceling"
         next_date = subscription_data.get("next_payment_date") or data.get("next_payment_date")
         if next_date:
