@@ -33,6 +33,16 @@ class BillingOut(BaseModel):
     currency: str
     billing_status: str
     plans: list[dict]
+    subscription: dict | None = None
+    recent_payments: list[dict] = []
+
+
+class BillingCheckoutOut(BaseModel):
+    reference: str
+    authorization_url: str | None = None
+    amount: str
+    currency: str
+    status: str
 
 
 class BillingChange(BaseModel):
