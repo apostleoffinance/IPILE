@@ -153,3 +153,15 @@ Production remains gated until this checklist is complete and the production rel
 - Recommendations, assistant integration, provider payload budgeting and frontend presentation remain subsequent steps.
 - Automated tests were added, including a >500-event fixture proving the private analysis input is complete while the public API remains capped. These tests have **not yet been executed**; CI evidence is pending.
 - No database schema/migration changes or deployments are included. Phase 4.1.3 acceptance remains a separate release gate.
+
+
+### Phase 4.1.4 Steps 5–8 — Recommendations, assistant, frontend and acceptance
+**Implementation status: implemented on feature branch; CI and staging acceptance pending.**
+
+- Step 5: deterministic recommendation templates are generated only from supported risk rules. Every recommendation references a triggered risk and its evidence, requires a user decision, is marked read-only and `not_executed`, and contains no payment, transfer, borrowing, liquidation or investment execution instruction.
+- Step 6: registered owner/partner-only `get_forecast_intelligence` with strict horizon/boolean arguments and no household identifiers or caller-supplied thresholds. It invokes the complete private forecast timeline, runs the pure engine, sanitizes the result and enforces the existing 12,000-byte provider-result ceiling. Lower-priority risks and their dependent recommendations/evidence are removed together when necessary; truncation metadata is returned. The assistant routes forecast-risk questions to this tool and has a deterministic fallback that only presents returned risk and linked evidence facts.
+- Step 7: the Forecast page now requests intelligence for the selected horizon and presents coverage status, risk cards, explanations, dates, confidence, linked evidence, recommendations and coverage limitations. Empty-risk and unavailable states are distinct. All recommendation copy is explicitly non-executing.
+- Step 8: added tests for recommendation determinism/reference integrity, assistant tool permissions and read-only behavior, strict arguments, payload size, intent routing and evidence-grounded fallback. Existing forecast no-mutation regression coverage remains in place. These tests have **not yet been executed** in this environment; passing status must come from an actual CI run.
+- Added read-only authenticated API route: `GET /api/v1/cash-flow/forecast/intelligence?horizon_days=...`, restricted to owner/partner roles and the supported five horizons.
+- No database schema, migration, scheduled monitoring, notification lifecycle, financial writes or provider execution capability added.
+- Staging deployment and authenticated staging acceptance remain pending. Production is unchanged. Phase 4.1.3 acceptance remains a separate release gate.
