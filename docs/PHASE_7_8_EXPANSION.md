@@ -90,7 +90,7 @@ Expected report semantics:
 | Staging load test | Pending |
 | Provider backup and isolated restore evidence | Pending |
 | Sentry alert delivery and incident drill | Pending |
-| Payment provider and paid subscription lifecycle | Not enabled; provider configuration required |
+| Paystack checkout, payment verification, signed webhook, cancellation and subscription lifecycle | Implemented; provider configuration and sandbox execution pending |
 | Production rollout | Not authorised or performed |
 
 **Completion rule:** do not mark this expansion production-ready until all applicable release gates have recorded evidence.
