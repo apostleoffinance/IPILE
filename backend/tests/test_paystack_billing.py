@@ -59,6 +59,23 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
         return response
 
     monkeypatch.setattr(billing.httpx, "post", capture_post)
+
+    def fake_plan_get(url, *, headers, timeout):
+        assert url.endswith("/plan/PLN_test_family")
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "plan_code": "PLN_test_family",
+                    "amount": 1500000,
+                    "interval": "monthly",
+                    "currency": "NGN",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_plan_get)
     checkout = client.post("/api/v1/billing/checkout")
     assert checkout.status_code == 201, checkout.text
     assert checkout.json()["status"] == "pending"
@@ -312,6 +329,23 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
         return fake_post(url, headers=headers, json=json, timeout=timeout)
 
     monkeypatch.setattr(billing.httpx, "post", capture_post)
+
+    def fake_plan_get(url, *, headers, timeout):
+        assert url.endswith("/plan/PLN_test_family")
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "plan_code": "PLN_test_family",
+                    "amount": 1500000,
+                    "interval": "monthly",
+                    "currency": "NGN",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_plan_get)
     checkout = client.post("/api/v1/billing/checkout")
     assert checkout.status_code == 201, checkout.text
     reference = reference_holder["reference"]
