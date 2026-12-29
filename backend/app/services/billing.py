@@ -121,8 +121,18 @@ def start_paystack_checkout(
             "The Family plan is currently priced in NGN; "
             "this household uses another base currency."
         )
-    if household.billing_status in {"active", "canceling"} and household.plan == "family":
-        raise ValueError("This household already has an active Family subscription.")
+    existing_subscription = (
+        db.query(BillingSubscription)
+        .filter(BillingSubscription.household_id == household.id)
+        .first()
+    )
+    if household.plan == "family" or (
+        existing_subscription is not None
+        and existing_subscription.status in {"active", "past_due", "canceling"}
+    ):
+        raise ValueError(
+            "This household already has a Family subscription. Manage or cancel it first."
+        )
     recent_cutoff = datetime.now(UTC) - timedelta(minutes=15)
     existing = (
         db.query(BillingPayment)
@@ -407,6 +417,14 @@ def verify_paystack_payment(
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise ValueError("Could not verify payment with Paystack.") from exc
 
+    provider_status = str(data.get("status") or "").lower()
+    if provider_status in {"pending", "ongoing", "processing"}:
+        return payment
+    if provider_status in {"failed", "abandoned"}:
+        payment.status = "failed"
+        db.add(payment)
+        db.flush()
+        return payment
     if not _activate_payment(db, payment, data, settings):
         raise ValueError("Payment is not successful or amount/currency/reference did not match.")
     db.flush()
@@ -731,7 +749,11 @@ def cancel_paystack_subscription(
         .with_for_update()
         .first()
     )
-    if subscription is None or not subscription.subscription_code:
+    if (
+        subscription is None
+        or not subscription.subscription_code
+        or subscription.status not in {"active", "past_due"}
+    ):
         raise ValueError("No active Paystack subscription is linked to this household.")
     token = _decrypt_token(settings, subscription.email_token_encrypted)
     try:
