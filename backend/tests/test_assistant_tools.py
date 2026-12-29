@@ -595,6 +595,7 @@ def test_forecast_intelligence_tool_rejects_unknown_arguments(client):
 
 
 def test_forecast_intelligence_payload_budget_prunes_orphaned_recommendations_and_evidence():
+    import json
     from app.services.assistant_tools import _bounded_forecast_intelligence
 
     risks = []
