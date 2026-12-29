@@ -174,12 +174,12 @@ def _extract_fields(text: str, confidence: float) -> dict:
         "amount": round(confidence, 3) if amount else 0.0,
     }
     invoice_match = re.search(
-        r"\\b(?:invoice|inv\\.?)\\s*(?:no\\.?|number|#)\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9/-]{2,})",
+        r"\b(?:invoice|inv\.?)\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9/-]{2,})",
         normalised,
         flags=re.IGNORECASE,
     )
     due_match = re.search(
-        r"\\b(?:due date|payment due|pay by)\\s*[:\\-]?\\s*(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4})",
+        r"\b(?:due date|payment due|pay by)\s*[:\-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
         normalised,
         flags=re.IGNORECASE,
     )
@@ -195,7 +195,7 @@ def _extract_fields(text: str, confidence: float) -> dict:
                 continue
     document_type = (
         "invoice"
-        if re.search(r"\\b(?:tax\\s+invoice|invoice|amount\\s+due|payment\\s+due)\\b", normalised, re.I)
+        if re.search(r"\b(?:tax\s+invoice|invoice|amount\s+due|payment\s+due)\b", normalised, re.I)
         else "receipt"
     )
     if document_type == "invoice" and not invoice_reference:
