@@ -17,13 +17,19 @@ import {
   createInvestment,
   getAccounts,
   getInvestments,
+  getWealthPerformance,
+  recordInvestmentValuation,
   recordInvestmentTx,
   type Account,
   type HouseholdInvestment,
+  type WealthPerformance,
 } from "@/lib/api";
 
 export default function InvestmentsPage() {
   const [rows, setRows] = useState<HouseholdInvestment[]>([]);
+  const [performance, setPerformance] = useState<WealthPerformance | null>(null);
+  const [valuationId, setValuationId] = useState("");
+  const [valuationValue, setValuationValue] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -36,11 +42,13 @@ export default function InvestmentsPage() {
   const [pending, setPending] = useState(false);
 
   async function refresh() {
-    const [nextRows, nextAccounts] = await Promise.all([getInvestments(), getAccounts()]);
+    const [nextRows, nextAccounts, nextPerformance] = await Promise.all([getInvestments(), getAccounts(), getWealthPerformance()]);
     setRows(nextRows);
     setAccounts(nextAccounts);
+    setPerformance(nextPerformance);
     if (!accountId && nextAccounts[0]) setAccountId(nextAccounts[0].id);
     if (!buyId && nextRows[0]) setBuyId(nextRows[0].id);
+    if (!valuationId && nextRows[0]) setValuationId(nextRows[0].id);
     setLoaded(true);
   }
 
@@ -90,6 +98,26 @@ export default function InvestmentsPage() {
     [rows],
   );
 
+  async function onValuation(event: FormEvent) {
+    event.preventDefault();
+    if (!valuationId || !valuationValue) return;
+    setPending(true);
+    setError(null);
+    try {
+      await recordInvestmentValuation(valuationId, {
+        current_value: valuationValue,
+        as_of: new Date().toISOString().slice(0, 10),
+        note: "Manually updated market valuation",
+      });
+      setValuationValue("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update valuation.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <AppShell>
       <ContentContainer>
@@ -98,6 +126,24 @@ export default function InvestmentsPage() {
         {error ? <ErrorState message={error} /> : null}
         {!loaded && !error ? <LoadingState /> : null}
         {loaded ? <InvestmentSummaryCard totalValue={totalValue} count={rows.length} /> : null}
+        {performance ? (
+          <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
+            <SectionHeader title="Portfolio performance" />
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ["Current value", performance.current_value],
+                ["Cost basis", performance.remaining_cost_basis],
+                ["Unrealised gain/loss", performance.unrealized_gain],
+                ["Total return", performance.total_return],
+              ].map(([label, amount]) => <div key={label} className="rounded-lg bg-background p-3"><p className="text-xs text-muted">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{amount} {performance.currency}</p></div>)}
+            </div>
+            <div className="flex flex-wrap gap-4 text-sm text-muted">
+              <span>Realised gain: {performance.realized_gain}</span><span>Dividends: {performance.dividend_income}</span><span>Return: {performance.return_percent === null ? "Not yet measurable" : `${performance.return_percent}%`}</span>
+            </div>
+            {performance.allocation.length ? <div className="space-y-2"><p className="text-sm font-medium">Allocation by asset class</p>{performance.allocation.map((row) => <div key={row.type} className="grid grid-cols-[100px_1fr_80px] items-center gap-2 text-xs"><span className="capitalize">{row.type}</span><div className="h-2 overflow-hidden rounded-full bg-muted/30"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, Number(row.weight_percent)))}%` }} /></div><span className="text-right tabular-nums">{row.weight_percent}%</span></div>)}</div> : null}
+            <p className="text-xs text-muted">{performance.performance_method}</p>
+          </section>
+        ) : null}
         <SectionHeader title="Holdings" />
         {!rows.length && loaded ? (
           <EmptyState title="No investments yet" body="Add a holding to track cost basis and current value." />
@@ -147,6 +193,19 @@ export default function InvestmentsPage() {
             Add investment
           </Button>
         </form>
+        {rows.length ? (
+          <form onSubmit={onValuation} className="ipile-wealth-form grid gap-3 rounded-md border border-line bg-surface p-5 md:grid-cols-3">
+            <label className="text-sm">Holding
+              <Select className="mt-1" value={valuationId} onChange={(event) => setValuationId(event.target.value)}>
+                {rows.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </Select>
+            </label>
+            <label className="text-sm">Latest market value
+              <Input className="mt-1" placeholder="Current market value" value={valuationValue} onChange={(event) => setValuationValue(event.target.value)} />
+            </label>
+            <div className="flex items-end"><Button type="submit" disabled={pending || !valuationValue}>Update valuation</Button></div>
+          </form>
+        ) : null}
         {rows.length ? (
           <form onSubmit={onBuy} className="ipile-wealth-form grid gap-3 rounded-md border border-line bg-surface p-5 md:grid-cols-4">
             <Select
