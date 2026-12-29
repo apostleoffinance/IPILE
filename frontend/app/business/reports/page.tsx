@@ -9,7 +9,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { getBusinessPortfolioReport, type BusinessPortfolioReport } from "@/lib/api";
-import { useHouseholdCurrency } from "@/hooks/useHouseholdCurrency";
 
 function localDate(value: Date) {
   const year = value.getFullYear();
@@ -33,7 +32,7 @@ export default function BusinessReportsPage() {
   const [end, setEnd] = useState(today);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const currency = useHouseholdCurrency() ?? "NGN";
+  const currency = report?.currency ?? "NGN";
 
   async function load() {
     setLoading(true);
