@@ -70,6 +70,8 @@ def get_income_source_summary(
         )
         .all()
     )
+    period_days = Decimal((end - start).days + 1)
+    average_month_days = Decimal("30.436875")
     actual_by_source: dict[str, Decimal] = {}
     for transaction in transactions:
         key = str(transaction.income_source_id) if transaction.income_source_id else "unassigned"
@@ -103,6 +105,13 @@ def get_income_source_summary(
             Decimal(str(source.expected_amount))
             * monthly_factor.get(source.frequency.lower(), Decimal(0))
         )
+        expected_period = quantize_money(expected_monthly * period_days / average_month_days)
+        if source.frequency.lower() in {"one_off", "one_time", "one-time", "once"}:
+            expected_period = (
+                quantize_money(Decimal(str(source.expected_amount)))
+                if source.next_expected_date is not None and start <= source.next_expected_date <= end
+                else Decimal("0.00")
+            )
         actual = quantize_money(actual_by_source.pop(str(source.id), Decimal("0.00")))
         items.append({
             "source_id": str(source.id),
@@ -111,6 +120,7 @@ def get_income_source_summary(
             "frequency": source.frequency,
             "active": source.is_active,
             "expected_monthly": str(expected_monthly),
+            "expected_period": str(expected_period),
             "actual_received": str(actual),
             "currency": ctx.household.base_currency,
         })
@@ -127,6 +137,12 @@ def get_income_source_summary(
             Decimal("0.00"),
         )
     )
+    expected_period_total = quantize_money(
+        sum(
+            (Decimal(item["expected_period"]) for item in items if item["active"]),
+            Decimal("0.00"),
+        )
+    )
     actual_total = quantize_money(
         sum(
             (Decimal(item["actual_received"]) for item in items),
@@ -138,11 +154,13 @@ def get_income_source_summary(
         "period_end": end.isoformat(),
         "currency": ctx.household.base_currency,
         "expected_monthly_total": str(expected_total),
+        "expected_period_total": str(expected_period_total),
         "actual_received_total": str(actual_total),
         "unassigned_income": str(unassigned),
         "sources": items,
         "note": (
-            "Expected monthly values normalise recurring source frequency. "
+            "Expected monthly values normalise recurring source frequency; expected period values "
+            "prorate that run-rate over the selected dates (one-off sources use their due date). "
             "Actual received includes cleared or reconciled household income transactions only; "
             "business revenue remains in business books."
         ),
