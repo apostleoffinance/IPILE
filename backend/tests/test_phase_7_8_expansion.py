@@ -225,3 +225,45 @@ def test_business_transfer_cannot_use_another_members_private_account(
         },
     )
     assert response.status_code == 404
+
+
+
+def test_business_linked_accounts_stay_out_of_household_safe_to_spend(
+    client: TestClient,
+) -> None:
+    register(client, "phase78-business-account-scope@example.com")
+    business = client.post(
+        "/api/v1/businesses", json={"name": "Linked account business"}
+    ).json()
+    account = client.post(
+        "/api/v1/accounts",
+        json={
+            "name": "Business operating bank",
+            "type": "bank",
+            "business_id": business["id"],
+            "access_scope": "shared",
+            "include_in_safe_to_spend": True,
+            "current_balance": "750000.00",
+        },
+    )
+    assert account.status_code == 201, account.text
+    assert account.json()["include_in_safe_to_spend"] is False
+
+    updated = client.patch(
+        f"/api/v1/accounts/{account.json()['id']}",
+        json={"include_in_safe_to_spend": True},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["include_in_safe_to_spend"] is False
+
+    private_link = client.post(
+        "/api/v1/accounts",
+        json={
+            "name": "Private business account",
+            "type": "bank",
+            "business_id": business["id"],
+            "access_scope": "personal",
+            "current_balance": "100000.00",
+        },
+    )
+    assert private_link.status_code == 422
