@@ -776,6 +776,18 @@ def process_paystack_event(
         )
         if not activated:
             event.status = "rejected"
+    elif event_type == "charge.failed":
+        payment = (
+            db.query(BillingPayment)
+            .filter(BillingPayment.reference == reference)
+            .with_for_update()
+            .first()
+        )
+        if payment is not None and payment.status == "pending":
+            payment.status = "failed"
+            db.add(payment)
+        else:
+            event.status = "ignored"
     else:
         subscription_code = event_subscription_code
         customer_code = customer.get("customer_code")
