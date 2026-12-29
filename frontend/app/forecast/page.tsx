@@ -12,7 +12,7 @@ import { AppShell } from "@/components/shared/AppShell";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { Button } from "@/components/ui/button";
-import { getSafeToSpend, getCashFlowForecast, type CashFlowForecast, type SafeToSpendSnapshot } from "@/lib/api";
+import { getSafeToSpend, getCashFlowForecast, getForecastIntelligence, type CashFlowForecast, type ForecastIntelligence, type SafeToSpendSnapshot } from "@/lib/api";
 
 export default function ForecastPage() {
   const [data, setData] = useState<SafeToSpendSnapshot | null>(null);
@@ -22,6 +22,9 @@ export default function ForecastPage() {
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(true);
   const [horizonDays, setHorizonDays] = useState<7 | 30 | 90 | 180 | 365>(90);
+  const [intelligence, setIntelligence] = useState<ForecastIntelligence | null>(null);
+  const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
+  const [intelligenceLoading, setIntelligenceLoading] = useState(true);
 
   useEffect(() => {
     const openCheck =
@@ -131,6 +134,73 @@ export default function ForecastPage() {
                     <strong>Projected funding shortfall.</strong> The dated forecast falls below zero at least once. This is a warning, not a payment instruction.
                   </div>
                 ) : null}
+
+                <section className="space-y-4 border border-line bg-surface p-4" aria-labelledby="forecast-intelligence-heading">
+                  <div>
+                    <h3 id="forecast-intelligence-heading" className="font-semibold">Forecast intelligence</h3>
+                    <p className="mt-1 text-sm text-muted">Deterministic findings from the complete dated forecast, with linked evidence. Recommendations are suggestions only; IPÌLẸ̀ does not execute financial actions.</p>
+                  </div>
+                  {intelligenceLoading ? <p className="text-sm text-muted">Assessing forecast evidence…</p> : null}
+                  {intelligenceError ? <p role="alert" className="text-sm text-danger">Forecast intelligence is unavailable: {intelligenceError}</p> : null}
+                  {intelligence ? (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="border border-line px-2 py-1">Coverage: {intelligence.coverage.status}</span>
+                        <span className="border border-line px-2 py-1">As of {intelligence.as_of}</span>
+                        <span className="border border-line px-2 py-1">{intelligence.summary.event_count} dated events analysed</span>
+                      </div>
+                      <p className="text-sm">{intelligence.summary.summary_text}</p>
+                      {intelligence.risks.length ? (
+                        <div className="grid gap-3 lg:grid-cols-2">
+                          {intelligence.risks.map((risk) => (
+                            <article key={risk.risk_ref} className="border border-line p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="font-medium">{risk.title}</h4>
+                                <span className="border border-line px-2 py-1 text-xs uppercase">{risk.severity}</span>
+                              </div>
+                              <p className="mt-2 text-sm text-muted">{risk.explanation_text}</p>
+                              <p className="mt-2 text-xs text-muted">Confidence: {risk.confidence} · {risk.start_date ?? "Date not identified"}{risk.end_date && risk.end_date !== risk.start_date ? ` – ${risk.end_date}` : ""}</p>
+                              {risk.affected_amount !== null ? <p className="mt-2 text-sm font-medium">Affected amount: <MoneyAmount amount={risk.affected_amount} currency={risk.currency} /></p> : null}
+                              <div className="mt-3 space-y-1 border-t border-line pt-2">
+                                <p className="text-xs font-medium">Evidence</p>
+                                {risk.evidence_refs.map((ref) => {
+                                  const item = intelligence.evidence.find((entry) => entry.evidence_ref === ref);
+                                  return item ? <p key={ref} className="text-xs text-muted">{item.measure.replaceAll("_", " ")}: {item.value} {item.currency} · {item.effective_date ?? "Horizon-level projection"} · {ref}</p> : <p key={ref} className="text-xs text-warning">Evidence reference unavailable: {ref}</p>;
+                                })}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : <p className="border border-line p-3 text-sm">No configured deterministic risk rule was triggered. This is not a guarantee that no financial risk exists; review the coverage limitations below.</p>}
+                      {intelligence.recommendations.length ? (
+                        <div>
+                          <h4 className="font-medium">What to consider</h4>
+                          <ul className="mt-2 space-y-2">
+                            {intelligence.recommendations.map((item) => (
+                              <li key={item.recommendation_ref} className="border border-line p-3">
+                                <p className="text-sm">{item.recommendation_text}</p>
+                                <p className="mt-1 text-xs text-muted">{item.rationale_text}</p>
+                                <p className="mt-1 text-xs text-muted">Linked risk: {item.triggered_by_risk_ref} · Decision required · Not executed</p>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      <div className="border-t border-line pt-3">
+                        <h4 className="font-medium">Coverage and exclusions</h4>
+                        {intelligence.coverage.coverage_note ? <p className="mt-1 text-sm text-muted">{intelligence.coverage.coverage_note}</p> : null}
+                        {intelligence.coverage.limitations.length || intelligence.coverage.overlap_warnings.length || Object.keys(intelligence.coverage.excluded_foreign_currency_contributions).length ? (
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
+                            {intelligence.coverage.limitations.map((item) => <li key={item}>{item.replaceAll("_", " ")}</li>)}
+                            {intelligence.coverage.overlap_warnings.map((item) => <li key={item}>Potential overlap: {item}</li>)}
+                            {Object.entries(intelligence.coverage.excluded_foreign_currency_contributions).map(([currency, amount]) => <li key={currency}>Excluded outstanding contribution: {currency} {amount}</li>)}
+                          </ul>
+                        ) : <p className="mt-1 text-sm text-muted">No coverage limitations were reported by the forecast engine.</p>}
+                      </div>
+                      <p className="text-xs text-muted">Read-only analysis · No financial records changed · Projected values are not guaranteed outcomes.</p>
+                    </>
+                  ) : null}
+                </section>
                 <div className="grid gap-3 lg:grid-cols-2">
                   <div className="border border-line bg-surface p-4">
                     <h3 className="font-medium">Monthly forecast</h3>
