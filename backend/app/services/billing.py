@@ -121,6 +121,37 @@ def start_paystack_checkout(
             "The Family plan is currently priced in NGN; "
             "this household uses another base currency."
         )
+    try:
+        plan_response = httpx.get(
+            f"https://api.paystack.co/plan/{settings.paystack_family_plan_code}",
+            headers={"Authorization": f"Bearer {settings.paystack_secret_key}"},
+            timeout=20.0,
+        )
+        plan_response.raise_for_status()
+        plan_body = plan_response.json()
+        plan_data = plan_body.get("data") if isinstance(plan_body, dict) else None
+        if (
+            not isinstance(plan_body, dict)
+            or plan_body.get("status") is not True
+            or not isinstance(plan_data, dict)
+        ):
+            raise ValueError("Paystack did not return a valid recurring plan.")
+        plan_amount = int(plan_data.get("amount") or 0)
+        plan_interval = str(plan_data.get("interval") or "").lower()
+        plan_currency = str(plan_data.get("currency") or "NGN").upper()
+        returned_plan_code = str(plan_data.get("plan_code") or settings.paystack_family_plan_code)
+        if (
+            plan_amount != int(Decimal(PLANS["family"]["price_monthly"]) * 100)
+            or plan_interval != "monthly"
+            or plan_currency != "NGN"
+            or returned_plan_code != settings.paystack_family_plan_code
+        ):
+            raise ValueError(
+                "Configured Paystack plan must be the NGN 15,000 monthly Family plan."
+            )
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise ValueError("Could not validate the configured Paystack Family plan.") from exc
+
     existing_subscription = (
         db.query(BillingSubscription)
         .filter(BillingSubscription.household_id == household.id)
