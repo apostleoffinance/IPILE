@@ -79,6 +79,41 @@ export type IncomeSource = {
   is_active: boolean;
 };
 
+export type BillingSnapshot = {
+  household_id: string;
+  plan: string;
+  plan_name: string;
+  price_monthly: string;
+  currency: string;
+  billing_status: string;
+  plans: Array<{ id: string; name: string; price_monthly: string; currency: string; description: string }>;
+  subscription: {
+    provider: string;
+    plan: string;
+    status: string;
+    next_payment_date: string | null;
+    current_period_end: string | null;
+    cancel_at_period_end: boolean;
+  } | null;
+  recent_payments: Array<{
+    reference: string;
+    plan: string;
+    amount: string;
+    currency: string;
+    status: string;
+    paid_at: string | null;
+    created_at: string | null;
+  }>;
+};
+
+export type BillingCheckout = {
+  reference: string;
+  authorization_url: string | null;
+  amount: string;
+  currency: string;
+  status: string;
+};
+
 export type IncomeSourceSummary = {
   period_start: string;
   period_end: string;
@@ -1941,6 +1976,13 @@ export const api = {
     status?: string;
   }) => request<Account>(`/api/v1/accounts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   categories: () => request<Category[]>("/api/v1/categories"),
+  billing: () => request<BillingSnapshot>("/api/v1/billing"),
+  startBillingCheckout: () =>
+    request<BillingCheckout>("/api/v1/billing/checkout", { method: "POST" }),
+  verifyBillingPayment: (reference: string) =>
+    request<BillingCheckout>(`/api/v1/billing/verify/${encodeURIComponent(reference)}`),
+  cancelBillingSubscription: () =>
+    request<BillingSnapshot>("/api/v1/billing/cancel", { method: "POST" }),
   incomeSources: () => request<IncomeSource[]>("/api/v1/income/sources"),
   incomeSourceSummary: () => request<IncomeSourceSummary>("/api/v1/income/sources/summary"),
   createIncomeSource: (
