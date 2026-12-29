@@ -34,7 +34,7 @@ class BillingOut(BaseModel):
     billing_status: str
     plans: list[dict]
     subscription: dict | None = None
-    recent_payments: list[dict] = []
+    recent_payments: list[dict] = Field(default_factory=list)
 
 
 class BillingCheckoutOut(BaseModel):
