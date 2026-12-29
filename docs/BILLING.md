@@ -41,7 +41,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 - Subscription email tokens are encrypted with Fernet. They are not returned to the frontend or included in audit details.
 - Business and household money are unaffected by billing transactions.
 - Billing state changes are audit logged.
-- Failed, pending, reversed, refunded, past-due, canceling and canceled states do not silently become active.
+- Failed, pending, reversed, refunded, past-due, canceling and canceled states do not silently become active. A failed renewal pauses paid access until a signed successful-payment event restores it.
 - A canceled/expired subscription cannot be reactivated by an older out-of-order charge event.
 - Paid access is removed when Paystack confirms subscription disablement or a verified reversal/refund.
 
