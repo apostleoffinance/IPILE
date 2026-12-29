@@ -525,11 +525,35 @@ def process_paystack_event(
                     household_ids = {payment.household_id for payment in successful_payments}
                     if len(household_ids) == 1:
                         household_id = next(iter(household_ids))
+                        prior_disable = (
+                            db.query(BillingEvent)
+                            .filter(
+                                BillingEvent.event_type == "subscription.disable",
+                                BillingEvent.reference == str(subscription_code or ""),
+                            )
+                            .first()
+                        )
+                        prior_nonrenew = (
+                            db.query(BillingEvent)
+                            .filter(
+                                BillingEvent.event_type == "subscription.not_renew",
+                                BillingEvent.reference == str(subscription_code or ""),
+                            )
+                            .first()
+                        )
+                        initial_status = (
+                            "canceled"
+                            if prior_disable is not None
+                            else "canceling"
+                            if prior_nonrenew is not None
+                            else "active"
+                        )
                         subscription = BillingSubscription(
                             household_id=household_id,
                             provider="paystack",
                             plan="family",
-                            status="active",
+                            status=initial_status,
+                            cancel_at_period_end=prior_nonrenew is not None,
                         )
                         db.add(subscription)
                         db.flush()
