@@ -116,22 +116,17 @@ Authenticated users can create support tickets and view their own tickets. Ticke
 
 ## 5. Billing and payments
 
-The current plan endpoint allows a household owner to change a plan label. The webhook is a provider-agnostic shared-secret stub. Neither is proof of payment.
+The Phase 7/8 expansion implements Paystack recurring checkout, server-side transaction verification, raw-body HMAC signature verification, provider-event idempotency, unique provider transaction IDs, encrypted subscription tokens, recurring renewal handling, failed-payment recovery, cancellation, dispute/refund state handling and household-scoped billing history. New paid checkout is disabled by default and requires `PAYSTACK_BILLING_ENABLED=true` plus complete provider configuration. Production additionally requires `PAYSTACK_WEBHOOK_SECRET`; the modern `Paystack-Signature` header is preferred, with the deprecated `x-paystack-signature` accepted only as a compatibility fallback.
 
-Before charging customers, implement and verify:
+The code implementation is not commercial acceptance. Before charging customers, operators must:
 
-- Paystack recurring checkout with server-created payment sessions and server-side transaction verification.
-- Provider signature verification over the raw webhook body.
-- Event-id idempotency and replay protection.
-- Subscription lifecycle handling: pending, active, past due, canceled, expired and refunded.
-- Server-authoritative plan entitlements; clients cannot grant paid access.
-- Payment reconciliation against provider transactions.
-- Receipts, failed-payment handling, cancellations and refunds.
-- Currency, tax, pricing and renewal disclosures.
-- Billing audit trail and household-level authorization.
-- Sandbox-to-live cutover checklist and a low-value live transaction/reversal test.
+- Run the complete Paystack test-mode checkout, verification, recurring renewal, failed-payment, cancellation, dispute and refund scenarios against a synthetic staging household.
+- Reconcile provider transactions, payment references, amounts, currency and subscription status against persisted records.
+- Approve Family pricing, currency, tax treatment, renewal disclosures, refund/cancellation policy and customer receipts/records.
+- Verify webhook delivery and retries from the Paystack dashboard; prove duplicate and out-of-order events cannot grant or revoke access incorrectly.
+- Complete a separately approved live cutover and low-value transaction/reversal test.
 
-Until then, keep the product in a clearly identified pilot/free state and do not represent the Family plan as a paid subscription.
+Keep `PAYSTACK_BILLING_ENABLED=false` until all sandbox and commercial gates are signed off. Provider credentials alone do not enable new paid checkout. No live billing activation is claimed.
 
 ## 6. Release decision
 
@@ -307,6 +302,22 @@ Render production request logs returned no entries for `/health` or `/health/liv
 **Current release decision: NO-GO.** No production deployment or production migration has been performed or authorized. A separate, explicit approval must be requested after every blocker has evidence and before any production deployment or migration begins.
 
 
+
+### Direct provider revalidation — 2026-12-29
+
+A read-only Neon inspection of project `ipile` (`rough-wave-86185521`, AWS `us-east-2`, PostgreSQL 18) found:
+
+- Project history retention is 21,600 seconds (6 hours).
+- Production branch `br-mute-rice-bedagamw` is `ready`, is the default branch, and reports `protected=false`.
+- Staging branch `br-bitter-term-bex566zc` (`ipile-staging`) is `ready`.
+- Staging Alembic revision is `0030_connect_wealth_history`; production Alembic revision is `0028_gmail_sync_diagnostics`.
+- Both production and staging automatic snapshot schedules are empty.
+- The only listed project snapshot is the manual `ipile-before-first-migration-2026-11-19`, created before application schema migration. It is not a current recovery point.
+- The old `ipile-restore-drill-2026-11-25` branch is archived and marked restored from that pre-migration snapshot; the historical inspection found no usable application tables in that restored branch.
+
+The new Phase 7/8 migrations `0031_business_reporting_indexes` and `0032_paystack_billing` have not been applied to either live branch. Apply them only to staging after CI/migration smoke passes and explicit staging-deployment approval. Do not apply them to production as part of this PR.
+
+**Backup/restore remains a hard NO-GO:** the current Neon project has no automatic snapshot schedule, only six-hour history retention, no current manual snapshot, and no measured current-schema restore evidence. Enabling scheduled backups, increasing retention/snapshot capacity or changing branch protection may require a Neon plan change and can affect cost; obtain the account owner's approval before making provider-side changes.
 
 ## 10. Business expansion and production scale gate (2026-12-29)
 
