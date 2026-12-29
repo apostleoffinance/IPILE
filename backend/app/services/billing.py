@@ -877,7 +877,9 @@ def process_paystack_event(
                     successful_query = successful_query.filter(
                         BillingPayment.subscription_code == subscription.subscription_code
                     )
-                successful_payment = successful_query.first()
+                successful_payment = (
+                    successful_query.first() if subscription.subscription_code else None
+                )
                 if household and successful_payment is not None:
                     household.plan = (
                         "pilot" if subscription.status == "past_due" else "family"
