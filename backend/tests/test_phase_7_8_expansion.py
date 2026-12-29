@@ -157,6 +157,20 @@ def test_income_source_summary_keeps_business_revenue_out_of_household_income(
         },
     )
     assert income.status_code == 201, income.text
+    business = client.post(
+        "/api/v1/businesses", json={"name": "Separate business"}
+    ).json()
+    business_revenue = client.post(
+        f"/api/v1/businesses/{business['id']}/transactions",
+        json={
+            "type": "revenue",
+            "amount": "900000.00",
+            "date": date.today().isoformat(),
+            "description": "Business sales",
+        },
+    )
+    assert business_revenue.status_code == 200, business_revenue.text
+
     summary = client.get("/api/v1/income/sources/summary")
     assert summary.status_code == 200, summary.text
     body = summary.json()
