@@ -1,7 +1,7 @@
 # Phase 7–8 expansion implementation
 
 **Branch:** `feat/phase-7-8-business-expansion-production-readiness`  
-**Base:** Phase 5/6 feature branch head `566384e2a6f5a5f0c722d3d6860be47556a3a966`  
+**Base:** `main` after Phase 5/6 PR #181 was merged; the Phase 7/8 branch also retains the original Phase 5/6 implementation history.  
 **Purpose:** extend the existing business and production-hardening foundations without replacing the household ledger or tenancy model.
 
 > The repository's original `IMPLEMENTATION_ROADMAP.md` already marks its numbered Phase 7 (Business) and Phase 8 (Analytics) complete. This document records the additional, broader Phase 7/8 scope requested for Business and Household Expansion and Production Readiness. It does not rewrite the historical phase tracker or claim a production certification.
@@ -56,7 +56,7 @@ The platform already includes business entities, employee records, business tran
 - Complete an isolated restore drill and measure actual RPO/RTO.
 - Configure Sentry and monitored alert routing; deliver a test alert and verify response ownership.
 - Confirm incident on-call, severity definitions, customer communications and rollback owner.
-- Paystack checkout, server-side transaction verification, signed webhook processing, idempotent event records, encrypted subscription tokens, cancellation and subscription lifecycle states are implemented. Paid billing remains disabled commercially until staging acceptance, live plan/pricing approval and production secrets are configured. The existing shared-secret webhook stub is not a payment integration.
+- Paystack was selected as the initial payment provider because the current Family plan is NGN-denominated. Checkout, server-side transaction verification, signed webhook processing, idempotent event records, encrypted subscription tokens, cancellation and subscription lifecycle states are implemented. Paid billing remains disabled commercially until staging acceptance, live plan/pricing approval and production secrets are configured. The existing shared-secret webhook stub is not a payment integration.
 - Do not deploy to production or enable paid plans solely because code is merged.
 
 ## API acceptance examples
