@@ -17,7 +17,7 @@ from app.models.transaction import Transaction
 from app.money import format_money, quantize_money
 from app.services.budgets import serialize_budget
 from app.services.cash_flow_forecast import build_cash_flow_forecast_analysis_input
-from app.services.currencies import transaction_amount_in_base
+from app.services.currencies import CurrencyError, transaction_amount_in_base
 from app.services.forecast_intelligence import analyze_forecast_intelligence
 from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.transaction_patterns import detect_transaction_patterns
@@ -155,7 +155,7 @@ def run_cash_flow_deterioration_alerts(
             continue
         try:
             amount = quantize_money(transaction_amount_in_base(row, household.base_currency))
-        except (ValueError, TypeError, InvalidOperation):
+        except (CurrencyError, ValueError, TypeError, InvalidOperation):
             continue
         totals[key] += amount if row.type in inflows else -amount
     values = [quantize_money(totals[start.strftime("%Y-%m")]) for start, _ in month_ranges]
