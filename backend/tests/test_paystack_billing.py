@@ -169,10 +169,14 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert past_due["billing_status"] == "past_due"
 
     invoice_success_body = (
-        b'{"event":"invoice.payment_success","data":{"id":9002,'
-        b'"subscription_code":"SUB_phase78","amount":1500000,"currency":"NGN",'
+        b'{"event":"charge.success","data":{"id":9002,'
+        b'"reference":"RENEWAL_AFTER_FAILURE","status":"success",'
+        b'"amount":1500000,"currency":"NGN",'
         b'"customer":{"customer_code":"CUS_phase78"},'
-        b'"plan":{"plan_code":"PLN_test_family"}}}'
+        b'"plan":{"plan_code":"PLN_test_family"},'
+        b'"subscription":{"subscription_code":"SUB_phase78",'
+        b'"next_payment_date":"2027-03-01T00:00:00.000Z"},'
+        b'"paid_at":"2027-02-01T00:00:00.000Z"}}'
     )
     invoice_success_signature = hmac.new(
         secret.encode(), invoice_success_body, hashlib.sha512
@@ -185,10 +189,11 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert invoice_success_response.status_code == 202, invoice_success_response.text
+    assert invoice_success_response.status_code == 200, invoice_success_response.text
     recovered = client.get("/api/v1/billing").json()
     assert recovered["plan"] == "family"
     assert recovered["billing_status"] == "active"
+    assert any(payment["reference"] == "RENEWAL_AFTER_FAILURE" for payment in recovered["recent_payments"])
 
     blocked_downgrade = client.post("/api/v1/billing/plan", json={"plan": "pilot"})
     assert blocked_downgrade.status_code == 409
