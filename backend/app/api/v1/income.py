@@ -106,6 +106,8 @@ def get_income_source_summary(
             * monthly_factor.get(source.frequency.lower(), Decimal(0))
         )
         expected_period = quantize_money(expected_monthly * period_days / average_month_days)
+        if not source.is_active:
+            expected_period = Decimal("0.00")
         if source.frequency.lower() in {"one_off", "one_time", "one-time", "once"}:
             expected_period = (
                 quantize_money(Decimal(str(source.expected_amount)))
