@@ -540,11 +540,11 @@ def _activate_recurring_charge(
         return False
 
     paid_at = _parse_provider_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.now(UTC)
-    created_at = subscription.created_at
-    if created_at is not None:
-        if created_at.tzinfo is None:
-            created_at = created_at.replace(tzinfo=UTC)
-        if paid_at <= created_at:
+    last_state_change = subscription.updated_at
+    if last_state_change is not None:
+        if last_state_change.tzinfo is None:
+            last_state_change = last_state_change.replace(tzinfo=UTC)
+        if paid_at <= last_state_change:
             return False
     renewal = BillingPayment(
         household_id=subscription.household_id,
