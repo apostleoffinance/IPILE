@@ -135,7 +135,7 @@ def cancel_subscription(
     return snapshot
 
 
-@router.post("/webhook", status_code=status.HTTP_200_OK)
+@router.post("/webhook", status_code=status.HTTP_202_ACCEPTED)
 async def billing_webhook(
     request: Request,
     db: Session = Depends(get_db),
