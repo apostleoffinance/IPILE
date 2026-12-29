@@ -567,7 +567,7 @@ def _activate_recurring_charge(
 
     paid_at = _parse_provider_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.now(UTC)
     last_state_change = subscription.updated_at
-    if last_state_change is not None:
+    if subscription.status == "past_due" and last_state_change is not None:
         if last_state_change.tzinfo is None:
             last_state_change = last_state_change.replace(tzinfo=UTC)
         if paid_at <= last_state_change:
