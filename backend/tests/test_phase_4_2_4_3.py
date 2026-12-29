@@ -9,6 +9,7 @@ from app.models.automation import Notification
 from app.models.household import Household
 from app.services.financial_intelligence import (
     run_budget_pace_alerts,
+    run_cash_flow_deterioration_alerts,
     run_forecast_monitoring,
     run_periodic_household_summaries,
 )
@@ -204,5 +205,28 @@ def test_forecast_monitoring_creates_and_deduplicates_material_risk_alerts(
             "forecast_low_balance",
             "upcoming_payment_due",
         }.issubset(types)
+    finally:
+        db.close()
+
+
+
+def test_cash_flow_deterioration_does_not_treat_missing_months_as_zero(
+    client: TestClient,
+):
+    register(client, "phase43-coverage@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Current", "type": "bank", "current_balance": "100000.00"},
+    ).json()
+    db = TestingSessionLocal()
+    try:
+        household = _household_for_account(db, account["id"])
+        result = run_cash_flow_deterioration_alerts(
+            db, household, today=date(2026, 12, 29)
+        )
+        db.commit()
+        assert result["coverage_complete"] is False
+        assert result["alert_triggered"] is False
+        assert result["alerts_resolved"] == 0
     finally:
         db.close()
