@@ -14,7 +14,7 @@ from typing import Any
 
 SOURCE_ENGINE = "IPILE_cash_flow_forecast_engine"
 SCHEMA_VERSION = "forecast_intelligence.v1"
-SUPPORTED_HORIZONS = {7, 30, 90, 180, 365}
+SUPPORTED_HORIZONS = {7, 30, 60, 90, 180, 365}
 EVENT_KINDS = {
     "obligation",
     "scheduled_expense",
