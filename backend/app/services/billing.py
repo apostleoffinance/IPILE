@@ -670,7 +670,11 @@ def process_paystack_event(
                 .with_for_update()
                 .first()
             )
-        if subscription is None:
+        if (
+            subscription is None
+            and not subscription_code
+            and event_type not in {"charge.dispute.create", "refund.processed"}
+        ):
             customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
             customer_code = customer.get("customer_code")
             if customer_code:
