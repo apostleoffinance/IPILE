@@ -719,11 +719,13 @@ def process_paystack_event(
                 )
                 user_ids = [user.id for user in users]
                 if user_ids:
+                    recent_payment_cutoff = datetime.now(UTC) - timedelta(days=7)
                     successful_payments = (
                         db.query(BillingPayment)
                         .filter(
                             BillingPayment.user_id.in_(user_ids),
                             BillingPayment.status.in_(["pending", "success"]),
+                            BillingPayment.created_at >= recent_payment_cutoff,
                         )
                         .order_by(BillingPayment.paid_at.desc())
                         .limit(20)
