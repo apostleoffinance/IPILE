@@ -402,6 +402,23 @@ def test_recurring_charge_is_retried_when_subscription_linkage_arrives_late(
     )
     assert first_delivery.status_code == 503, first_delivery.text
 
+    failed_invoice_body = (
+        b'{"event":"invoice.payment_failed","data":{"id":987703,'
+        b'"subscription_code":"SUB_pending"}}'
+    )
+    failed_invoice_signature = hmac.new(
+        secret.encode(), failed_invoice_body, hashlib.sha512
+    ).hexdigest()
+    failed_invoice = client.post(
+        "/api/v1/billing/webhook",
+        content=failed_invoice_body,
+        headers={
+            "x-paystack-signature": failed_invoice_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert failed_invoice.status_code == 200, failed_invoice.text
+
     subscription_body = (
         b'{"event":"subscription.create","data":{"id":987702,'
         b'"subscription_code":"SUB_pending",'
