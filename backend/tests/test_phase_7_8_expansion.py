@@ -108,6 +108,8 @@ def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClien
         client.get("/api/v1/businesses/reports/consolidated", headers=headers).status_code
         == 403
     )
+    assert client.get("/api/v1/billing", headers=headers).status_code == 403
+    assert client.post("/api/v1/billing/checkout", headers=headers).status_code == 403
 
 
 def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
