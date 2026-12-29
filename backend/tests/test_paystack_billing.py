@@ -211,7 +211,10 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     recovered = client.get("/api/v1/billing").json()
     assert recovered["plan"] == "family"
     assert recovered["billing_status"] == "active"
-    assert any(payment["reference"] == "RENEWAL_AFTER_FAILURE" for payment in recovered["recent_payments"])
+    assert any(
+        payment["reference"] == "RENEWAL_AFTER_FAILURE"
+        for payment in recovered["recent_payments"]
+    )
 
     blocked_downgrade = client.post("/api/v1/billing/plan", json={"plan": "pilot"})
     assert blocked_downgrade.status_code == 409
@@ -289,7 +292,10 @@ def test_recurring_charge_success_restores_paid_access_after_failed_invoice(
     monkeypatch.setattr(billing.httpx, "get", fake_get)
     assert client.get(f"/api/v1/billing/verify/{reference}").status_code == 200
 
-    failed = b'{"event":"invoice.payment_failed","data":{"id":9100,"subscription_code":"SUB_renewal"}}'
+    failed = (
+        b'{"event":"invoice.payment_failed","data":{"id":9100,'
+        b'"subscription_code":"SUB_renewal"}}'
+    )
     failed_sig = hmac.new(secret.encode(), failed, hashlib.sha512).hexdigest()
     failed_response = client.post(
         "/api/v1/billing/webhook", content=failed,
@@ -419,7 +425,9 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
 
 
 
-def test_paystack_modern_signature_header_uses_signing_secret(client: TestClient, monkeypatch) -> None:
+def test_paystack_modern_signature_header_uses_signing_secret(
+    client: TestClient, monkeypatch
+) -> None:
     _configure_paystack(monkeypatch)
     body = b'{"event":"ping","data":{}}'
     timestamp = str(int(time.time()))
