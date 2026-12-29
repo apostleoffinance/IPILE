@@ -96,7 +96,9 @@ export default function BillingSettingsPage() {
                 </div>
               ) : null}
               <div className="mt-5 flex flex-wrap gap-2">
-                {billing.plan === "pilot" && billing.checkout_available ? (
+                {billing.plan === "pilot" && billing.checkout_available && (
+                  !billing.subscription || ["canceled", "expired"].includes(billing.subscription.status)
+                ) ? (
                   <Button onClick={() => void startCheckout()} disabled={busy}>
                     {busy ? "Connecting to Paystack…" : "Upgrade to Family"}
                   </Button>
@@ -109,6 +111,9 @@ export default function BillingSettingsPage() {
               </div>
               {!billing.checkout_available && billing.plan === "pilot" ? (
                 <p className="mt-3 text-sm text-muted">Paid checkout is not configured in this environment. Your household remains on the Pilot plan.</p>
+              ) : null}
+              {billing.subscription?.status === "past_due" ? (
+                <p className="mt-3 text-sm text-muted">The latest renewal payment failed. Paid access is paused while Paystack retries; you can cancel renewal below or wait for a verified successful payment.</p>
               ) : null}
               <p className="mt-3 text-xs text-muted">Paid access is activated only after server-side Paystack verification. A browser redirect alone never grants entitlements.</p>
             </section>
