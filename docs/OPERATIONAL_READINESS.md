@@ -16,7 +16,7 @@ This document distinguishes implementation from live operational evidence. A gre
 | External error reporting | Optional Sentry integration and sensitive-data scrubbing are implemented; no production DSN or alert delivery evidence has been verified. | **Release blocker until configured and test alert delivered** |
 | Privacy | Household isolation, export, soft-delete, session security and audit logging are implemented. A public privacy notice and operational retention schedule are required. | Documentation/action required |
 | Support | Authenticated support-ticket creation and per-user ticket listing exist. No staffed response SLA or customer-facing escalation channel has been verified. | Operational owner required |
-| Billing | Household plan labels and a shared-secret webhook stub exist. No Paystack/Stripe checkout, provider signature verification, subscription lifecycle, reconciliation or refund flow is implemented. | **Paid billing is not ready** |
+| Billing | Paystack checkout, server-side verification, HMAC-SHA512 webhook verification, idempotent events, encrypted cancellation tokens and subscription lifecycle are implemented. Provider configuration, sandbox acceptance, refund/cancellation policy and live cutover remain pending. | **Paid billing is not ready for commercial use** |
 
 ## 1. Database durability and backups
 
