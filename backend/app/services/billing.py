@@ -328,6 +328,7 @@ def _activate_payment(
     previous_status = household.billing_status
     payment.status = "success"
     payment.provider_transaction_id = str(data.get("id") or "") or None
+    payment.subscription_code = str(subscription_code) if subscription_code else payment.subscription_code
     payment.paid_at = datetime.now(UTC)
     household.plan = payment.plan
     household.billing_status = "active"
