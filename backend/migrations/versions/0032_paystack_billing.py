@@ -33,6 +33,7 @@ def upgrade() -> None:
         sa.Column("provider", sa.String(24), nullable=False, server_default="paystack"),
         sa.Column("reference", sa.String(100), nullable=False, unique=True),
         sa.Column("provider_transaction_id", sa.String(100), nullable=True),
+        sa.Column("subscription_code", sa.String(100), nullable=True),
         sa.Column("plan", sa.String(32), nullable=False),
         sa.Column("amount", sa.Numeric(18, 2), nullable=False),
         sa.Column("currency", sa.String(3), nullable=False),
