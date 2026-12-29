@@ -96,7 +96,7 @@ export default function BillingSettingsPage() {
                 </div>
               ) : null}
               <div className="mt-5 flex flex-wrap gap-2">
-                {billing.plan === "pilot" ? (
+                {billing.plan === "pilot" && billing.checkout_available ? (
                   <Button onClick={() => void startCheckout()} disabled={busy}>
                     {busy ? "Connecting to Paystack…" : "Upgrade to Family"}
                   </Button>
@@ -107,6 +107,9 @@ export default function BillingSettingsPage() {
                   </Button>
                 ) : null}
               </div>
+              {!billing.checkout_available && billing.plan === "pilot" ? (
+                <p className="mt-3 text-sm text-muted">Paid checkout is not configured in this environment. Your household remains on the Pilot plan.</p>
+              ) : null}
               <p className="mt-3 text-xs text-muted">Paid access is activated only after server-side Paystack verification. A browser redirect alone never grants entitlements.</p>
             </section>
             <section className="space-y-3">
