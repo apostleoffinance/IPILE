@@ -10,12 +10,11 @@ Set these variables in the backend secret manager (Render staging first):
 
 - `PAYSTACK_BILLING_ENABLED` — explicit kill switch; keep `false` until sandbox acceptance is complete. Set `true` only in the environment where billing is approved.
 - `PAYSTACK_SECRET_KEY` — Paystack test key in staging; live secret only after explicit production approval.
-- `PAYSTACK_WEBHOOK_SECRET` — dedicated webhook signing secret; required when enabling billing in production. Paystack's signature is verified against this configured secret.
+- `PAYSTACK_WEBHOOK_SECRET` — current dedicated webhook signing secret; required when enabling billing in production.
+- `PAYSTACK_WEBHOOK_SECRET_PREVIOUS` — optional previous signing secret during Paystack's rotation overlap; remove it after the overlap ends.
 - `PAYSTACK_FAMILY_PLAN_CODE` — recurring Family plan code created in the matching Paystack dashboard environment.
 - `PAYSTACK_CALLBACK_URL` — absolute HTTPS callback URL, normally `https://<frontend-host>/billing/callback`.
 - `BILLING_TOKEN_ENCRYPTION_KEY` — Fernet URL-safe base64 key used to encrypt Paystack's subscription email token at rest.
-- `PAYSTACK_BILLING_ENABLED` — explicit opt-in switch; defaults to `false`. Keep false until sandbox acceptance, commercial approval and release sign-off. Provider credentials alone do not enable new paid checkout.
-- `PAYSTACK_WEBHOOK_SECRET` — dedicated signing secret for the modern `Paystack-Signature` header. Legacy `x-paystack-signature` is accepted as a compatibility fallback using the API secret key.
 
 Generate an encryption key in a trusted operator environment with:
 
@@ -38,7 +37,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 
 ### Security and accounting controls
 
-- Webhook HMAC SHA-512 is computed over the exact raw request body and compared in constant time. The modern `Paystack-Signature` header uses `PAYSTACK_WEBHOOK_SECRET`; the deprecated `x-paystack-signature` fallback uses `PAYSTACK_SECRET_KEY`.
+- The modern `Paystack-Signature` is verified over the timestamp plus exact raw request body, with a 300-second replay window, constant-time comparison and support for current/previous secrets during rotation. The deprecated `x-paystack-signature` fallback verifies HMAC-SHA512 over the raw body with `PAYSTACK_SECRET_KEY`.
 - Checkout reference, expected amount (kobo), currency, status and household mapping are checked before activating a plan.
 - A browser redirect never grants paid entitlements; the callback calls the server verification endpoint.
 - Payments, subscriptions and provider events are persisted. Provider event keys have a unique constraint and duplicate webhook delivery is idempotent.
