@@ -536,7 +536,7 @@ def verify_paystack_webhook_signature(
         if ":" not in value:
             continue
         key_id, received = value.split(":", 1)
-        if not key_id or len(received) != 128:
+        if not key_id.startswith("whk_") or len(received) != 128:
             continue
         if any(char not in "0123456789abcdef" for char in received):
             continue
