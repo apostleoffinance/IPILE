@@ -62,7 +62,7 @@ class Settings(BaseSettings):
 
     @property
     def paystack_billing_configured(self) -> bool:
-        """Provider credentials are present; existing subscriptions can still be managed."""
+        """Explicit billing flag and provider credentials are present."""
         return self.paystack_billing_enabled and all(
             value.strip()
             for value in (
