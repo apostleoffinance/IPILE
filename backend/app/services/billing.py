@@ -668,6 +668,7 @@ def process_paystack_event(
                     return True
                 subscription.status = "past_due"
                 if household:
+                    household.plan = "pilot"
                     household.billing_status = "past_due"
                     db.add(household)
             elif event_type in {"invoice.payment_success"}:
