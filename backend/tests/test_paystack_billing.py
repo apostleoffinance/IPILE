@@ -15,7 +15,9 @@ def _configure_paystack(monkeypatch) -> str:
     secret = "sk_test_ipile_phase78_secret"
     monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
     monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", "whsec_test_ipile_phase78")
+    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
     monkeypatch.setenv("PAYSTACK_SECRET_KEY", secret)
+    monkeypatch.setenv("PAYSTACK_WEBHOOK_SECRET", secret)
     monkeypatch.setenv("PAYSTACK_CALLBACK_URL", "https://staging.example.com/billing/callback")
     monkeypatch.setenv("PAYSTACK_FAMILY_PLAN_CODE", "PLN_test_family")
     monkeypatch.setenv("BILLING_TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
@@ -429,7 +431,9 @@ def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credenti
 def test_checkout_stays_disabled_without_provider_secrets(
     client: TestClient, monkeypatch
 ) -> None:
+    monkeypatch.delenv("PAYSTACK_BILLING_ENABLED", raising=False)
     monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.delenv("PAYSTACK_WEBHOOK_SECRET", raising=False)
     monkeypatch.delenv("PAYSTACK_CALLBACK_URL", raising=False)
     monkeypatch.delenv("PAYSTACK_FAMILY_PLAN_CODE", raising=False)
     monkeypatch.delenv("BILLING_TOKEN_ENCRYPTION_KEY", raising=False)
