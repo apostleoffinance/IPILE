@@ -607,14 +607,25 @@ def process_paystack_event(
         if isinstance(data.get("transaction"), dict)
         else {}
     )
-    reference = str(
-        data.get("reference")
-        or transaction_data.get("reference")
-        or data.get("subscription_code")
+    event_subscription_code = (
+        data.get("subscription_code")
         or subscription_data.get("subscription_code")
-        or customer.get("customer_code")
-        or ""
-    ) or None
+    )
+    if event_type.startswith(("subscription.", "invoice.")):
+        reference_value = (
+            event_subscription_code
+            or customer.get("customer_code")
+            or data.get("reference")
+            or transaction_data.get("reference")
+        )
+    else:
+        reference_value = (
+            data.get("reference")
+            or transaction_data.get("reference")
+            or event_subscription_code
+            or customer.get("customer_code")
+        )
+    reference = str(reference_value or "") or None
     provider_id = data.get("id")
     event_key = (
         f"paystack:{event_type}:{provider_id}"
@@ -653,18 +664,9 @@ def process_paystack_event(
         if not activated:
             event.status = "rejected"
     else:
-        subscription_data = (
-            data.get("subscription")
-            if isinstance(data.get("subscription"), dict)
-            else {}
-        )
-        subscription_code = (
-            data.get("subscription_code")
-            or subscription_data.get("subscription_code")
-        )
-        subscription = None
-        if subscription_code:
-            subscription = (
+        subscription_code = event_subscription_code
+        customer_code = customer.get("customer_code")
+        subscription = (
                 db.query(BillingSubscription)
                 .filter(BillingSubscription.subscription_code == str(subscription_code))
                 .with_for_update()
