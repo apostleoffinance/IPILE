@@ -939,10 +939,16 @@ def process_paystack_event(
                     or None
                 )
                 subscription.subscription_code = (
-                    str(data.get("subscription_code") or subscription.subscription_code or "")
+                    str(event_subscription_code or subscription.subscription_code or "")
                     or None
                 )
-                plan_data = data.get("plan") if isinstance(data.get("plan"), dict) else {}
+                plan_data = (
+                    data.get("plan")
+                    if isinstance(data.get("plan"), dict)
+                    else subscription_data.get("plan")
+                    if isinstance(subscription_data.get("plan"), dict)
+                    else {}
+                )
                 subscription.plan_code = (
                     str(plan_data.get("plan_code") or subscription.plan_code or "")
                     or None
