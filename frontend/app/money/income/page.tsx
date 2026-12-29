@@ -204,12 +204,13 @@ export default function IncomePage() {
               <section className="mt-4 space-y-3 rounded-xl border border-line bg-surface p-4">
                 <div>
                   <h3 className="font-semibold">Expected vs received</h3>
-                  <p className="text-xs text-muted">{sourceSummary.period_start} to {sourceSummary.period_end} · recurring expectations are normalised monthly</p>
+                  <p className="text-xs text-muted">{sourceSummary.period_start} to {sourceSummary.period_end} · expected amounts are adjusted to the selected dates</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <p className="text-xs uppercase text-muted">Expected monthly</p>
-                    <p className="mt-1 text-xl font-semibold"><MoneyAmount amount={sourceSummary.expected_monthly_total} currency={sourceSummary.currency} /></p>
+                    <p className="text-xs uppercase text-muted">Expected in period</p>
+                    <p className="mt-1 text-xl font-semibold"><MoneyAmount amount={sourceSummary.expected_period_total} currency={sourceSummary.currency} /></p>
+                    <p className="text-xs text-muted">Monthly run-rate: <MoneyAmount amount={sourceSummary.expected_monthly_total} currency={sourceSummary.currency} /></p>
                   </div>
                   <div>
                     <p className="text-xs uppercase text-muted">Actual received</p>
@@ -224,8 +225,9 @@ export default function IncomePage() {
                         <p className="text-xs text-muted">{source.frequency} · {source.active ? "Active" : "Inactive"}</p>
                       </div>
                       <div className="text-right">
-                        <p><MoneyAmount amount={source.actual_received} currency={source.currency} /></p>
-                        <p className="text-xs text-muted">Expected monthly: <MoneyAmount amount={source.expected_monthly} currency={source.currency} /></p>
+                        <p>Received: <MoneyAmount amount={source.actual_received} currency={source.currency} /></p>
+                        <p className="text-xs text-muted">Expected in period: <MoneyAmount amount={source.expected_period} currency={source.currency} /></p>
+                        <p className="text-xs text-muted">Monthly run-rate: <MoneyAmount amount={source.expected_monthly} currency={source.currency} /></p>
                       </div>
                     </div>
                   ))}
