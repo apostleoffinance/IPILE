@@ -86,6 +86,7 @@ export type BillingSnapshot = {
   price_monthly: string;
   currency: string;
   billing_status: string;
+  checkout_available: boolean;
   plans: Array<{ id: string; name: string; price_monthly: string; currency: string; description: string }>;
   subscription: {
     provider: string;
