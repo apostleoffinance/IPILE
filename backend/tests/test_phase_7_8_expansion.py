@@ -46,11 +46,22 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
     assert body["net_cash_flow"] == "575000.00"
     assert body["current_business_cash"] == "575000.00"
 
+    second_business = client.post(
+        "/api/v1/businesses", json={"name": "Consulting company", "type": "services"}
+    ).json()
+    for tx_type, amount in (("revenue", "50000.00"), ("expense", "10000.00")):
+        response = client.post(
+            f"/api/v1/businesses/{second_business['id']}/transactions",
+            json={"type": tx_type, "amount": amount, "date": day},
+        )
+        assert response.status_code == 200, response.text
+
     consolidated = client.get("/api/v1/businesses/reports/consolidated")
     assert consolidated.status_code == 200, consolidated.text
     report = consolidated.json()
-    assert report["totals"]["operating_net_cash_flow"] == "375000.00"
+    assert report["totals"]["operating_net_cash_flow"] == "415000.00"
     assert report["totals"]["capital_contributions"] == "200000.00"
+    assert len(report["businesses"]) == 2
     assert report["separation"]["household_income_and_expenses_included"] is False
     assert report["separation"]["business_cash_included_in_household_safe_to_spend"] is False
 
