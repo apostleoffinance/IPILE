@@ -16,6 +16,7 @@ from app.services.billing import (
     start_paystack_checkout,
     verify_paystack_payment,
     verify_paystack_signature,
+    verify_paystack_webhook_signature,
 )
 
 router = APIRouter(prefix="/billing", tags=["billing"])
@@ -135,7 +136,7 @@ def cancel_subscription(
     return snapshot
 
 
-@router.post("/webhook", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/webhook", status_code=status.HTTP_200_OK)
 async def billing_webhook(
     request: Request,
     db: Session = Depends(get_db),
@@ -153,15 +154,22 @@ async def billing_webhook(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="Paystack webhook payload is too large.",
         )
-    signature = (
-        request.headers.get("x-paystack-signature")
-        or request.headers.get("paystack-signature")
-        or ""
-    )
-    signature_secret = (
-        settings.paystack_webhook_secret or settings.paystack_secret_key
-    )
-    if not verify_paystack_signature(raw_body, signature, signature_secret):
+    modern_signature = request.headers.get("paystack-signature", "")
+    legacy_signature = request.headers.get("x-paystack-signature", "")
+    if modern_signature:
+        valid_signature = verify_paystack_webhook_signature(
+            raw_body,
+            modern_signature,
+            [
+                settings.paystack_webhook_secret,
+                settings.paystack_webhook_secret_previous,
+            ],
+        )
+    else:
+        valid_signature = verify_paystack_signature(
+            raw_body, legacy_signature, settings.paystack_secret_key
+        )
+    if not valid_signature:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Paystack signature.",
