@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from app.core.config import get_settings
 from app.core.csrf import csrf_exempt
 from app.services import billing
-from tests.conftest import register
+from app.models.billing import BillingSubscription
+from tests.conftest import TestingSessionLocal, register
 
 
 def _configure_paystack(monkeypatch) -> str:
@@ -320,6 +321,121 @@ def test_recurring_charge_success_restores_paid_access_after_failed_invoice(
     assert snapshot["billing_status"] == "active"
     assert any(
         payment["reference"] == "renewal-reference-1"
+        for payment in snapshot["recent_payments"]
+    )
+    get_settings.cache_clear()
+
+
+def test_recurring_charge_is_retried_when_subscription_linkage_arrives_late(
+    client: TestClient, monkeypatch
+) -> None:
+    secret = _configure_paystack(monkeypatch)
+    email = "phase78-pending-renewal@example.com"
+    register(client, email)
+    reference_holder: dict[str, str] = {}
+
+    def fake_post(url, *, headers, json, timeout):
+        reference_holder["reference"] = json["reference"]
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "reference": json["reference"],
+                    "authorization_url": "https://checkout.paystack.com/pending-renewal",
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "post", fake_post)
+    checkout = client.post("/api/v1/billing/checkout")
+    assert checkout.status_code == 201, checkout.text
+    reference = reference_holder["reference"]
+
+    def fake_get(url, *, headers, timeout):
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "status": True,
+                "data": {
+                    "id": 987700,
+                    "reference": reference,
+                    "status": "success",
+                    "amount": 1500000,
+                    "currency": "NGN",
+                    "customer": {"customer_code": "CUS_pending"},
+                    "subscription": {
+                        "subscription_code": "SUB_pending",
+                        "email_token": "pending-token",
+                    },
+                },
+            },
+        )
+
+    monkeypatch.setattr(billing.httpx, "get", fake_get)
+    assert client.get(f"/api/v1/billing/verify/{reference}").status_code == 200
+    with TestingSessionLocal() as db:
+        db.query(BillingSubscription).filter(
+            BillingSubscription.subscription_code == "SUB_pending"
+        ).delete(synchronize_session=False)
+        db.commit()
+
+    renewal_body = (
+        b'{"event":"charge.success","data":{"id":987701,'
+        b'"reference":"RETRY_LINKED_RENEWAL","status":"success",'
+        b'"amount":1500000,"currency":"NGN",'
+        b'"customer":{"customer_code":"CUS_pending"},'
+        b'"plan":{"plan_code":"PLN_test_family"},'
+        b'"subscription":{"subscription_code":"SUB_pending"},'
+        b'"paid_at":"2027-02-01T00:00:00.000Z"}}'
+    )
+    renewal_signature = hmac.new(
+        secret.encode(), renewal_body, hashlib.sha512
+    ).hexdigest()
+    first_delivery = client.post(
+        "/api/v1/billing/webhook",
+        content=renewal_body,
+        headers={
+            "x-paystack-signature": renewal_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert first_delivery.status_code == 503, first_delivery.text
+
+    subscription_body = (
+        b'{"event":"subscription.create","data":{"id":987702,'
+        b'"subscription_code":"SUB_pending",'
+        b'"customer":{"customer_code":"CUS_pending",'
+        b'"email":"phase78-pending-renewal@example.com"},'
+        b'"plan":{"plan_code":"PLN_test_family"},'
+        b'"email_token":"pending-token"}}'
+    )
+    subscription_signature = hmac.new(
+        secret.encode(), subscription_body, hashlib.sha512
+    ).hexdigest()
+    created = client.post(
+        "/api/v1/billing/webhook",
+        content=subscription_body,
+        headers={
+            "x-paystack-signature": subscription_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert created.status_code == 200, created.text
+
+    retry = client.post(
+        "/api/v1/billing/webhook",
+        content=renewal_body,
+        headers={
+            "x-paystack-signature": renewal_signature,
+            "content-type": "application/json",
+        },
+    )
+    assert retry.status_code == 200, retry.text
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["plan"] == "family"
+    assert any(
+        payment["reference"] == "RETRY_LINKED_RENEWAL"
         for payment in snapshot["recent_payments"]
     )
     get_settings.cache_clear()
