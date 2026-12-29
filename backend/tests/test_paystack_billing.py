@@ -98,6 +98,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     assert snapshot.status_code == 200, snapshot.text
     assert snapshot.json()["plan"] == "family"
     assert snapshot.json()["billing_status"] == "active"
+    assert snapshot.json()["checkout_available"] is True
     assert snapshot.json()["subscription"]["status"] == "active"
     blocked_downgrade = client.post("/api/v1/billing/plan", json={"plan": "pilot"})
     assert blocked_downgrade.status_code == 409
@@ -204,6 +205,7 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
     late_verify = client.get(f"/api/v1/billing/verify/{reference}")
     assert late_verify.status_code == 400
     assert client.get("/api/v1/billing").json()["plan"] == "pilot"
+    assert client.get("/api/v1/billing").json()["checkout_available"] is False
     get_settings.cache_clear()
 
 
