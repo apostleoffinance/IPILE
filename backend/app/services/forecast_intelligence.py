@@ -382,7 +382,7 @@ def analyze_forecast_intelligence(forecast: dict[str, Any]) -> dict[str, Any]:
             category="dated_outflow_pressure",
             severity="info",
             title="Multiple scheduled outflows fall on the same date",
-            explanation_text if False else "Multiple dated outflows are scheduled on the same day. This is a descriptive timing observation, not a materiality assessment.",
+            explanation="Multiple dated outflows are scheduled on the same day. This is a descriptive timing observation, not a materiality assessment.",
             currency=currency,
             affected_amount=total,
             evidence_refs=refs,
