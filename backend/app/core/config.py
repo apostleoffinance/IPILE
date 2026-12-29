@@ -22,7 +22,6 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     seed_on_start: bool = True
-    billing_webhook_secret: str = ""
     paystack_secret_key: str = ""
     paystack_callback_url: str = ""
     paystack_family_plan_code: str = ""
