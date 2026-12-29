@@ -207,3 +207,18 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
 def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
     assert csrf_exempt("/api/v1/billing/webhook") is True
     assert csrf_exempt("/api/v1/billing/checkout") is False
+
+
+def test_checkout_stays_disabled_without_provider_secrets(
+    client: TestClient, monkeypatch
+) -> None:
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.delenv("PAYSTACK_CALLBACK_URL", raising=False)
+    monkeypatch.delenv("PAYSTACK_FAMILY_PLAN_CODE", raising=False)
+    monkeypatch.delenv("BILLING_TOKEN_ENCRYPTION_KEY", raising=False)
+    get_settings.cache_clear()
+    register(client, "phase78-billing-disabled@example.com")
+    response = client.post("/api/v1/billing/checkout")
+    assert response.status_code == 503
+    assert client.get("/api/v1/billing").json()["plan"] == "pilot"
+    get_settings.cache_clear()
