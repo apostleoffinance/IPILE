@@ -1,6 +1,6 @@
 # IPÌLẸ̀ AI & Financial Intelligence — Implementation Status
 
-**Last reviewed:** 2026-12-28  
+**Last reviewed:** 2026-12-29  
 **Repository:** `apostleoffinance/IPILE`  
 **Status:** Phase 4 Intelligence is in progress. Phase 4.1 forecasting acceptance is not yet signed off.
 
@@ -122,15 +122,20 @@ Production remains gated until this checklist is complete and the production rel
 
 
 ## Phase 4.1.4 — Forecast-aware financial intelligence
-**Status: specification drafted on feature branch; implementation not started.**
+**Status: specification and contract reconciliation complete; runtime implementation not yet started.**
 
-- Detailed design: `docs/PHASE_4_1_4_FORECAST_INTELLIGENCE_SPEC.md`.
-- Defines input/output semantics, risk taxonomy, trend rules, evidence provenance, confidence/coverage, recommendation constraints, assistant integration, presentation contract and acceptance tests.
-- Preserves deterministic financial engines as the monetary source of truth.
-- Requires a full internal forecast timeline for analysis; provider-facing truncation happens only after analysis.
-- Keeps all insights read-only and non-persisted.
-- Explicitly separates on-demand analysis (4.1.4) from scheduled monitoring, persisted alert lifecycle and notifications (4.2).
-- Numeric thresholds for concentration, materiality and trend significance remain unapproved; do not introduce hidden defaults.
-- No application runtime, schema, migration or deployment changes are included in this specification step.
+- Specification: `docs/PHASE_4_1_4_FORECAST_INTELLIGENCE_SPEC.md` (PR #174 merged 2026-12-29).
+- Contract audit: `docs/PHASE_4_1_4_CONTRACT_RECONCILIATION.md`.
+- The audit reconciles the deterministic forecast service, HTTP endpoint/schema, MoneySigned serialization, assistant tool arguments, privacy sanitizer, 12,000-byte provider-result ceiling and frontend TypeScript contract.
+- Key implementation constraints:
+  - The private analysis input must contain the complete event stream before the API's 500-event cap and assistant's 12-event cap.
+  - Existing assistant sanitization removes `description` and selected suffix fields; new provider-safe output must use explicitly safe field names and opaque non-identifying evidence references.
+  - The existing forecast monthly rows are projected periods, not historical actuals. They cannot support historical trend claims.
+  - Funding shortfall and minimum-buffer breach are distinct engine flags.
+  - Excluded undated income, one-off income, foreign-currency contributions, and possible duplicate modelling must remain visible as coverage limitations.
+  - The HTTP query currently accepts 1–365 while the service supports only 7, 30, 90, 180 and 365; align the query schema in a separately reviewed code change.
+- The intelligence layer remains on-demand, read-only and non-persisted. Phase 4.2 monitoring and alert lifecycle are out of scope.
+- Numeric thresholds for concentration/materiality/trend significance remain unapproved; no hidden defaults are permitted.
+- This reconciliation step is documentation-only: no runtime, schema, migration or deployment changes.
 
-**Next gate:** reconcile the proposed contract with the exact forecast serializer and privacy/provider payload limits, then implement the pure analysis engine after Phase 4.1.3 acceptance evidence is closed. The feature branch is not a production release.
+**Next implementation gate:** refactor the deterministic forecast builder to expose a complete private analysis input without changing the existing API output, then build the pure validation/evidence/risk engine. Phase 4.1.3 acceptance remains a separate release gate; do not deploy to production until its evidence is green and release is authorised.
