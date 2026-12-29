@@ -1243,6 +1243,8 @@ def process_paystack_event(
         else:
             event.status = "ignored"
 
+    if event.status == "processing":
+        event.status = "processed"
     db.add(event)
     return True
 
