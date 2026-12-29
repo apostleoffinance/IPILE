@@ -169,6 +169,7 @@ def create_mono_session(db: Session, *, connection: BankConnection, account: Acc
         db.add(item)
         dates.append(tx_date)
     session.duplicate_rows = duplicates
+    session.rejected_rows = rejected
     if dates:
         session.statement_start, session.statement_end = min(dates), max(dates)
     db.flush()
