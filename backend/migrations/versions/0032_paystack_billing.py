@@ -5,8 +5,8 @@ Revises: 0031_business_reporting_indexes
 """
 from typing import Sequence, Union
 
-import sqlalchemy as sa
 from alembic import op
+import sqlalchemy as sa
 
 revision: str = "0032_paystack_billing"
 down_revision: Union[str, None] = "0031_business_reporting_indexes"
