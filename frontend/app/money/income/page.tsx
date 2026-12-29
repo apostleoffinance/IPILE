@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { IncomeSummary } from "@/components/financial/NetWorthSummary";
+import { MoneyAmount } from "@/components/financial/MoneyAmount";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
 import { SectionHeader } from "@/components/layouts/SectionHeader";
@@ -12,13 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { api, type Account, type IncomeSource, type Transaction } from "@/lib/api";
+import { api, type Account, type IncomeSource, type IncomeSourceSummary, type Transaction } from "@/lib/api";
 import { moneyString } from "@/lib/forms";
 
 export default function IncomePage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [sources, setSources] = useState<IncomeSource[]>([]);
   const [income, setIncome] = useState<Transaction[]>([]);
+  const [sourceSummary, setSourceSummary] = useState<IncomeSourceSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accountId, setAccountId] = useState("");
   const [sourceId, setSourceId] = useState("");
@@ -35,14 +37,16 @@ export default function IncomePage() {
   const incomeIdempotency = useRef<{ fingerprint: string; key: string } | null>(null);
 
   async function refresh() {
-    const [nextAccounts, nextSources, nextIncome] = await Promise.all([
+    const [nextAccounts, nextSources, nextIncome, nextSummary] = await Promise.all([
       api.accounts(),
       api.incomeSources(),
       api.income(),
+      api.incomeSourceSummary(),
     ]);
     setAccounts(nextAccounts);
     setSources(nextSources);
     setIncome(nextIncome);
+    setSourceSummary(nextSummary);
     if (!accountId && nextAccounts[0]) setAccountId(nextAccounts[0].id);
     if (!sourceId && nextSources[0]) setSourceId(nextSources[0].id);
   }
@@ -196,6 +200,42 @@ export default function IncomePage() {
         {sources.length ? (
           <>
             <IncomeSummary sources={sources} />
+            {sourceSummary ? (
+              <section className="mt-4 space-y-3 rounded-xl border border-line bg-surface p-4">
+                <div>
+                  <h3 className="font-semibold">Expected vs received</h3>
+                  <p className="text-xs text-muted">{sourceSummary.period_start} to {sourceSummary.period_end} · recurring expectations are normalised monthly</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs uppercase text-muted">Expected monthly</p>
+                    <p className="mt-1 text-xl font-semibold"><MoneyAmount amount={sourceSummary.expected_monthly_total} currency={sourceSummary.currency} /></p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase text-muted">Actual received</p>
+                    <p className="mt-1 text-xl font-semibold"><MoneyAmount amount={sourceSummary.actual_received_total} currency={sourceSummary.currency} /></p>
+                  </div>
+                </div>
+                <div className="divide-y divide-line">
+                  {sourceSummary.sources.map((source) => (
+                    <div key={source.source_id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                      <div>
+                        <p className="font-medium">{source.name}</p>
+                        <p className="text-xs text-muted">{source.frequency} · {source.active ? "Active" : "Inactive"}</p>
+                      </div>
+                      <div className="text-right">
+                        <p><MoneyAmount amount={source.actual_received} currency={source.currency} /></p>
+                        <p className="text-xs text-muted">Expected monthly: <MoneyAmount amount={source.expected_monthly} currency={source.currency} /></p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {sourceSummary.unassigned_income !== "0.00" ? (
+                  <p className="text-xs text-muted">Income without an active source or linked source: <MoneyAmount amount={sourceSummary.unassigned_income} currency={sourceSummary.currency} /></p>
+                ) : null}
+                <p className="text-xs text-muted">{sourceSummary.note}</p>
+              </section>
+            ) : null}
             <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface" aria-label="Manage income sources">
             {sources.map((source) => (
               <li key={source.id} className="flex items-center justify-between gap-3 px-4 py-3">
