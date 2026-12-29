@@ -57,7 +57,16 @@ export default function ForecastPage() {
     };
   }, [horizonDays]);
 
-  useEffect(() => {\n    let active = true;\n    setIntelligenceLoading(true);\n    setIntelligence(null);\n    setIntelligenceError(null);\n    getForecastIntelligence(horizonDays)\n      .then((result) => { if (active) setIntelligence(result); })\n      .catch((err: Error) => { if (active) setIntelligenceError(err.message); })\n      .finally(() => { if (active) setIntelligenceLoading(false); });\n    return () => { active = false; };\n  }, [horizonDays]);\n\n  return (
+  useEffect(() => {
+    let active = true;
+    setIntelligenceLoading(true);
+    setIntelligence(null);
+    setIntelligenceError(null);
+    getForecastIntelligence(horizonDays)
+      .then((result) => { if (active) setIntelligence(result); })
+      .catch((err: Error) => { if (active) setIntelligenceError(err.message); })
+      .finally(() => { if (active) setIntelligenceLoading(false); });
+    return () => { active = false; };\n  }, [horizonDays]);\n\n  return (
     <AppShell>
       {!data && !error ? <LoadingState /> : null}
       {error ? (
