@@ -53,6 +53,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 ### Paystack events handled
 
 - `charge.success`
+- `charge.failed` — marks a pending checkout as failed; a later server verification can still confirm a genuine successful payment.
 - `subscription.create`
 - `subscription.not_renew`
 - `subscription.disable`
