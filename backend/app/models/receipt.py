@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
 
@@ -13,6 +13,7 @@ class ReceiptDocument(Base):
     __tablename__ = "receipt_documents"
     __table_args__ = (
         UniqueConstraint("household_id", "content_sha256", name="uq_receipt_household_content"),
+        CheckConstraint("document_type IN ('receipt', 'invoice')", name="ck_receipt_documents_document_type"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
