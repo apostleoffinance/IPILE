@@ -41,6 +41,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 - Checkout reference, expected amount (kobo), currency, status and household mapping are checked before activating a plan.
 - A browser redirect never grants paid entitlements; the callback calls the server verification endpoint.
 - Payments, subscriptions and provider events are persisted. Provider event keys have a unique constraint and duplicate webhook delivery is idempotent.
+- If a valid charge arrives before its subscription linkage exists, the event is persisted as pending and the endpoint returns 503 so Paystack retries; the pending event is reprocessed after the subscription is linked.
 - Subscription email tokens are encrypted with Fernet. They are not returned to the frontend or included in audit details.
 - Business and household money are unaffected by billing transactions.
 - Billing state changes are audit logged.
