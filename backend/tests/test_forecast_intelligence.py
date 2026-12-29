@@ -119,9 +119,9 @@ def test_detects_funding_shortfall_and_minimum_buffer_as_distinct_risks():
 def test_detects_descriptive_same_day_outflow_and_obligation_concentration():
     day = TODAY + timedelta(days=2)
     events = [
-        _event(day, "obligation", "100.00", safe_after="900.00", cash_after="4900.00", label="Rent"),
-        _event(day, "obligation", "200.00", safe_after="700.00", cash_after="4700.00", label="School"),
-        _event(day, "scheduled_expense", "50.00", safe_after="650.00", cash_after="4650.00", label="Internet"),
+        _event(day, "scheduled_expense", "50.00", safe_after="950.00", cash_after="4950.00", label="Internet"),
+        _event(day, "obligation", "100.00", safe_after="850.00", cash_after="4850.00", label="Rent"),
+        _event(day, "obligation", "200.00", safe_after="650.00", cash_after="4650.00", label="School"),
     ]
     result = analyze_forecast_intelligence(_forecast(events))
     codes = {risk["rule_code"] for risk in result["risks"]}
