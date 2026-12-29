@@ -523,3 +523,26 @@ def test_checkout_rejects_mismatched_paystack_plan_before_payment(
     assert snapshot["plan"] == "pilot"
     assert snapshot["recent_payments"] == []
     get_settings.cache_clear()
+
+
+
+def test_pausing_new_checkout_does_not_disable_signed_webhook_processing(
+    client: TestClient, monkeypatch
+) -> None:
+    secret = _configure_paystack(monkeypatch)
+    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "false")
+    get_settings.cache_clear()
+    register(client, "phase78-billing-paused@example.com")
+    body = b'{"event":"subscription.disable","data":{"id":9900,"subscription_code":"SUB_paused"}}'
+    signature = hmac.new(secret.encode(), body, hashlib.sha512).hexdigest()
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "x-paystack-signature": signature,
+            "content-type": "application/json",
+        },
+    )
+    assert response.status_code == 202, response.text
+    assert client.get("/api/v1/billing").json()["checkout_available"] is False
+    get_settings.cache_clear()
