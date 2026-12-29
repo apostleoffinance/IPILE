@@ -77,13 +77,13 @@ class SafeToSpendSimulationArguments(BaseModel):
 class CashFlowForecastArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    horizon_days: Literal[7, 30, 90, 180, 365] = 90
+    horizon_days: Literal[7, 30, 60, 90, 180, 365] = 90
 
 
 class ForecastIntelligenceArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    horizon_days: Literal[7, 30, 90, 180, 365] = 90
+    horizon_days: Literal[7, 30, 60, 90, 180, 365] = 90
     include_trends: bool = True
     include_recommendations: bool = True
 
@@ -121,7 +121,7 @@ def _tool_parameters(name: str) -> dict[str, Any]:
         return {
             "type": "object",
             "properties": {
-                "horizon_days": {"type": "integer", "enum": [7, 30, 90, 180, 365]},
+                "horizon_days": {"type": "integer", "enum": [7, 30, 60, 90, 180, 365]},
                 "include_trends": {"type": "boolean"},
                 "include_recommendations": {"type": "boolean"},
             },
@@ -133,7 +133,7 @@ def _tool_parameters(name: str) -> dict[str, Any]:
             "properties": {
                 "horizon_days": {
                     "type": "integer",
-                    "enum": [7, 30, 90, 180, 365],
+                    "enum": [7, 30, 60, 90, 180, 365],
                 }
             },
             "additionalProperties": False,
