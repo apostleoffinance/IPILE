@@ -43,6 +43,8 @@ def upgrade() -> None:
     op.create_index("ix_bank_sync_runs_connection_id", "bank_sync_runs", ["connection_id"])
     op.create_index("ix_bank_sync_runs_household_started", "bank_sync_runs", ["household_id", "started_at"])
 
+    op.add_column("reconciliation_sessions", sa.Column("rejected_rows", sa.Integer(), nullable=False, server_default="0"))
+
     op.add_column("receipt_documents", sa.Column("document_type", sa.String(20), nullable=False, server_default="receipt"))
     op.add_column("receipt_documents", sa.Column("document_reference", sa.String(120), nullable=True))
     op.add_column("receipt_documents", sa.Column("due_date", sa.Date(), nullable=True))
@@ -91,6 +93,7 @@ def downgrade() -> None:
     op.drop_column("investment_transactions", "realized_gain")
     op.drop_column("investment_transactions", "cost_basis_released")
     op.drop_constraint("ck_receipt_documents_document_type", "receipt_documents", type_="check")
+    op.drop_column("reconciliation_sessions", "rejected_rows")
     op.drop_constraint("fk_receipt_documents_obligation_id", "receipt_documents", type_="foreignkey")
     op.drop_column("receipt_documents", "obligation_id")
     op.drop_column("receipt_documents", "due_date")
