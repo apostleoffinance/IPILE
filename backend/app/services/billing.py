@@ -540,6 +540,12 @@ def _activate_recurring_charge(
         return False
 
     paid_at = _parse_provider_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.now(UTC)
+    created_at = subscription.created_at
+    if created_at is not None:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        if paid_at <= created_at:
+            return False
     renewal = BillingPayment(
         household_id=subscription.household_id,
         user_id=prior_payment.user_id,
@@ -855,16 +861,6 @@ def process_paystack_event(
                 if household:
                     household.plan = "pilot"
                     household.billing_status = "past_due"
-                    db.add(household)
-            elif event_type in {"invoice.payment_success"}:
-                if subscription.status in {"canceled", "expired"}:
-                    event.status = "ignored"
-                    db.add(event)
-                    return True
-                subscription.status = "active"
-                if household:
-                    household.plan = subscription.plan
-                    household.billing_status = "active"
                     db.add(household)
             elif event_type == "subscription.not_renew":
                 if subscription.status in {"canceled", "expired"}:
