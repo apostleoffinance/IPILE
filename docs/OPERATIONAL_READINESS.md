@@ -328,6 +328,6 @@ The following are implementation artifacts, not live evidence:
 5. Provider confirmation of daily backup/PITR policy, retention and encrypted access; isolated restore drill with measured RPO/RTO.
 6. Sentry DSN, alert routing and a delivered test alert; named on-call ownership.
 7. Incident tabletop for tenant exposure and database recovery.
-8. Payment provider integration, signed webhook verification, subscription lifecycle and reconciliation remain unimplemented; paid plans must remain disabled.
+8. Paystack checkout, server-side verification, signed webhooks, event idempotency, cancellation and subscription lifecycle code are implemented. Provider test credentials/plan code, sandbox acceptance, live cutover approval and commercial policy remain external gates; paid plans must remain commercially disabled until these pass.
 
 Do not interpret repository test definitions, a passing build or the existence of a runbook as proof that an external provider control has been enabled or exercised. No production rollout or backup/restore drill is claimed by this code change.
