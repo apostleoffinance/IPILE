@@ -42,6 +42,10 @@ export function BankConnectionsPanel({ accounts }: { accounts: Account[] }) {
   }
 
   useEffect(() => {
+    if (!accountId && sharedAccounts[0]) setAccountId(sharedAccounts[0].id);
+  }, [accountId, sharedAccounts]);
+
+  useEffect(() => {
     refresh().catch((err: Error) => {
       setError(err.message);
       setLoaded(true);
