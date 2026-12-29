@@ -21,6 +21,7 @@ def _configure_paystack(monkeypatch) -> str:
     return secret
 
 
+
 def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     client: TestClient, monkeypatch
 ) -> None:
@@ -125,6 +126,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
     get_settings.cache_clear()
 
 
+
 def test_paystack_webhook_rejects_invalid_signature(client: TestClient, monkeypatch) -> None:
     _configure_paystack(monkeypatch)
     response = client.post(
@@ -134,6 +136,7 @@ def test_paystack_webhook_rejects_invalid_signature(client: TestClient, monkeypa
     )
     assert response.status_code == 401
     get_settings.cache_clear()
+
 
 
 def test_older_charge_cannot_reactivate_after_disable_webhook(
@@ -203,10 +206,13 @@ def test_older_charge_cannot_reactivate_after_disable_webhook(
     assert client.get("/api/v1/billing").json()["plan"] == "pilot"
     get_settings.cache_clear()
 
- 
+
+
+
 def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
     assert csrf_exempt("/api/v1/billing/webhook") is True
     assert csrf_exempt("/api/v1/billing/checkout") is False
+
 
 
 def test_checkout_stays_disabled_without_provider_secrets(
