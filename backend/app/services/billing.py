@@ -1,8 +1,19 @@
-from uuid import UUID
+import hashlib
+import hmac
+import secrets
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
 
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
+from app.models.billing import BillingEvent, BillingPayment, BillingSubscription
 from app.models.household import Household
+from app.models.user import User
 from app.services.audit import write_audit
 
 PLANS = {
@@ -16,7 +27,7 @@ PLANS = {
         "name": "Family",
         "price_monthly": "15000.00",
         "currency": "NGN",
-        "description": "Planned paid plan — unavailable until verified payment integration.",
+        "description": "Household plan billed monthly through Paystack.",
     },
 }
 
@@ -25,8 +36,43 @@ def list_plans() -> list[dict]:
     return [{"id": key, **value} for key, value in PLANS.items()]
 
 
-def billing_snapshot(household: Household) -> dict:
+def billing_snapshot(household: Household, db: Session | None = None) -> dict:
     plan = PLANS.get(household.plan, PLANS["pilot"])
+    subscription = None
+    payments: list[dict] = []
+    if db is not None:
+        row = (
+            db.query(BillingSubscription)
+            .filter(BillingSubscription.household_id == household.id)
+            .first()
+        )
+        if row:
+            subscription = {
+                "provider": row.provider,
+                "plan": row.plan,
+                "status": row.status,
+                "next_payment_date": row.next_payment_date,
+                "current_period_end": row.current_period_end,
+                "cancel_at_period_end": row.cancel_at_period_end,
+            }
+        payments = [
+            {
+                "reference": payment.reference,
+                "plan": payment.plan,
+                "amount": str(payment.amount),
+                "currency": payment.currency,
+                "status": payment.status,
+                "paid_at": payment.paid_at,
+                "created_at": payment.created_at,
+            }
+            for payment in (
+                db.query(BillingPayment)
+                .filter(BillingPayment.household_id == household.id)
+                .order_by(BillingPayment.created_at.desc())
+                .limit(10)
+                .all()
+            )
+        ]
     return {
         "household_id": str(household.id),
         "plan": household.plan,
@@ -35,7 +81,412 @@ def billing_snapshot(household: Household) -> dict:
         "currency": plan["currency"],
         "billing_status": household.billing_status,
         "plans": list_plans(),
+        "subscription": subscription,
+        "recent_payments": payments,
     }
+
+
+def _encrypt_token(settings: Settings, value: str | None) -> str | None:
+    if not value:
+        return None
+    if not settings.billing_token_encryption_key:
+        raise ValueError("Billing token encryption is not configured.")
+    return Fernet(settings.billing_token_encryption_key.encode("ascii")).encrypt(
+        value.encode("utf-8")
+    ).decode("ascii")
+
+
+def _decrypt_token(settings: Settings, value: str | None) -> str:
+    if not value or not settings.billing_token_encryption_key:
+        raise ValueError("Subscription cancellation is not configured.")
+    try:
+        return Fernet(settings.billing_token_encryption_key.encode("ascii")).decrypt(
+            value.encode("ascii")
+        ).decode("utf-8")
+    except (InvalidToken, ValueError, UnicodeEncodeError) as exc:
+        raise ValueError("Stored billing token could not be decrypted.") from exc
+
+
+def start_paystack_checkout(
+    db: Session,
+    household: Household,
+    user: User,
+    settings: Settings,
+) -> BillingPayment:
+    if not settings.paystack_billing_configured:
+        raise ValueError("Paystack checkout is not configured.")
+    if household.base_currency != "NGN":
+        raise ValueError("The Family plan is currently priced in NGN; this household uses another base currency.")
+    if household.billing_status in {"active", "canceling"} and household.plan == "family":
+        raise ValueError("This household already has an active Family subscription.")
+    amount = Decimal(PLANS["family"]["price_monthly"])
+    reference = f"IPILE-{uuid4().hex}"
+    payment = BillingPayment(
+        household_id=household.id,
+        user_id=user.id,
+        provider="paystack",
+        reference=reference,
+        plan="family",
+        amount=amount,
+        currency="NGN",
+        status="pending",
+    )
+    db.add(payment)
+    db.flush()
+    try:
+        response = httpx.post(
+            "https://api.paystack.co/transaction/initialize",
+            headers={"Authorization": f"Bearer {settings.paystack_secret_key}"},
+            json={
+                "email": user.email,
+                "amount": int(amount * 100),
+                "currency": "NGN",
+                "reference": reference,
+                "callback_url": settings.paystack_callback_url,
+                "plan": settings.paystack_family_plan_code,
+                "metadata": {
+                    "household_id": str(household.id),
+                    "plan": "family",
+                    "product": "ipile",
+                },
+            },
+            timeout=20.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        data = body.get("data") if isinstance(body, dict) else None
+        if (
+            not isinstance(body, dict)
+            or body.get("status") is not True
+            or not isinstance(data, dict)
+            or data.get("reference") != reference
+            or not data.get("authorization_url")
+        ):
+            raise ValueError("Paystack did not return a valid checkout session.")
+        payment.authorization_url = str(data["authorization_url"])
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        payment.status = "failed"
+        db.add(payment)
+        write_audit(
+            db,
+            household_id=household.id,
+            user_id=user.id,
+            action="checkout_failed",
+            entity_type="billing_payment",
+            entity_id=payment.id,
+            detail={"provider": "paystack", "plan": "family"},
+        )
+        db.flush()
+        raise ValueError("Could not initialise Paystack checkout. No subscription was activated.") from exc
+
+    db.add(payment)
+    write_audit(
+        db,
+        household_id=household.id,
+        user_id=user.id,
+        action="checkout_started",
+        entity_type="billing_payment",
+        entity_id=payment.id,
+        detail={"provider": "paystack", "plan": "family", "amount": str(amount)},
+    )
+    db.flush()
+    return payment
+
+
+def _activate_payment(
+    db: Session,
+    payment: BillingPayment,
+    data: dict[str, Any],
+    settings: Settings,
+) -> bool:
+    expected_kobo = int(Decimal(str(payment.amount)) * 100)
+    if (
+        data.get("status") != "success"
+        or data.get("reference") != payment.reference
+        or int(data.get("amount") or 0) != expected_kobo
+        or str(data.get("currency") or "").upper() != payment.currency
+    ):
+        return False
+    household = db.get(Household, payment.household_id)
+    if household is None or household.deleted_at is not None:
+        return False
+    previous_status = household.billing_status
+    payment.status = "success"
+    payment.provider_transaction_id = str(data.get("id") or "") or None
+    payment.paid_at = datetime.now(UTC)
+    household.plan = payment.plan
+    household.billing_status = "active"
+    db.add(payment)
+    db.add(household)
+
+    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    subscription_data = (
+        data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+    )
+    customer_code = customer.get("customer_code")
+    subscription_code = subscription_data.get("subscription_code") or data.get("subscription_code")
+    if customer_code or subscription_code:
+        subscription = (
+            db.query(BillingSubscription)
+            .filter(BillingSubscription.household_id == household.id)
+            .first()
+        )
+        if subscription is None:
+            subscription = BillingSubscription(
+                household_id=household.id,
+                provider="paystack",
+                plan=payment.plan,
+                status="active",
+            )
+        subscription.customer_code = str(customer_code) if customer_code else subscription.customer_code
+        subscription.subscription_code = (
+            str(subscription_code) if subscription_code else subscription.subscription_code
+        )
+        subscription.plan_code = settings.paystack_family_plan_code
+        subscription.status = "active"
+        next_date = subscription_data.get("next_payment_date") or data.get("next_payment_date")
+        if next_date:
+            try:
+                subscription.next_payment_date = datetime.fromisoformat(
+                    str(next_date).replace("Z", "+00:00")
+                )
+                subscription.current_period_end = subscription.next_payment_date
+            except ValueError:
+                pass
+        email_token = subscription_data.get("email_token") or data.get("email_token")
+        if email_token:
+            subscription.email_token_encrypted = _encrypt_token(settings, str(email_token))
+        db.add(subscription)
+
+    write_audit(
+        db,
+        household_id=household.id,
+        user_id=payment.user_id,
+        action="activate",
+        entity_type="billing_subscription",
+        entity_id=household.id,
+        detail={
+            "provider": "paystack",
+            "plan": payment.plan,
+            "payment_reference": payment.reference,
+            "previous_status": previous_status,
+        },
+    )
+    return True
+
+
+def verify_paystack_payment(
+    db: Session,
+    household: Household,
+    user: User,
+    reference: str,
+    settings: Settings,
+) -> BillingPayment:
+    if not settings.paystack_billing_configured:
+        raise ValueError("Paystack billing is not configured.")
+    payment = (
+        db.query(BillingPayment)
+        .filter(
+            BillingPayment.household_id == household.id,
+            BillingPayment.reference == reference,
+        )
+        .with_for_update()
+        .first()
+    )
+    if payment is None:
+        raise ValueError("Payment reference not found for this household.")
+    if payment.status == "success":
+        return payment
+    try:
+        response = httpx.get(
+            f"https://api.paystack.co/transaction/verify/{reference}",
+            headers={"Authorization": f"Bearer {settings.paystack_secret_key}"},
+            timeout=20.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or body.get("status") is not True or not isinstance(data, dict):
+            raise ValueError("Paystack verification did not return a valid transaction.")
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise ValueError("Could not verify payment with Paystack.") from exc
+
+    if not _activate_payment(db, payment, data, settings):
+        raise ValueError("Payment is not successful or amount/currency/reference did not match.")
+    db.flush()
+    return payment
+
+
+def verify_paystack_signature(raw_body: bytes, signature: str, secret: str) -> bool:
+    if not raw_body or not signature or not secret:
+        return False
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha512).hexdigest()
+    return hmac.compare_digest(expected, signature.strip())
+
+
+def process_paystack_event(
+    db: Session,
+    payload: dict[str, Any],
+    raw_body: bytes,
+    settings: Settings,
+) -> bool:
+    event_type = str(payload.get("event") or "unknown")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    reference = str(data.get("reference") or "") or None
+    provider_id = data.get("id")
+    event_key = (
+        f"paystack:{provider_id}"
+        if provider_id is not None
+        else "paystack:" + hashlib.sha256(raw_body).hexdigest()
+    )
+    existing = (
+        db.query(BillingEvent)
+        .filter(BillingEvent.provider_event_key == event_key)
+        .first()
+    )
+    if existing is not None:
+        return False
+
+    event = BillingEvent(
+        provider_event_key=event_key,
+        event_type=event_type,
+        reference=reference,
+        status="processed",
+    )
+    db.add(event)
+    db.flush()
+
+    if event_type == "charge.success":
+        payment = (
+            db.query(BillingPayment)
+            .filter(BillingPayment.reference == reference)
+            .with_for_update()
+            .first()
+        )
+        if payment is None or not _activate_payment(db, payment, data, settings):
+            event.status = "rejected"
+    else:
+        subscription_code = (
+            data.get("subscription_code")
+            or (data.get("subscription") or {}).get("subscription_code")
+            if isinstance(data.get("subscription") or {}, dict)
+            else data.get("subscription_code")
+        )
+        subscription = None
+        if subscription_code:
+            subscription = (
+                db.query(BillingSubscription)
+                .filter(BillingSubscription.subscription_code == str(subscription_code))
+                .with_for_update()
+                .first()
+            )
+        if subscription is None:
+            customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+            customer_code = customer.get("customer_code")
+            if customer_code:
+                subscription = (
+                    db.query(BillingSubscription)
+                    .filter(BillingSubscription.customer_code == str(customer_code))
+                    .with_for_update()
+                    .first()
+                )
+        if subscription is not None:
+            household = db.get(Household, subscription.household_id)
+            if event_type in {"invoice.payment_failed"}:
+                subscription.status = "past_due"
+                if household:
+                    household.billing_status = "past_due"
+                    db.add(household)
+            elif event_type in {"invoice.payment_success"}:
+                subscription.status = "active"
+                if household:
+                    household.plan = subscription.plan
+                    household.billing_status = "active"
+                    db.add(household)
+            elif event_type == "subscription.not_renew":
+                subscription.status = "canceling"
+                subscription.cancel_at_period_end = True
+                if household:
+                    household.billing_status = "canceling"
+                    db.add(household)
+            elif event_type == "subscription.disable":
+                subscription.status = "canceled"
+                subscription.cancel_at_period_end = False
+                if household:
+                    household.plan = "pilot"
+                    household.billing_status = "canceled"
+                    db.add(household)
+            elif event_type in {"charge.dispute.create", "refund.processed"}:
+                subscription.status = "canceled"
+                if household:
+                    household.plan = "pilot"
+                    household.billing_status = "refunded"
+                    db.add(household)
+            db.add(subscription)
+            if household:
+                write_audit(
+                    db,
+                    household_id=household.id,
+                    user_id=None,
+                    action="provider_event",
+                    entity_type="billing_subscription",
+                    entity_id=subscription.id,
+                    detail={"provider": "paystack", "event": event_type},
+                )
+        elif event_type not in {"subscription.create"}:
+            event.status = "ignored"
+
+    db.add(event)
+    return True
+
+
+def cancel_paystack_subscription(
+    db: Session,
+    household: Household,
+    user: User,
+    settings: Settings,
+) -> BillingSubscription:
+    if not settings.paystack_billing_configured:
+        raise ValueError("Paystack billing is not configured.")
+    subscription = (
+        db.query(BillingSubscription)
+        .filter(BillingSubscription.household_id == household.id)
+        .with_for_update()
+        .first()
+    )
+    if subscription is None or not subscription.subscription_code:
+        raise ValueError("No active Paystack subscription is linked to this household.")
+    token = _decrypt_token(settings, subscription.email_token_encrypted)
+    try:
+        response = httpx.post(
+            "https://api.paystack.co/subscription/disable",
+            headers={"Authorization": f"Bearer {settings.paystack_secret_key}"},
+            json={"code": subscription.subscription_code, "token": token},
+            timeout=20.0,
+        )
+        response.raise_for_status()
+        body = response.json()
+        if not isinstance(body, dict) or body.get("status") is not True:
+            raise ValueError("Paystack did not accept the cancellation request.")
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        raise ValueError("Could not cancel the Paystack subscription.") from exc
+
+    subscription.status = "canceling"
+    subscription.cancel_at_period_end = True
+    household.billing_status = "canceling"
+    db.add(subscription)
+    db.add(household)
+    write_audit(
+        db,
+        household_id=household.id,
+        user_id=user.id,
+        action="cancel_requested",
+        entity_type="billing_subscription",
+        entity_id=subscription.id,
+        detail={"provider": "paystack", "subscription_code": subscription.subscription_code},
+    )
+    db.flush()
+    return subscription
 
 
 PAID_PLANS_ENABLED = False
@@ -52,8 +503,8 @@ def change_plan(
         raise ValueError("Unknown plan.")
     if plan != "pilot" and not PAID_PLANS_ENABLED:
         raise ValueError(
-            "Paid plans are unavailable while IPÌLẸ̀ is in pilot mode. "
-            "A verified payment integration is required before upgrading."
+            "Paid plans are unavailable through direct plan changes. "
+            "Use verified Paystack checkout."
         )
     household.plan = plan
     household.billing_status = "active"
