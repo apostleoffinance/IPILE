@@ -464,8 +464,14 @@ def process_paystack_event(
         else {}
     )
     customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    transaction_data = (
+        data.get("transaction")
+        if isinstance(data.get("transaction"), dict)
+        else {}
+    )
     reference = str(
         data.get("reference")
+        or transaction_data.get("reference")
         or data.get("subscription_code")
         or subscription_data.get("subscription_code")
         or customer.get("customer_code")
