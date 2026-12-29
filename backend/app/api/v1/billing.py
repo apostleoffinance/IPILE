@@ -202,9 +202,15 @@ async def billing_webhook(
             )
     except IntegrityError:
         db.rollback()
-        # Concurrent retries may race on the unique provider event key. The
-        # already committed event is the idempotent winner.
-        return {"status": "accepted", "duplicate": True}
+        # A concurrent delivery may have inserted the event or payment first.
+        # Retry rather than acknowledging a race whose committed state is not yet known.
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": "retry",
+                "detail": "Webhook event is being reconciled; retry shortly.",
+            },
+        )
     except Exception:
         db.rollback()
         raise
