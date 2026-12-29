@@ -170,11 +170,15 @@ def _perform_sync(
         run.staged_count = session.total_rows
         run.duplicate_count = session.duplicate_rows
         run.rejected_count = session.rejected_rows
-        run.status = "succeeded"
-        run.error_code = run.error_message = None
+        run.status = "partial" if session.rejected_rows else "succeeded"
+        run.error_code = "partial_provider_data" if session.rejected_rows else None
+        run.error_message = (
+            "Some provider rows were skipped because required transaction fields were missing or invalid."
+            if session.rejected_rows else None
+        )
         run.completed_at = now
         connection.last_synced_at = now
-        connection.last_error = None
+        connection.last_error = run.error_message
         db.add_all([run, connection])
         db.commit()
         db.refresh(run)
