@@ -4,6 +4,7 @@ from __future__ import annotations  # noqa: I001
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+import logging
 from uuid import UUID, uuid5
 
 from sqlalchemy.orm import Session
@@ -21,6 +22,8 @@ from app.services.forecast_intelligence import analyze_forecast_intelligence
 from app.services.safe_to_spend import compute_safe_to_spend
 from app.services.transaction_patterns import detect_transaction_patterns
 
+
+logger = logging.getLogger("ipile.financial_intelligence")
 
 _RECURRING_ALERT_TYPES = {
     "recurring_payment_upcoming",
@@ -592,10 +595,21 @@ def run_financial_intelligence(
 
     budget_pace = run_budget_pace_alerts(db, household, today=today)
     cash_flow_trend = run_cash_flow_deterioration_alerts(db, household, today=today)
-    forecast_monitoring = (
-        run_forecast_monitoring(db, household, today=today)
-        if include_forecast else None
-    )
+    forecast_monitoring = None
+    if include_forecast:
+        try:
+            forecast_monitoring = run_forecast_monitoring(db, household, today=today)
+        except (CurrencyError, ValueError, TypeError, InvalidOperation) as exc:
+            # A malformed or incomplete forecast must not roll back a valid ledger write.
+            logger.warning(
+                "forecast_monitoring_unavailable household_id=%s error_type=%s",
+                household.id,
+                type(exc).__name__,
+            )
+            forecast_monitoring = {
+                "status": "unavailable",
+                "reason": "forecast_data_unavailable",
+            }
     db.flush()
     return {
         "patterns_evaluated": len(patterns),
