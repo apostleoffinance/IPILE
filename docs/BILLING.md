@@ -12,6 +12,8 @@ Set these variables in the backend secret manager (Render staging first):
 - `PAYSTACK_FAMILY_PLAN_CODE` — recurring Family plan code created in the matching Paystack dashboard environment.
 - `PAYSTACK_CALLBACK_URL` — absolute HTTPS callback URL, normally `https://<frontend-host>/billing/callback`.
 - `BILLING_TOKEN_ENCRYPTION_KEY` — Fernet URL-safe base64 key used to encrypt Paystack's subscription email token at rest.
+- `PAYSTACK_BILLING_ENABLED` — explicit opt-in switch; defaults to `false`. Keep false until sandbox acceptance, commercial approval and release sign-off. Provider credentials alone do not enable new paid checkout.
+- `PAYSTACK_WEBHOOK_SECRET` — dedicated signing secret for the modern `Paystack-Signature` header. Legacy `x-paystack-signature` is accepted as a compatibility fallback using the API secret key.
 
 Generate an encryption key in a trusted operator environment with:
 
@@ -29,7 +31,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 | `POST /api/v1/billing/checkout` | Owner-only server-side Paystack checkout initialization |
 | `GET /api/v1/billing/verify/{reference}` | Owner-only server-to-server verification of the checkout reference |
 | `POST /api/v1/billing/cancel` | Owner-only subscription renewal cancellation |
-| `POST /api/v1/billing/webhook` | Verify Paystack `x-paystack-signature` and process provider lifecycle events |
+| `POST /api/v1/billing/webhook` | Verify Paystack `Paystack-Signature` (legacy `x-paystack-signature` fallback) and process provider lifecycle events |
 | `POST /api/v1/billing/plan` | Pilot-only direct plan change; cannot grant paid access |
 
 ### Security and accounting controls
@@ -41,7 +43,8 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 - Subscription email tokens are encrypted with Fernet. They are not returned to the frontend or included in audit details.
 - Business and household money are unaffected by billing transactions.
 - Billing state changes are audit logged.
-- Failed, pending, reversed, refunded, past-due, canceling and canceled states do not silently become active. A failed renewal pauses paid access until a signed successful-payment event restores it.
+- Failed, pending, reversed, refunded, past-due, canceling and canceled states do not silently become active. A failed renewal pauses paid access until a signed successful `charge.success` renewal, matched to the stored customer and plan with amount/currency validation, restores it.
+- New paid checkout requires `PAYSTACK_BILLING_ENABLED=true`; the switch defaults to false even when provider credentials are present. Existing subscriptions can still be reconciled and canceled while checkout is disabled.
 - A canceled/expired subscription cannot be reactivated by an older out-of-order charge event.
 - Paid access is removed when Paystack confirms subscription disablement or a verified reversal/refund.
 
@@ -51,7 +54,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 - `subscription.create`
 - `subscription.not_renew`
 - `subscription.disable`
-- `invoice.payment_success`
+- `invoice.create` / `invoice.update` — retained as provider events; `charge.success` is the authoritative successful-charge event.
 - `invoice.payment_failed`
 - `charge.dispute.create`
 - `refund.processed`
