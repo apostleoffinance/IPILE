@@ -130,7 +130,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert failed_charge_response.status_code == 202
+    assert failed_charge_response.status_code == 200
     assert client.get("/api/v1/billing").json()["recent_payments"][0]["status"] == "failed"
 
     verified = client.get(f"/api/v1/billing/verify/{reference}")
