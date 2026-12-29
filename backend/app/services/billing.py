@@ -698,6 +698,7 @@ def _activate_recurring_charge(
     last_state_change = subscription.updated_at
     if (
         last_state_change is not None
+        and not data.get("_retrying_pending")
         and (subscription.status == "past_due" or not subscription_code)
     ):
         if last_state_change.tzinfo is None:
@@ -836,6 +837,7 @@ def process_paystack_event(
     )
     if existing is not None and existing.status not in {"pending", "processing"}:
         return False
+    retrying_pending = existing is not None and existing.status == "pending"
 
     if existing is not None:
         event = existing
@@ -862,7 +864,14 @@ def process_paystack_event(
         elif payment is not None:
             activated = _activate_payment(db, payment, data, settings)
         else:
-            activated = _activate_recurring_charge(db, data, reference, settings)
+            renewal_data = (
+                {**data, "_retrying_pending": True}
+                if retrying_pending
+                else data
+            )
+            activated = _activate_recurring_charge(
+                db, renewal_data, reference, settings
+            )
         if activated is None:
             event.status = "pending"
             db.add(event)
