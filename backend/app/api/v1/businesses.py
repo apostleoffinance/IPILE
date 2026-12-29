@@ -71,7 +71,13 @@ def create_business(
     if payload.account_id:
         selected_account = get_account(db, ctx.household.id, payload.account_id)
         if selected_account.type != "business" or selected_account.business_id is not None:
-            raise HTTPException(status_code=422, detail="Select an unassigned business account; household accounts cannot be converted into business cash.")
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Select an unassigned business account; household accounts "
+                    "cannot be converted into business cash."
+                ),
+            )
     business = Business(
         household_id=ctx.household.id,
         name=payload.name,
@@ -193,7 +199,11 @@ def post_transaction(
     if payload.type not in BUSINESS_TX_TYPES:
         raise HTTPException(status_code=400, detail="Invalid business transaction type.")
     business = _get(db, ctx.household.id, business_id)
-    selected_account = get_account(db, ctx.household.id, payload.account_id) if payload.account_id else None
+    selected_account = (
+        get_account(db, ctx.household.id, payload.account_id)
+        if payload.account_id
+        else None
+    )
     if selected_account is not None and selected_account.currency != ctx.household.base_currency:
         raise HTTPException(
             status_code=422,
@@ -237,7 +247,10 @@ def post_transaction(
         if source.id == vault.id or source.business_id is not None:
             raise HTTPException(
                 status_code=400,
-                detail="Capital must come from a household-owned account, not another business account.",
+                detail=(
+                    "Capital must come from a household-owned account, "
+                    "not another business account."
+                ),
             )
         household_tx = create_transaction(
             TransactionCreate(
