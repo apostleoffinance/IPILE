@@ -861,6 +861,22 @@ def process_paystack_event(
                     )
                     .first()
                 )
+                linked_payment = (
+                    db.query(BillingPayment)
+                    .filter(
+                        BillingPayment.household_id == subscription.household_id,
+                        BillingPayment.status.in_(["pending", "success"]),
+                    )
+                    .order_by(BillingPayment.created_at.desc())
+                    .first()
+                )
+                if (
+                    linked_payment is not None
+                    and linked_payment.subscription_code is None
+                    and subscription.subscription_code
+                ):
+                    linked_payment.subscription_code = subscription.subscription_code
+                    db.add(linked_payment)
                 if household and successful_payment is not None:
                     household.plan = (
                         "pilot" if subscription.status == "past_due" else "family"
