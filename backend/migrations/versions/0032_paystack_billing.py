@@ -62,7 +62,12 @@ def upgrade() -> None:
     op.create_table(
         "billing_subscriptions",
         sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("household_id", sa.Uuid(), sa.ForeignKey("households.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "household_id",
+            sa.Uuid(),
+            sa.ForeignKey("households.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("provider", sa.String(24), nullable=False, server_default="paystack"),
         sa.Column("customer_code", sa.String(100), nullable=True),
         sa.Column("subscription_code", sa.String(100), nullable=True, unique=True),
@@ -73,8 +78,18 @@ def upgrade() -> None:
         sa.Column("next_payment_date", sa.DateTime(timezone=True), nullable=True),
         sa.Column("current_period_end", sa.DateTime(timezone=True), nullable=True),
         sa.Column("cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.UniqueConstraint("household_id", name="uq_billing_subscriptions_household"),
         sa.CheckConstraint(
             "status IN ('active', 'past_due', 'canceling', 'canceled', 'expired')",
@@ -95,7 +110,12 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
     )
     op.create_index("ix_billing_events_reference", "billing_events", ["reference"])
 
