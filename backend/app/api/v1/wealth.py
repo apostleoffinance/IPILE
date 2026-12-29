@@ -11,6 +11,7 @@ from app.schemas.wealth import (
     InvestmentCreate,
     InvestmentOut,
     InvestmentTxCreate,
+    InvestmentValuationIn,
     InvestmentTxOut,
     LiabilityCreate,
     LiabilityOut,
@@ -27,6 +28,8 @@ from app.services.wealth import (
     serialize_investment_tx,
     serialize_liability,
     serialize_net_worth,
+    record_investment_valuation,
+    serialize_wealth_performance,
 )
 
 router = APIRouter(tags=["wealth"])
@@ -178,3 +181,42 @@ def post_investment_tx(
     db.commit()
     db.refresh(created)
     return serialize_investment_tx(created)
+
+
+
+@router.get("/wealth/performance")
+def get_wealth_performance(
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    return serialize_wealth_performance(db, ctx.household)
+
+
+@router.post("/investments/{investment_id}/valuation")
+def post_investment_valuation(
+    investment_id: UUID,
+    payload: InvestmentValuationIn,
+    ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
+    db: Session = Depends(get_db),
+):
+    investment = db.query(Investment).filter(
+        Investment.id == investment_id,
+        Investment.household_id == ctx.household.id,
+        Investment.deleted_at.is_(None),
+    ).first()
+    if investment is None:
+        raise HTTPException(status_code=404, detail="Investment not found.")
+    snapshot = record_investment_valuation(
+        db, ctx.household, investment,
+        current_value=payload.current_value, as_of=payload.as_of, note=payload.note,
+    )
+    db.commit()
+    db.refresh(snapshot)
+    return {
+        "investment_id": str(investment.id),
+        "as_of": snapshot.as_of.isoformat(),
+        "current_value": str(snapshot.current_value),
+        "cost_basis": str(snapshot.cost_basis),
+        "source": snapshot.source,
+        "note": snapshot.note,
+    }
