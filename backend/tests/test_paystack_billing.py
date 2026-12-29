@@ -13,6 +13,7 @@ from tests.conftest import register
 
 def _configure_paystack(monkeypatch) -> str:
     secret = "sk_test_ipile_phase78_secret"
+    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "true")
     monkeypatch.setenv("PAYSTACK_SECRET_KEY", secret)
     monkeypatch.setenv("PAYSTACK_CALLBACK_URL", "https://staging.example.com/billing/callback")
     monkeypatch.setenv("PAYSTACK_FAMILY_PLAN_CODE", "PLN_test_family")
@@ -234,6 +235,21 @@ def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
     assert csrf_exempt("/api/v1/billing/webhook") is True
     assert csrf_exempt("/api/v1/billing/checkout") is False
 
+
+
+def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credentials(
+    client: TestClient, monkeypatch
+) -> None:
+    _configure_paystack(monkeypatch)
+    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "false")
+    get_settings.cache_clear()
+    register(client, "phase78-billing-feature-flag@example.com")
+    response = client.post("/api/v1/billing/checkout")
+    assert response.status_code == 503
+    snapshot = client.get("/api/v1/billing").json()
+    assert snapshot["checkout_available"] is False
+    assert snapshot["plan"] == "pilot"
+    get_settings.cache_clear()
 
 
 def test_checkout_stays_disabled_without_provider_secrets(
