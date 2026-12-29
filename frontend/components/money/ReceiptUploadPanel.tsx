@@ -56,8 +56,8 @@ export function ReceiptUploadPanel({ accounts }: { accounts: Account[] }) {
   return (
     <div id="receipt-upload" className="space-y-4 border-t border-line pt-5">
       <div>
-        <h3 className="font-semibold">Upload a receipt</h3>
-        <p className="mt-1 text-sm text-muted">Scan a receipt, check the extracted details and confirm the expense before it enters your ledger.</p>
+        <h3 className="font-semibold">Upload a receipt or invoice</h3>
+        <p className="mt-1 text-sm text-muted">Scan a receipt to review an expense, or scan an invoice to create a due-date obligation without marking it as paid.</p>
       </div>
       {accounts.length === 0 ? <p className="text-sm text-muted">Add a shared household account before uploading a receipt.</p> : (
         <form onSubmit={onUpload} className="space-y-3">
