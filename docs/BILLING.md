@@ -8,7 +8,9 @@ The Family plan is NGN 15,000 per month and uses a Paystack recurring plan. Paid
 
 Set these variables in the backend secret manager (Render staging first):
 
+- `PAYSTACK_BILLING_ENABLED` — explicit kill switch; keep `false` until sandbox acceptance is complete. Set `true` only in the environment where billing is approved.
 - `PAYSTACK_SECRET_KEY` — Paystack test key in staging; live secret only after explicit production approval.
+- `PAYSTACK_WEBHOOK_SECRET` — dedicated webhook signing secret; required when enabling billing in production. Paystack's signature is verified against this configured secret.
 - `PAYSTACK_FAMILY_PLAN_CODE` — recurring Family plan code created in the matching Paystack dashboard environment.
 - `PAYSTACK_CALLBACK_URL` — absolute HTTPS callback URL, normally `https://<frontend-host>/billing/callback`.
 - `BILLING_TOKEN_ENCRYPTION_KEY` — Fernet URL-safe base64 key used to encrypt Paystack's subscription email token at rest.
@@ -80,4 +82,4 @@ Run with Paystack test credentials and a dedicated synthetic household:
 
 The code path is implemented, but paid billing is **not enabled for commercial use** until Paystack test-mode acceptance passes, the live plan and pricing are approved, webhook delivery is verified, refund/cancellation policy is published, and production secrets are configured. The live cutover requires a separately approved low-value transaction and reversal test.
 
-No Paystack credentials or provider-side plan have been configured by this repository change.
+The feature flag defaults to off. No Paystack credentials or provider-side plan have been configured by this repository change.
