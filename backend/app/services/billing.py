@@ -878,6 +878,95 @@ def process_paystack_event(
             return None
         if not activated:
             event.status = "rejected"
+        elif payment is not None:
+            transaction_id = str(data.get("id") or "")
+            if transaction_id and not payment.provider_transaction_id:
+                payment.provider_transaction_id = transaction_id
+            if not payment.subscription_code:
+                payment.subscription_code = str(
+                    data.get("subscription_code")
+                    or (
+                        data.get("subscription", {}).get("subscription_code")
+                        if isinstance(data.get("subscription"), dict)
+                        else ""
+                    )
+                    or ""
+                ) or None
+            db.add(payment)
+    elif event_type == "invoice.update":
+        invoice_paid = (
+            str(data.get("status") or "").lower() == "success"
+            and data.get("paid") in (True, 1, "1", "true")
+        ) or str(transaction_data.get("status") or "").lower() == "success"
+        if not invoice_paid:
+            event.status = "ignored"
+        else:
+            normalized_data = {**data}
+            normalized_data["status"] = "success"
+            normalized_data["reference"] = (
+                transaction_data.get("reference") or data.get("reference")
+            )
+            normalized_data["amount"] = (
+                transaction_data.get("amount") or data.get("amount")
+            )
+            normalized_data["currency"] = (
+                transaction_data.get("currency") or data.get("currency")
+            )
+            normalized_data["id"] = (
+                transaction_data.get("id") or data.get("transaction_id")
+            )
+            normalized_data["paid_at"] = (
+                data.get("paid_at")
+                or data.get("paidAt")
+                or transaction_data.get("paid_at")
+            )
+            invoice_reference = str(normalized_data.get("reference") or "") or None
+            if invoice_reference is None:
+                event.status = "rejected"
+            else:
+                payment = (
+                    db.query(BillingPayment)
+                    .filter(BillingPayment.reference == invoice_reference)
+                    .with_for_update()
+                    .first()
+                )
+                if payment is not None and payment.status == "success":
+                    activated = _paystack_event_matches_confirmed_payment(
+                        payment, normalized_data
+                    )
+                elif payment is not None:
+                    activated = _activate_payment(
+                        db, payment, normalized_data, settings
+                    )
+                else:
+                    renewal_data = (
+                        {**normalized_data, "_retrying_pending": True}
+                        if retrying_pending
+                        else normalized_data
+                    )
+                    activated = _activate_recurring_charge(
+                        db, renewal_data, invoice_reference, settings
+                    )
+                if activated is None:
+                    event.status = "pending"
+                    db.add(event)
+                    return None
+                if not activated:
+                    event.status = "rejected"
+                elif payment is not None:
+                    transaction_id = str(normalized_data.get("id") or "")
+                    if transaction_id and not payment.provider_transaction_id:
+                        payment.provider_transaction_id = transaction_id
+                    if not payment.subscription_code:
+                        subscription_data = (
+                            normalized_data.get("subscription")
+                            if isinstance(normalized_data.get("subscription"), dict)
+                            else {}
+                        )
+                        payment.subscription_code = str(
+                            subscription_data.get("subscription_code") or ""
+                        ) or None
+                    db.add(payment)
     elif event_type == "charge.failed":
         payment = (
             db.query(BillingPayment)
