@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -185,6 +185,49 @@ def test_income_source_summary_keeps_business_revenue_out_of_household_income(
     assert body["actual_received_total"] == "250000.00"
     assert body["sources"][0]["actual_received"] == "250000.00"
 
+
+
+def test_income_source_summary_prorates_expected_amount_for_selected_period(
+    client: TestClient,
+) -> None:
+    register(client, "phase78-income-period@example.com")
+    today = date.today()
+    start = today - timedelta(days=29)
+    monthly = client.post(
+        "/api/v1/income/sources",
+        headers={"Idempotency-Key": "phase78-monthly-0001"},
+        json={
+            "name": "Monthly retainer",
+            "type": "contract",
+            "expected_amount": "300000.00",
+            "frequency": "monthly",
+        },
+    )
+    assert monthly.status_code == 201, monthly.text
+    one_off = client.post(
+        "/api/v1/income/sources",
+        headers={"Idempotency-Key": "phase78-oneoff-0001"},
+        json={
+            "name": "Annual bonus",
+            "type": "bonus",
+            "expected_amount": "50000.00",
+            "frequency": "one_off",
+            "next_expected_date": today.isoformat(),
+        },
+    )
+    assert one_off.status_code == 201, one_off.text
+
+    response = client.get(
+        "/api/v1/income/sources/summary",
+        params={"period_start": start.isoformat(), "period_end": today.isoformat()},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["expected_monthly_total"] == "300000.00"
+    assert body["expected_period_total"] == "345000.00"
+    by_name = {source["name"]: source for source in body["sources"]}
+    assert by_name["Annual bonus"]["expected_period"] == "50000.00"
+    assert by_name["Monthly retainer"]["expected_period"] == "295000.00"
 
 
 def test_business_transfer_cannot_use_another_members_private_account(
