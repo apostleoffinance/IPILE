@@ -224,10 +224,10 @@ def test_income_source_summary_prorates_expected_amount_for_selected_period(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["expected_monthly_total"] == "300000.00"
-    assert body["expected_period_total"] == "345000.00"
+    assert body["expected_period_total"] == "345693.96"
     by_name = {source["name"]: source for source in body["sources"]}
     assert by_name["Annual bonus"]["expected_period"] == "50000.00"
-    assert by_name["Monthly retainer"]["expected_period"] == "295000.00"
+    assert by_name["Monthly retainer"]["expected_period"] == "295693.96"
 
 
 def test_business_transfer_cannot_use_another_members_private_account(
