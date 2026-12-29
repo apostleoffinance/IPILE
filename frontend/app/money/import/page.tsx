@@ -756,8 +756,6 @@ export default function ImportPage() {
 
 
           {activeView === "connections" && <BankConnectionsPanel accounts={accounts ?? []} />}
-}
-
 
           {activeView === "imports" && (
           <section id="bank-alert-connection" className="space-y-4 rounded-xl border border-line bg-surface p-4">
