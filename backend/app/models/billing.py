@@ -26,6 +26,10 @@ class BillingPayment(Base):
             "status IN ('pending', 'success', 'failed', 'reversed')",
             name="ck_billing_payments_status",
         ),
+        UniqueConstraint(
+            "provider_transaction_id",
+            name="uq_billing_payments_provider_transaction_id",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -55,6 +59,9 @@ class BillingSubscription(Base):
     __tablename__ = "billing_subscriptions"
     __table_args__ = (
         UniqueConstraint("household_id", name="uq_billing_subscriptions_household"),
+        Index(
+            "ix_billing_subscriptions_customer_plan", "customer_code", "plan_code"
+        ),
         CheckConstraint(
             "status IN ('active', 'past_due', 'canceling', 'canceled', 'expired')",
             name="ck_billing_subscriptions_status",
