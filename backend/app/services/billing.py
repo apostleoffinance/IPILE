@@ -453,7 +453,7 @@ def verify_paystack_payment(
     reference: str,
     settings: Settings,
 ) -> BillingPayment:
-    if not settings.paystack_billing_configured:
+    if not settings.paystack_credentials_configured:
         raise ValueError("Paystack billing is not configured.")
     payment = (
         db.query(BillingPayment)
@@ -1146,7 +1146,7 @@ def cancel_paystack_subscription(
     user: User,
     settings: Settings,
 ) -> BillingSubscription:
-    if not settings.paystack_billing_configured:
+    if not settings.paystack_credentials_configured:
         raise ValueError("Paystack billing is not configured.")
     subscription = (
         db.query(BillingSubscription)
