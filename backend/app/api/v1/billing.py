@@ -26,7 +26,9 @@ def get_billing(
     ctx: HouseholdContext = Depends(require_roles("owner", "partner")),
     db: Session = Depends(get_db),
 ):
-    return billing_snapshot(ctx.household, db)
+    snapshot = billing_snapshot(ctx.household, db)
+    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    return snapshot
 
 
 @router.post("/plan", response_model=BillingOut)
@@ -58,7 +60,9 @@ def post_billing_plan(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(ctx.household)
-    return billing_snapshot(ctx.household, db)
+    snapshot = billing_snapshot(ctx.household, db)
+    snapshot["checkout_available"] = get_settings().paystack_billing_configured
+    return snapshot
 
 
 @router.post("/checkout", response_model=BillingCheckoutOut, status_code=201)
