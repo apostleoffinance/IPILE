@@ -73,7 +73,10 @@ def get_income_source_summary(
     actual_by_source: dict[str, Decimal] = {}
     for transaction in transactions:
         key = str(transaction.income_source_id) if transaction.income_source_id else "unassigned"
-        actual_by_source[key] = actual_by_source.get(key, Decimal("0.00")) + Decimal(str(transaction.amount))
+        actual_by_source[key] = (
+            actual_by_source.get(key, Decimal("0.00"))
+            + Decimal(str(transaction.amount))
+        )
 
     monthly_factor = {
         "weekly": Decimal(52) / Decimal(12),
@@ -88,7 +91,8 @@ def get_income_source_summary(
     items = []
     for source in sources:
         expected_monthly = quantize_money(
-            Decimal(str(source.expected_amount)) * monthly_factor.get(source.frequency.lower(), Decimal(0))
+            Decimal(str(source.expected_amount))
+            * monthly_factor.get(source.frequency.lower(), Decimal(0))
         )
         actual = quantize_money(actual_by_source.pop(str(source.id), Decimal("0.00")))
         items.append({
@@ -104,8 +108,22 @@ def get_income_source_summary(
     unassigned = quantize_money(
         sum(actual_by_source.values(), Decimal("0.00"))
     )
-    expected_total = quantize_money(sum((Decimal(item["expected_monthly"]) for item in items if item["active"]), Decimal("0.00")))
-    actual_total = quantize_money(sum((Decimal(item["actual_received"]) for item in items), unassigned))
+    expected_total = quantize_money(
+        sum(
+            (
+                Decimal(item["expected_monthly"])
+                for item in items
+                if item["active"]
+            ),
+            Decimal("0.00"),
+        )
+    )
+    actual_total = quantize_money(
+        sum(
+            (Decimal(item["actual_received"]) for item in items),
+            unassigned,
+        )
+    )
     return {
         "period_start": start.isoformat(),
         "period_end": end.isoformat(),
@@ -114,7 +132,11 @@ def get_income_source_summary(
         "actual_received_total": str(actual_total),
         "unassigned_income": str(unassigned),
         "sources": items,
-        "note": "Expected monthly values normalise recurring source frequency. Actual received includes cleared household income transactions only; business revenue remains in business books.",
+        "note": (
+            "Expected monthly values normalise recurring source frequency. "
+            "Actual received includes cleared household income transactions only; "
+            "business revenue remains in business books."
+        ),
     }
 
 
