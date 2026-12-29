@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.privacy_gateway import sanitize_provider_context\nfrom app.services.forecast_intelligence import (
+from app.services.forecast_intelligence import (
     ForecastIntelligenceInputError,
     analyze_forecast_intelligence,
     validate_forecast_input,
