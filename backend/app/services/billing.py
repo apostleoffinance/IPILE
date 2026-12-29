@@ -200,10 +200,14 @@ def _activate_payment(
     settings: Settings,
 ) -> bool:
     expected_kobo = int(Decimal(str(payment.amount)) * 100)
+    try:
+        received_kobo = int(data.get("amount") or 0)
+    except (TypeError, ValueError):
+        return False
     if (
         data.get("status") != "success"
         or data.get("reference") != payment.reference
-        or int(data.get("amount") or 0) != expected_kobo
+        or received_kobo != expected_kobo
         or str(data.get("currency") or "").upper() != payment.currency
     ):
         return False
@@ -556,7 +560,9 @@ def process_paystack_event(
                 )
             else:
                 event.status = "ignored"
-        elif event_type not in {"subscription.create"}:
+        elif event_type == "subscription.create":
+            event.status = "ignored"
+        else:
             event.status = "ignored"
 
     db.add(event)
