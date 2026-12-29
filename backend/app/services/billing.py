@@ -237,7 +237,7 @@ def _activate_payment(
     data: dict[str, Any],
     settings: Settings,
 ) -> bool:
-    if payment.status == "reversed":
+    if payment.status in {"success", "reversed"}:
         return False
     reversed_event = (
         db.query(BillingEvent)
@@ -450,6 +450,144 @@ def verify_paystack_signature(raw_body: bytes, signature: str, secret: str) -> b
     return hmac.compare_digest(expected, signature.strip())
 
 
+def _parse_provider_datetime(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _activate_recurring_charge(
+    db: Session,
+    data: dict[str, Any],
+    reference: str | None,
+    settings: Settings,
+) -> bool:
+    """Apply a verified Paystack renewal charge to its existing subscription."""
+    if str(data.get("status") or "").lower() != "success" or not reference:
+        return False
+
+    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    customer_code = str(customer.get("customer_code") or "")
+    raw_plan = data.get("plan")
+    plan_data = raw_plan if isinstance(raw_plan, dict) else (
+        data.get("plan_object") if isinstance(data.get("plan_object"), dict) else {}
+    )
+    plan_code = str(
+        plan_data.get("plan_code")
+        or (raw_plan if isinstance(raw_plan, str) else "")
+    )
+    raw_subscription = data.get("subscription")
+    subscription_data = raw_subscription if isinstance(raw_subscription, dict) else {}
+    subscription_code = str(
+        data.get("subscription_code")
+        or subscription_data.get("subscription_code")
+        or ""
+    )
+
+    if not customer_code or plan_code != settings.paystack_family_plan_code:
+        return False
+
+    query = db.query(BillingSubscription).filter(
+        BillingSubscription.customer_code == customer_code,
+        BillingSubscription.plan_code == plan_code,
+        BillingSubscription.plan == "family",
+    )
+    if subscription_code:
+        query = query.filter(BillingSubscription.subscription_code == subscription_code)
+    candidates = query.with_for_update().all()
+    if len(candidates) != 1:
+        return False
+    subscription = candidates[0]
+    if subscription.status in {"canceled", "expired"}:
+        return False
+
+    try:
+        received_amount = int(data.get("amount") or 0)
+    except (TypeError, ValueError):
+        return False
+    expected_amount = int(Decimal(PLANS["family"]["price_monthly"]) * 100)
+    if (
+        received_amount != expected_amount
+        or str(data.get("currency") or "").upper() != "NGN"
+    ):
+        return False
+
+    provider_id = str(data.get("id") or "")
+    if provider_id and db.query(BillingPayment.id).filter(
+        BillingPayment.provider == "paystack",
+        BillingPayment.provider_transaction_id == provider_id,
+    ).first():
+        return False
+    if db.query(BillingPayment.id).filter(
+        BillingPayment.reference == reference
+    ).first():
+        return False
+
+    prior_payment = (
+        db.query(BillingPayment)
+        .filter(
+            BillingPayment.household_id == subscription.household_id,
+            BillingPayment.status == "success",
+        )
+        .order_by(BillingPayment.paid_at.desc())
+        .first()
+    )
+    if prior_payment is None:
+        return False
+
+    paid_at = _parse_provider_datetime(data.get("paid_at") or data.get("paidAt")) or datetime.now(UTC)
+    renewal = BillingPayment(
+        household_id=subscription.household_id,
+        user_id=prior_payment.user_id,
+        provider="paystack",
+        reference=reference,
+        provider_transaction_id=provider_id or None,
+        plan="family",
+        amount=Decimal(PLANS["family"]["price_monthly"]),
+        currency="NGN",
+        status="success",
+        paid_at=paid_at,
+    )
+    subscription.status = "canceling" if subscription.cancel_at_period_end else "active"
+    next_date = (
+        subscription_data.get("next_payment_date")
+        or data.get("next_payment_date")
+    )
+    parsed_next_date = _parse_provider_datetime(next_date)
+    if parsed_next_date:
+        subscription.next_payment_date = parsed_next_date
+        subscription.current_period_end = parsed_next_date
+
+    household = db.get(Household, subscription.household_id)
+    if household is None or household.deleted_at is not None:
+        return False
+    household.plan = "family"
+    household.billing_status = (
+        "canceling" if subscription.cancel_at_period_end else "active"
+    )
+    db.add_all([renewal, subscription, household])
+    write_audit(
+        db,
+        household_id=household.id,
+        user_id=None,
+        action="renewal_paid",
+        entity_type="billing_subscription",
+        entity_id=subscription.id,
+        detail={
+            "provider": "paystack",
+            "payment_reference": reference,
+            "provider_transaction_id": provider_id or None,
+            "amount": str(renewal.amount),
+            "currency": renewal.currency,
+        },
+    )
+    return True
+
+
 def process_paystack_event(
     db: Session,
     payload: dict[str, Any],
@@ -507,7 +645,12 @@ def process_paystack_event(
             .with_for_update()
             .first()
         )
-        if payment is None or not _activate_payment(db, payment, data, settings):
+        activated = (
+            _activate_payment(db, payment, data, settings)
+            if payment is not None
+            else _activate_recurring_charge(db, data, reference, settings)
+        )
+        if not activated:
             event.status = "rejected"
     else:
         subscription_data = (
