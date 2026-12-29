@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import login, register
 
 
+
 def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: TestClient) -> None:
     register(client, "phase78-business-report@example.com")
     household_account = client.post(
@@ -66,6 +67,7 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
     assert report["separation"]["business_cash_included_in_household_safe_to_spend"] is False
 
 
+
 def test_business_reporting_is_household_isolated(client: TestClient) -> None:
     register(client, "phase78-owner-a@example.com")
     business = client.post(
@@ -78,6 +80,7 @@ def test_business_reporting_is_household_isolated(client: TestClient) -> None:
     report = client.get("/api/v1/businesses/reports/consolidated")
     assert report.status_code == 200, report.text
     assert report.json()["businesses"] == []
+
 
 
 def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClient) -> None:
@@ -112,6 +115,7 @@ def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClien
     assert client.post("/api/v1/billing/checkout", headers=headers).status_code == 403
 
 
+
 def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
     register(client, "phase78-account-separation@example.com")
     account = client.post(
@@ -127,6 +131,7 @@ def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
         json={"name": "Separate entity", "account_id": account["id"]},
     )
     assert response.status_code == 422, response.text
+
 
 def test_income_source_summary_keeps_business_revenue_out_of_household_income(
     client: TestClient,
