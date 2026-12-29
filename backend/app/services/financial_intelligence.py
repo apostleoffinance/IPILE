@@ -6,11 +6,10 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from uuid import UUID, uuid5
 
-
 from sqlalchemy.orm import Session
 
 from app.models.alert import Alert
-from app.models.automation import Notification
+from app.models.automation import Notification, SchedulerTick
 from app.models.budget import Budget
 from app.models.household import Household
 from app.models.transaction import Transaction
@@ -92,7 +91,6 @@ def _resolve_alert_and_notification(db: Session, alert: Alert) -> None:
         notification.status = "read"
         notification.read_at = datetime.now(UTC)
         db.add(notification)
-
 
 
 
