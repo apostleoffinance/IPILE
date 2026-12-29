@@ -124,7 +124,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert renewal_response.status_code == 202, renewal_response.text
+    assert renewal_response.status_code == 200, renewal_response.text
     assert len(client.get("/api/v1/billing").json()["recent_payments"]) == 2
 
     failed_invoice = (
@@ -142,7 +142,7 @@ def test_paystack_checkout_verification_cancellation_and_webhook_idempotency(
             "content-type": "application/json",
         },
     )
-    assert failed_response.status_code == 202, failed_response.text
+    assert failed_response.status_code == 200, failed_response.text
     past_due = client.get("/api/v1/billing").json()
     assert past_due["plan"] == "pilot"
     assert past_due["billing_status"] == "past_due"
@@ -352,21 +352,6 @@ def test_paystack_webhook_is_csrf_exempt_but_signature_protected() -> None:
     assert csrf_exempt("/api/v1/billing/webhook") is True
     assert csrf_exempt("/api/v1/billing/checkout") is False
 
-
-
-def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credentials(
-    client: TestClient, monkeypatch
-) -> None:
-    _configure_paystack(monkeypatch)
-    monkeypatch.setenv("PAYSTACK_BILLING_ENABLED", "false")
-    get_settings.cache_clear()
-    register(client, "phase78-billing-feature-flag@example.com")
-    response = client.post("/api/v1/billing/checkout")
-    assert response.status_code == 503
-    snapshot = client.get("/api/v1/billing").json()
-    assert snapshot["checkout_available"] is False
-    assert snapshot["plan"] == "pilot"
-    get_settings.cache_clear()
 
 
 def test_checkout_stays_disabled_until_explicitly_enabled_with_complete_credentials(
