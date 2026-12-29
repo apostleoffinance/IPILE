@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -6,6 +5,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.business import Business, BusinessTransaction
+from app.models.household import Household
 from app.money import quantize_money
 from app.services.businesses import account_balance
 
@@ -56,7 +56,7 @@ def business_cash_flow(
         "business_name": business.name,
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
-        "currency": "household_reporting_currency",
+        "currency": currency,
         "operating_inflows": str(operating_in),
         "operating_outflows": str(operating_out),
         "operating_net_cash_flow": str(operating_net),
@@ -78,6 +78,8 @@ def consolidated_business_report(
     period_start: date,
     period_end: date,
 ) -> dict:
+    household = db.get(Household, household_id)
+    currency = household.base_currency if household else "NGN"
     reports = [
         business_cash_flow(
             db, business, period_start=period_start, period_end=period_end
@@ -105,12 +107,12 @@ def consolidated_business_report(
         Decimal("0.00"),
     )))
     totals["business_count"] = len(reports)
-    totals["currency"] = "household_reporting_currency"
+    totals["currency"] = currency
     return {
         "household_id": str(household_id),
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
-        "currency": "household_reporting_currency",
+        "currency": currency,
         "businesses": reports,
         "totals": totals,
         "separation": {
