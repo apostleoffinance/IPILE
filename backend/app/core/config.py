@@ -63,12 +63,15 @@ class Settings(BaseSettings):
     @property
     def paystack_billing_configured(self) -> bool:
         """Provider credentials are present; existing subscriptions can still be managed."""
-        return all(value.strip() for value in (
-            self.paystack_secret_key,
-            self.paystack_callback_url,
-            self.paystack_family_plan_code,
-            self.billing_token_encryption_key,
-        ))
+        return self.paystack_billing_enabled and all(
+            value.strip()
+            for value in (
+                self.paystack_secret_key,
+                self.paystack_callback_url,
+                self.paystack_family_plan_code,
+                self.billing_token_encryption_key,
+            )
+        )
 
     @property
     def paystack_checkout_enabled(self) -> bool:
