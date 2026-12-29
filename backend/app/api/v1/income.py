@@ -101,7 +101,9 @@ def get_income_source_summary(
             "actual_received": str(actual),
             "currency": ctx.household.base_currency,
         })
-    unassigned = quantize_money(actual_by_source.get("unassigned", Decimal("0.00")))
+    unassigned = quantize_money(
+        sum(actual_by_source.values(), Decimal("0.00"))
+    )
     expected_total = quantize_money(sum((Decimal(item["expected_monthly"]) for item in items if item["active"]), Decimal("0.00")))
     actual_total = quantize_money(sum((Decimal(item["actual_received"]) for item in items), unassigned))
     return {
