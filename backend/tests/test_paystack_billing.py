@@ -439,6 +439,7 @@ def test_recurring_charge_is_retried_when_subscription_linkage_arrives_late(
         },
     )
     assert created.status_code == 200, created.text
+    assert client.get("/api/v1/billing").json()["billing_status"] == "past_due"
 
     retry = client.post(
         "/api/v1/billing/webhook",
