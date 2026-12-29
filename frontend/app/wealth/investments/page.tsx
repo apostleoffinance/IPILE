@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { InvestmentSummaryCard } from "@/components/financial/Summaries";
+import { NetWorthChart } from "@/components/charts/NetWorthChart";
 import { MoneyAmount } from "@/components/financial/MoneyAmount";
 import { ContentContainer } from "@/components/layouts/ContentContainer";
 import { PageHeader } from "@/components/layouts/PageHeader";
@@ -143,6 +144,30 @@ export default function InvestmentsPage() {
             {performance.wealth_insights.length ? <div className="space-y-2">{performance.wealth_insights.map((insight) => <article key={insight.code} className="rounded-lg border border-line p-3"><p className="text-sm font-medium">{insight.title}</p><p className="mt-1 text-xs text-muted">{insight.explanation}</p></article>)}</div> : null}
             {performance.household_allocation.length ? <div className="space-y-2"><p className="text-sm font-medium">Household asset allocation</p>{performance.household_allocation.map((row) => <div key={row.type} className="flex items-center justify-between text-xs"><span className="capitalize">{row.type}</span><span className="tabular-nums">{row.value} · {row.weight_percent}%</span></div>)}</div> : null}
             {performance.allocation.length ? <div className="space-y-2"><p className="text-sm font-medium">Investment allocation by asset class</p>{performance.allocation.map((row) => <div key={row.type} className="grid grid-cols-[100px_1fr_80px] items-center gap-2 text-xs"><span className="capitalize">{row.type}</span><div className="h-2 overflow-hidden rounded-full bg-muted/30"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, Number(row.weight_percent)))}%` }} /></div><span className="text-right tabular-nums">{row.weight_percent}%</span></div>)}</div> : null}
+            {performance.net_worth_history.length ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Portfolio value history</p>
+                <NetWorthChart points={performance.net_worth_history.map((row) => ({
+                  label: row.period_start.slice(0, 7),
+                  net_worth: row.portfolio_value,
+                }))} />
+              </div>
+            ) : null}
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Valuation history by holding</p>
+              {performance.holdings.map((holding) => (
+                <details key={holding.id} className="rounded-lg border border-line p-3">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    {holding.name} · last valued {holding.last_valued_at || "not recorded"}
+                  </summary>
+                  <div className="mt-2 space-y-1 text-xs text-muted">
+                    {holding.valuation_history.map((point) => (
+                      <p key={point.as_of}>{point.as_of} · {point.current_value} {performance.currency} · {point.source}</p>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </div>
             <p className="text-xs text-muted">{performance.performance_method}</p>
           </section>
         ) : null}
