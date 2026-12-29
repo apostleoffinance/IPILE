@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.models.account import Account
 from app.models.category import Category
-from app.models.banking import BankConnection, BankSyncRun, ReconciliationSession
+from app.models.banking import BankConnection, ReconciliationSession
 from app.models.household import Household
 from app.models.member import HouseholdMember
 from app.models.obligation import Obligation
