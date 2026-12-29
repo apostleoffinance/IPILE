@@ -148,7 +148,10 @@ def test_billing_webhook_requires_paystack_configuration_and_signature(
         denied = client.post(
             "/api/v1/billing/webhook",
             content=b'{"event":"charge.success","data":{}}',
-            headers={"x-paystack-signature": "not-a-valid-signature", "content-type": "application/json"},
+            headers={
+                "x-paystack-signature": "not-a-valid-signature",
+                "content-type": "application/json",
+            },
         )
         assert denied.status_code == 401
     finally:
