@@ -1822,7 +1822,8 @@ export function getBusinessCashFlow(id: string, periodStart?: string, periodEnd?
   const query = new URLSearchParams();
   if (periodStart) query.set("period_start", periodStart);
   if (periodEnd) query.set("period_end", periodEnd);
-  const suffix = query.size ? `?${query.toString()}` : "";
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
   return request<BusinessCashFlow>(`/api/v1/businesses/${id}/cash-flow${suffix}`);
 }
 
