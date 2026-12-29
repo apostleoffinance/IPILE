@@ -920,10 +920,32 @@ def process_paystack_event(
             if payment is not None:
                 payment.status = "reversed"
                 household = db.get(Household, payment.household_id)
-                if household:
+                current_subscription = (
+                    db.query(BillingSubscription)
+                    .filter(BillingSubscription.household_id == payment.household_id)
+                    .with_for_update()
+                    .first()
+                )
+                payment_subscription_code = payment.subscription_code or subscription_code
+                stale_subscription_event = (
+                    current_subscription is not None
+                    and current_subscription.subscription_code is not None
+                    and payment_subscription_code is not None
+                    and current_subscription.subscription_code
+                    != str(payment_subscription_code)
+                )
+                if household and not stale_subscription_event:
                     household.plan = "pilot"
-                    household.billing_status = "refunded"
+                    household.billing_status = (
+                        "disputed"
+                        if event_type == "charge.dispute.create"
+                        else "refunded"
+                    )
                     db.add(household)
+                    if current_subscription is not None:
+                        current_subscription.status = "canceled"
+                        current_subscription.cancel_at_period_end = False
+                        db.add(current_subscription)
                 db.add(payment)
                 write_audit(
                     db,
