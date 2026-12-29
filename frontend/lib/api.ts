@@ -1813,7 +1813,8 @@ export function getBusinessPortfolioReport(periodStart?: string, periodEnd?: str
   const query = new URLSearchParams();
   if (periodStart) query.set("period_start", periodStart);
   if (periodEnd) query.set("period_end", periodEnd);
-  const suffix = query.size ? `?${query.toString()}` : "";
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
   return request<BusinessPortfolioReport>(`/api/v1/businesses/reports/consolidated${suffix}`);
 }
 
