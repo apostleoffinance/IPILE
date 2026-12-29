@@ -66,6 +66,8 @@ def create_business(
     selected_account = None
     if payload.account_id:
         selected_account = get_account(db, ctx.household.id, payload.account_id)
+        if selected_account.type != "business" or selected_account.business_id is not None:
+            raise HTTPException(status_code=422, detail="Select an unassigned business account; household accounts cannot be converted into business cash.")
     business = Business(
         household_id=ctx.household.id,
         name=payload.name,
@@ -77,8 +79,7 @@ def create_business(
     db.flush()
     account = ensure_business_account(db, business)
     account.business_id = business.id
-    if account.type == "business":
-        account.include_in_safe_to_spend = False
+    account.include_in_safe_to_spend = False
     db.add(account)
     write_audit(
         db, household_id=ctx.household.id, user_id=ctx.user.id,
