@@ -24,7 +24,7 @@
 
 1. Business revenue and business expenses are recorded in business books, not as household income/expense transactions.
 2. Capital contribution and withdrawal are financing movements between household and business accounts; they are not operating revenue or lifestyle expense.
-3. Business cash remains excluded from household Safe to Spend unless an authorised account-level inclusion is explicitly configured.
+3. Business-linked accounts are forced out of household Safe to Spend, including when an owner later edits account flags. Household net-worth inclusion remains a separate account-level setting.
 4. Consolidated business reports consolidate businesses within one household only; they do not silently merge household ledger totals.
 5. The report labels current cash as a present-day balance, not a historical period-end balance.
 6. All business and income-source queries are scoped by the authenticated household context.
