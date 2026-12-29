@@ -62,9 +62,9 @@ class Settings(BaseSettings):
     ai_financial_context_enabled: bool = False
 
     @property
-    def paystack_billing_configured(self) -> bool:
-        """Explicit billing flag and provider credentials are present."""
-        return self.paystack_billing_enabled and all(
+    def paystack_credentials_configured(self) -> bool:
+        """Provider credentials needed to verify and manage existing subscriptions."""
+        return all(
             value.strip()
             for value in (
                 self.paystack_secret_key,
@@ -75,9 +75,13 @@ class Settings(BaseSettings):
         )
 
     @property
-    def paystack_checkout_enabled(self) -> bool:
+    def paystack_billing_configured(self) -> bool:
         """New paid checkout requires an explicit operator enablement switch."""
-        return self.paystack_billing_enabled and self.paystack_billing_configured
+        return self.paystack_billing_enabled and self.paystack_credentials_configured
+
+    @property
+    def paystack_checkout_enabled(self) -> bool:
+        return self.paystack_billing_configured
 
     @property
     def gmail_connect_configured(self) -> bool:
