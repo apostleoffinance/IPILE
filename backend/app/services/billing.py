@@ -724,11 +724,21 @@ def process_paystack_event(
                             )
                             .first()
                         )
+                        prior_invoice_failure = (
+                            db.query(BillingEvent)
+                            .filter(
+                                BillingEvent.event_type == "invoice.payment_failed",
+                                BillingEvent.reference == str(subscription_code or ""),
+                            )
+                            .first()
+                        )
                         initial_status = (
                             "canceled"
                             if prior_disable is not None
                             else "canceling"
                             if prior_nonrenew is not None
+                            else "past_due"
+                            if prior_invoice_failure is not None
                             else "active"
                         )
                         subscription = BillingSubscription(
@@ -789,9 +799,8 @@ def process_paystack_event(
                         subscription.current_period_end = subscription.next_payment_date
                     except ValueError:
                         pass
-                subscription.status = (
-                    "canceling" if subscription.cancel_at_period_end else "active"
-                )
+                if subscription.status == "active" and subscription.cancel_at_period_end:
+                    subscription.status = "canceling"
                 successful_payment = (
                     db.query(BillingPayment)
                     .filter(
@@ -801,12 +810,10 @@ def process_paystack_event(
                     .first()
                 )
                 if household and successful_payment is not None:
-                    household.plan = "family"
-                    household.billing_status = (
-                        "canceling"
-                        if subscription.cancel_at_period_end
-                        else "active"
+                    household.plan = (
+                        "pilot" if subscription.status == "past_due" else "family"
                     )
+                    household.billing_status = subscription.status
                     db.add(household)
             elif event_type in {"invoice.payment_failed"}:
                 if subscription.status in {"canceled", "expired"}:
