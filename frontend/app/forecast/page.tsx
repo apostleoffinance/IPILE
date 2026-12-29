@@ -66,7 +66,10 @@ export default function ForecastPage() {
       .then((result) => { if (active) setIntelligence(result); })
       .catch((err: Error) => { if (active) setIntelligenceError(err.message); })
       .finally(() => { if (active) setIntelligenceLoading(false); });
-    return () => { active = false; };\n  }, [horizonDays]);\n\n  return (
+    return () => { active = false; };
+  }, [horizonDays]);
+
+  return (
     <AppShell>
       {!data && !error ? <LoadingState /> : null}
       {error ? (
@@ -233,7 +236,8 @@ export default function ForecastPage() {
                     {timeline.event_count === 0 ? <p className="mt-3 text-sm text-muted">No dated forecast events were found in this horizon. Monthly balances remain flat; undated assumptions are shown separately.</p> : null}
                   </div>
                   <div className="border border-line bg-surface p-4">
-                    <h3 className="font-medium">Forecast assumptions and coverage</h3>\n                    <p className="mt-2 text-xs text-muted">{timeline.cash_basis}</p>
+                    <h3 className="font-medium">Forecast assumptions and coverage</h3>
+                    <p className="mt-2 text-xs text-muted">{timeline.cash_basis}</p>
                     <dl className="mt-3 space-y-2 text-sm">
                       <div className="flex justify-between gap-3"><dt className="text-muted">Protected cash held</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_cash_held ?? "0.00"} currency={timeline.currency} /></dd></div>
                       <div className="flex justify-between gap-3"><dt className="text-muted">Protected savings excluded from liquid cash</dt><dd><MoneyAmount amount={timeline.safe_to_spend_context.protected_savings ?? "0.00"} currency={timeline.currency} /></dd></div>
