@@ -98,7 +98,7 @@ export function ReceiptUploadPanel({ accounts }: { accounts: Account[] }) {
             {pending ? <div className="flex flex-wrap gap-2">
               {receipt.document_type === "invoice" ? <Button type="button" size="sm" disabled={busy} onClick={async () => { const values = corrections[receipt.id]; setBusy(true); setError(null); try { await correctReceipt(receipt.id, { merchant: values.merchant || null, amount: values.amount || undefined, currency: values.currency || undefined, document_reference: values.document_reference || undefined, due_date: values.due_date || undefined }); await recordInvoicePayable(receipt.id); await refresh(); } catch (err) { setError(err instanceof Error ? err.message : "Could not record invoice payable."); } finally { setBusy(false); } }}>Record payable</Button> : <Button type="button" size="sm" disabled={busy} onClick={() => void onApprove(receipt)}>Confirm expense</Button>}
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void onReject(receipt.id)}>Reject</Button>
-            </div> : receipt.transaction_id ? <p className="text-xs text-muted">Linked transaction: {receipt.transaction_id}</p> : null}
+            </div> : receipt.transaction_id ? <p className="text-xs text-muted">Linked transaction: {receipt.transaction_id}</p> : receipt.obligation_id ? <p className="text-xs text-muted">Linked payable: {receipt.obligation_id}</p> : null}
           </article>;
         })}
       </div> : <p className="text-xs text-muted">No receipts uploaded yet.</p>}
