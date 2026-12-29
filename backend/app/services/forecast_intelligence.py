@@ -218,10 +218,32 @@ def validate_forecast_input(forecast: dict[str, Any]) -> dict[str, Any]:
             event["projected_safe_to_spend_after_event"] - minimum_buffer
         ):
             raise ForecastIntelligenceInputError(f"timeline[{index}] after-buffer value is inconsistent.")
+    coverage = forecast.get("coverage")
+    required_coverage_flags = (
+        "recurring_transactions",
+        "obligation_occurrences_and_schedules",
+        "dated_contribution_agreements",
+        "recorded_one_off_future_income",
+        "undated_expected_income_remaining_current_period_in_timeline",
+        "minimum_buffer_applied_to_raw_safe_to_spend",
+        "minimum_buffer_adjusted_series",
+    )
+    if not isinstance(coverage, dict) or any(
+        not isinstance(coverage.get(key), bool) for key in required_coverage_flags
+    ):
+        raise ForecastIntelligenceInputError("Forecast coverage flags are incomplete.")
+    warnings = forecast.get("warnings")
+    contributions = forecast.get("contributions")
+    if not isinstance(warnings, list) or not all(isinstance(item, str) for item in warnings):
+        raise ForecastIntelligenceInputError("Forecast warnings must be a list of text.")
+    if not isinstance(contributions, dict) or not isinstance(
+        contributions.get("other_currency_outstanding"), dict
+    ):
+        raise ForecastIntelligenceInputError("Contribution currency exclusions are missing.")
     normalized["timeline"] = events
-    normalized["coverage"] = forecast.get("coverage") if isinstance(forecast.get("coverage"), dict) else {}
-    normalized["warnings"] = forecast.get("warnings") if isinstance(forecast.get("warnings"), list) else []
-    normalized["contributions"] = forecast.get("contributions") if isinstance(forecast.get("contributions"), dict) else {}
+    normalized["coverage"] = coverage
+    normalized["warnings"] = warnings
+    normalized["contributions"] = contributions
     normalized["safe_to_spend_context"] = safe_context
     return normalized
 
