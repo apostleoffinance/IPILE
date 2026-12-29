@@ -292,7 +292,7 @@ def post_transaction(
             status="cleared",
         )
 
-    record_business_tx(
+    business_tx = record_business_tx(
         db,
         business,
         tx_type=payload.type,
@@ -305,7 +305,7 @@ def post_transaction(
     )
     write_audit(
         db, household_id=ctx.household.id, user_id=ctx.user.id,
-        action="create", entity_type="business_transaction",
+        action="create", entity_type="business_transaction", entity_id=business_tx.id,
         detail={
             "business_id": str(business.id), "type": payload.type,
             "amount": str(amount), "date": when.isoformat(),
