@@ -56,7 +56,7 @@ The platform already includes business entities, employee records, business tran
 - Complete an isolated restore drill and measure actual RPO/RTO.
 - Configure Sentry and monitored alert routing; deliver a test alert and verify response ownership.
 - Confirm incident on-call, severity definitions, customer communications and rollback owner.
-- Paystack was selected as the initial payment provider because the current Family plan is NGN-denominated. Checkout, server-side transaction verification, signed webhook processing, idempotent event records, encrypted subscription tokens, cancellation and subscription lifecycle states are implemented. Paid billing remains disabled commercially until staging acceptance, live plan/pricing approval and production secrets are configured. The existing shared-secret webhook stub is not a payment integration.
+- Paystack was selected as the initial payment provider because the current Family plan is NGN-denominated. Checkout, server-side transaction verification, signed webhook processing, idempotent event records, encrypted subscription tokens, cancellation and subscription lifecycle states are implemented. Paid billing remains disabled commercially until staging acceptance, live plan/pricing approval and production secrets are configured.
 - Do not deploy to production or enable paid plans solely because code is merged.
 
 ## API acceptance examples
