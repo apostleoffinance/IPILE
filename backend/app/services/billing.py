@@ -116,7 +116,10 @@ def start_paystack_checkout(
     if not settings.paystack_billing_configured:
         raise ValueError("Paystack checkout is not configured.")
     if household.base_currency != "NGN":
-        raise ValueError("The Family plan is currently priced in NGN; this household uses another base currency.")
+        raise ValueError(
+            "The Family plan is currently priced in NGN; "
+            "this household uses another base currency."
+        )
     if household.billing_status in {"active", "canceling"} and household.plan == "family":
         raise ValueError("This household already has an active Family subscription.")
     amount = Decimal(PLANS["family"]["price_monthly"])
@@ -177,7 +180,9 @@ def start_paystack_checkout(
             detail={"provider": "paystack", "plan": "family"},
         )
         db.flush()
-        raise ValueError("Could not initialise Paystack checkout. No subscription was activated.") from exc
+        raise ValueError(
+            "Could not initialise Paystack checkout. No subscription was activated."
+        ) from exc
 
     db.add(payment)
     write_audit(
@@ -284,7 +289,9 @@ def _activate_payment(
                 plan=payment.plan,
                 status="active",
             )
-        subscription.customer_code = str(customer_code) if customer_code else subscription.customer_code
+        subscription.customer_code = (
+            str(customer_code) if customer_code else subscription.customer_code
+        )
         subscription.subscription_code = (
             str(subscription_code) if subscription_code else subscription.subscription_code
         )
@@ -355,7 +362,11 @@ def verify_paystack_payment(
         response.raise_for_status()
         body = response.json()
         data = body.get("data") if isinstance(body, dict) else None
-        if not isinstance(body, dict) or body.get("status") is not True or not isinstance(data, dict):
+        if (
+            not isinstance(body, dict)
+            or body.get("status") is not True
+            or not isinstance(data, dict)
+        ):
             raise ValueError("Paystack verification did not return a valid transaction.")
     except (httpx.HTTPError, ValueError, TypeError) as exc:
         raise ValueError("Could not verify payment with Paystack.") from exc
@@ -381,7 +392,11 @@ def process_paystack_event(
 ) -> bool:
     event_type = str(payload.get("event") or "unknown")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    subscription_data = data.get("subscription") if isinstance(data.get("subscription"), dict) else {}
+    subscription_data = (
+        data.get("subscription")
+        if isinstance(data.get("subscription"), dict)
+        else {}
+    )
     customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
     reference = str(
         data.get("reference")
@@ -503,10 +518,19 @@ def process_paystack_event(
                         db.add(event)
                         return True
                 customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
-                subscription.customer_code = str(customer.get("customer_code") or subscription.customer_code or "") or None
-                subscription.subscription_code = str(data.get("subscription_code") or subscription.subscription_code or "") or None
+                subscription.customer_code = (
+                    str(customer.get("customer_code") or subscription.customer_code or "")
+                    or None
+                )
+                subscription.subscription_code = (
+                    str(data.get("subscription_code") or subscription.subscription_code or "")
+                    or None
+                )
                 plan_data = data.get("plan") if isinstance(data.get("plan"), dict) else {}
-                subscription.plan_code = str(plan_data.get("plan_code") or subscription.plan_code or "") or None
+                subscription.plan_code = (
+                    str(plan_data.get("plan_code") or subscription.plan_code or "")
+                    or None
+                )
                 email_token = data.get("email_token")
                 if email_token:
                     subscription.email_token_encrypted = _encrypt_token(settings, str(email_token))
