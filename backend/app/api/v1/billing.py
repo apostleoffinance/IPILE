@@ -148,6 +148,11 @@ async def billing_webhook(
             detail="Paystack billing webhook is not configured.",
         )
     raw_body = await request.body()
+    if len(raw_body) > 1_048_576:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Paystack webhook payload is too large.",
+        )
     signature = request.headers.get("paystack-signature", "")
     signature_secret = settings.paystack_webhook_secret
     if not signature:
