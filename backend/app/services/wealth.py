@@ -376,6 +376,7 @@ def upsert_investment_valuation(
     as_of: date,
     source: str = "manual",
     note: str | None = None,
+    current_value: Decimal | None = None,
 ) -> InvestmentValuationSnapshot:
     snapshot = db.query(InvestmentValuationSnapshot).filter(
         InvestmentValuationSnapshot.household_id == household.id,
@@ -386,7 +387,9 @@ def upsert_investment_valuation(
         snapshot = InvestmentValuationSnapshot(
             household_id=household.id, investment_id=investment.id, as_of=as_of
         )
-    snapshot.current_value = quantize_money(Decimal(str(investment.current_value)))
+    snapshot.current_value = quantize_money(
+        Decimal(str(current_value if current_value is not None else investment.current_value))
+    )
     snapshot.cost_basis = quantize_money(Decimal(str(investment.cost_basis)))
     snapshot.source = source
     snapshot.note = note[:300] if note else None
@@ -408,10 +411,12 @@ def record_investment_valuation(
         raise HTTPException(status_code=422, detail="Investment value cannot be negative.")
     if as_of > date.today():
         raise HTTPException(status_code=422, detail="Valuation date cannot be in the future.")
-    investment.current_value = quantize_money(current_value)
-    db.add(investment)
+    if as_of == date.today():
+        investment.current_value = quantize_money(current_value)
+        db.add(investment)
     return upsert_investment_valuation(
-        db, household, investment, as_of=as_of, source="manual", note=note
+        db, household, investment, as_of=as_of, source="manual",
+        note=note, current_value=current_value,
     )
 
 
@@ -494,8 +499,8 @@ def record_investment_tx(
     db.add(row)
     db.flush()
     upsert_investment_valuation(
-        db, household, investment, as_of=tx_date, source="transaction",
-        note=f"{tx_type.title()} activity",
+        db, household, investment, as_of=date.today(), source="transaction",
+        note=f"{tx_type.title()} activity dated {tx_date.isoformat()}",
     )
     return row
 
