@@ -197,3 +197,16 @@ Only the current phase may be implemented. Do not start the next phase until thi
 - §35 evidence matrix: `docs/ACCEPTANCE_35.md`
 - Backend tests: 116 passed (public product 6); frontend typecheck ok; migration `0014_public_product` applied
 - Spec v1.1.0 + brand UX: IPÌLẸ̀ forest/gold tokens, decision-first Home (Safe to Spend hero), simplified nav, global Add, foundation wizard, health hidden until baseline data
+
+
+## 2026-12-29 — Additional Phase 7/8 expansion request
+
+The original roadmap's numbered Phase 7 (Business) and Phase 8 (Analytics) were previously marked complete. The additional user-requested scope is tracked in `docs/PHASE_7_8_EXPANSION.md` and implemented on branch `feat/phase-7-8-business-expansion-production-readiness`.
+
+- Multi-business period cash-flow and consolidated business report endpoints.
+- Multiple income-source expected-versus-actual reporting.
+- Multi-business workspace selector and consolidated reporting dashboard.
+- Business/household account separation hardening and business audit events.
+- Additional reporting indexes, tenant/role tests, k6 staging profile and incident runbook.
+
+This addendum is **implementation in progress**, not a phase-complete or production-ready declaration. CI, Cloudflare staging, PostgreSQL migration smoke, authenticated staging acceptance, independent security review, backup/restore evidence, alert delivery and load-test evidence remain release gates.
