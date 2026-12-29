@@ -50,33 +50,58 @@ def test_business_cash_flow_and_consolidated_report_are_period_scoped(client: Te
     assert report["separation"]["business_cash_included_in_household_safe_to_spend"] is False
 
 
-def test_business_reporting_is_household_isolated_and_role_protected(client: TestClient) -> None:
+def test_business_reporting_is_household_isolated(client: TestClient) -> None:
     register(client, "phase78-owner-a@example.com")
     business = client.post("/api/v1/businesses", json={"name": "Private company"}).json()
 
     client.post("/api/v1/auth/logout")
     register(client, "phase78-owner-b@example.com")
     assert client.get(f"/api/v1/businesses/{business['id']}").status_code == 404
-    assert client.get("/api/v1/businesses/reports/consolidated").status_code == 200
+    report = client.get("/api/v1/businesses/reports/consolidated")
+    assert report.status_code == 200, report.text
+    assert report.json()["businesses"] == []
 
-    client.post("/api/v1/auth/logout")
-    register(client, "phase78-viewer@example.com")
+
+def test_business_reporting_is_restricted_to_owner_and_partner(client: TestClient) -> None:
+    register(client, "phase78-governance-owner@example.com")
     household = client.get("/api/v1/households/current").json()
+    client.post("/api/v1/businesses", json={"name": "Governance company"})
+    client.post("/api/v1/auth/logout")
+    register(client, "phase78-governance-viewer@example.com")
+    client.post("/api/v1/auth/logout")
+
+    from tests.conftest import login
+
+    login(client, "phase78-governance-owner@example.com")
     member = client.post(
         "/api/v1/members",
         json={
-            "display_name": "Read only viewer",
+            "display_name": "Business viewer",
             "role": "viewer",
             "relationship": "other",
             "member_type": "adult",
+            "email": "phase78-governance-viewer@example.com",
         },
     )
     assert member.status_code == 201, member.text
-    # A viewer must not see business books even within their own household.
-    # The owner session is not reused; this user owns a different household.
-    assert household["id"] != ""
-    assert client.get("/api/v1/businesses").status_code == 200
+    client.post("/api/v1/auth/logout")
+    login(client, "phase78-governance-viewer@example.com")
+    headers = {"X-Household-Id": household["id"]}
+    assert client.get("/api/v1/businesses", headers=headers).status_code == 403
+    assert client.get("/api/v1/businesses/reports/consolidated", headers=headers).status_code == 403
 
+
+def test_business_cannot_absorb_a_household_account(client: TestClient) -> None:
+    register(client, "phase78-account-separation@example.com")
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": "Household current", "type": "bank", "current_balance": "100000.00"},
+    ).json()
+    response = client.post(
+        "/api/v1/businesses",
+        json={"name": "Separate entity", "account_id": account["id"]},
+    )
+    assert response.status_code == 422, response.text
 
 def test_income_source_summary_keeps_business_revenue_out_of_household_income(client: TestClient) -> None:
     register(client, "phase78-income-summary@example.com")
