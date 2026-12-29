@@ -36,7 +36,7 @@ Never commit, log or paste any of these secrets. Test and live Paystack keys/pla
 
 ### Security and accounting controls
 
-- Webhook HMAC SHA-512 is computed over the exact raw request body using the Paystack secret key and compared in constant time.
+- Webhook HMAC SHA-512 is computed over the exact raw request body and compared in constant time. The modern `Paystack-Signature` header uses `PAYSTACK_WEBHOOK_SECRET`; the deprecated `x-paystack-signature` fallback uses `PAYSTACK_SECRET_KEY`.
 - Checkout reference, expected amount (kobo), currency, status and household mapping are checked before activating a plan.
 - A browser redirect never grants paid entitlements; the callback calls the server verification endpoint.
 - Payments, subscriptions and provider events are persisted. Provider event keys have a unique constraint and duplicate webhook delivery is idempotent.
