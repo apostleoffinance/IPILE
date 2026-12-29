@@ -548,6 +548,6 @@ def test_pausing_new_checkout_does_not_disable_signed_webhook_processing(
             "content-type": "application/json",
         },
     )
-    assert response.status_code == 202, response.text
+    assert response.status_code == 200, response.text
     assert client.get("/api/v1/billing").json()["checkout_available"] is False
     get_settings.cache_clear()
