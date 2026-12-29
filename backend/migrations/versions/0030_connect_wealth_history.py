@@ -45,18 +45,19 @@ def upgrade() -> None:
 
     op.add_column("reconciliation_sessions", sa.Column("rejected_rows", sa.Integer(), nullable=False, server_default="0"))
 
-    op.add_column("receipt_documents", sa.Column("document_type", sa.String(20), nullable=False, server_default="receipt"))
-    op.add_column("receipt_documents", sa.Column("document_reference", sa.String(120), nullable=True))
-    op.add_column("receipt_documents", sa.Column("due_date", sa.Date(), nullable=True))
-    op.add_column("receipt_documents", sa.Column("obligation_id", sa.Uuid(), nullable=True))
-    op.create_foreign_key(
-        "fk_receipt_documents_obligation_id", "receipt_documents", "obligations",
-        ["obligation_id"], ["id"], ondelete="SET NULL",
-    )
-    op.create_check_constraint(
-        "ck_receipt_documents_document_type", "receipt_documents",
-        "document_type IN ('receipt', 'invoice')",
-    )
+    with op.batch_alter_table("receipt_documents") as batch_op:
+        batch_op.add_column(sa.Column("document_type", sa.String(20), nullable=False, server_default="receipt"))
+        batch_op.add_column(sa.Column("document_reference", sa.String(120), nullable=True))
+        batch_op.add_column(sa.Column("due_date", sa.Date(), nullable=True))
+        batch_op.add_column(sa.Column("obligation_id", sa.Uuid(), nullable=True))
+        batch_op.create_foreign_key(
+            "fk_receipt_documents_obligation_id", "obligations",
+            ["obligation_id"], ["id"], ondelete="SET NULL",
+        )
+        batch_op.create_check_constraint(
+            "ck_receipt_documents_document_type",
+            "document_type IN ('receipt', 'invoice')",
+        )
 
     op.add_column(
         "investment_transactions",
@@ -92,13 +93,14 @@ def downgrade() -> None:
     op.drop_table("investment_valuation_snapshots")
     op.drop_column("investment_transactions", "realized_gain")
     op.drop_column("investment_transactions", "cost_basis_released")
-    op.drop_constraint("ck_receipt_documents_document_type", "receipt_documents", type_="check")
     op.drop_column("reconciliation_sessions", "rejected_rows")
-    op.drop_constraint("fk_receipt_documents_obligation_id", "receipt_documents", type_="foreignkey")
-    op.drop_column("receipt_documents", "obligation_id")
-    op.drop_column("receipt_documents", "due_date")
-    op.drop_column("receipt_documents", "document_reference")
-    op.drop_column("receipt_documents", "document_type")
+    with op.batch_alter_table("receipt_documents") as batch_op:
+        batch_op.drop_constraint("ck_receipt_documents_document_type", type_="check")
+        batch_op.drop_constraint("fk_receipt_documents_obligation_id", type_="foreignkey")
+        batch_op.drop_column("obligation_id")
+        batch_op.drop_column("due_date")
+        batch_op.drop_column("document_reference")
+        batch_op.drop_column("document_type")
     op.drop_index("ix_bank_sync_runs_household_started", table_name="bank_sync_runs")
     op.drop_index("ix_bank_sync_runs_connection_id", table_name="bank_sync_runs")
     op.drop_index("ix_bank_sync_runs_household_id", table_name="bank_sync_runs")
