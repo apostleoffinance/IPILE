@@ -34,7 +34,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "status IN ('running', 'succeeded', 'failed', 'reauth_required')",
+            "status IN ('running', 'succeeded', 'partial', 'failed', 'reauth_required')",
             name="ck_bank_sync_runs_status",
         ),
         sa.CheckConstraint("attempt >= 1 AND attempt <= 3", name="ck_bank_sync_runs_attempt"),
