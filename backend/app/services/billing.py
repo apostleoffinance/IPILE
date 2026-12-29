@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import secrets
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -8,6 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -335,7 +335,7 @@ def process_paystack_event(
     reference = str(data.get("reference") or "") or None
     provider_id = data.get("id")
     event_key = (
-        f"paystack:{provider_id}"
+        f"paystack:{event_type}:{provider_id}"
         if provider_id is not None
         else "paystack:" + hashlib.sha256(raw_body).hexdigest()
     )
@@ -390,9 +390,65 @@ def process_paystack_event(
                     .with_for_update()
                     .first()
                 )
+        if subscription is None and event_type == "subscription.create":
+            customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+            email = str(customer.get("email") or "").strip().lower()
+            if email:
+                users = (
+                    db.query(User)
+                    .filter(func.lower(User.email) == email)
+                    .all()
+                )
+                user_ids = [user.id for user in users]
+                if user_ids:
+                    successful_payments = (
+                        db.query(BillingPayment)
+                        .filter(
+                            BillingPayment.user_id.in_(user_ids),
+                            BillingPayment.status == "success",
+                        )
+                        .order_by(BillingPayment.paid_at.desc())
+                        .limit(20)
+                        .all()
+                    )
+                    household_ids = {payment.household_id for payment in successful_payments}
+                    if len(household_ids) == 1:
+                        household_id = next(iter(household_ids))
+                        subscription = BillingSubscription(
+                            household_id=household_id,
+                            provider="paystack",
+                            plan="family",
+                            status="active",
+                        )
+                        db.add(subscription)
+                        db.flush()
+
         if subscription is not None:
             household = db.get(Household, subscription.household_id)
-            if event_type in {"invoice.payment_failed"}:
+            if event_type == "subscription.create":
+                customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+                subscription.customer_code = str(customer.get("customer_code") or subscription.customer_code or "") or None
+                subscription.subscription_code = str(data.get("subscription_code") or subscription.subscription_code or "") or None
+                plan_data = data.get("plan") if isinstance(data.get("plan"), dict) else {}
+                subscription.plan_code = str(plan_data.get("plan_code") or subscription.plan_code or "") or None
+                email_token = data.get("email_token")
+                if email_token:
+                    subscription.email_token_encrypted = _encrypt_token(settings, str(email_token))
+                next_date = data.get("next_payment_date")
+                if next_date:
+                    try:
+                        subscription.next_payment_date = datetime.fromisoformat(
+                            str(next_date).replace("Z", "+00:00")
+                        )
+                        subscription.current_period_end = subscription.next_payment_date
+                    except ValueError:
+                        pass
+                subscription.status = "active"
+                if household:
+                    household.plan = "family"
+                    household.billing_status = "active"
+                    db.add(household)
+            elif event_type in {"invoice.payment_failed"}:
                 subscription.status = "past_due"
                 if household:
                     household.billing_status = "past_due"
@@ -433,6 +489,32 @@ def process_paystack_event(
                     entity_id=subscription.id,
                     detail={"provider": "paystack", "event": event_type},
                 )
+        elif event_type in {"charge.dispute.create", "refund.processed"}:
+            payment = (
+                db.query(BillingPayment)
+                .filter(BillingPayment.reference == reference)
+                .with_for_update()
+                .first()
+            )
+            if payment is not None:
+                payment.status = "reversed"
+                household = db.get(Household, payment.household_id)
+                if household:
+                    household.plan = "pilot"
+                    household.billing_status = "refunded"
+                    db.add(household)
+                db.add(payment)
+                write_audit(
+                    db,
+                    household_id=payment.household_id,
+                    user_id=None,
+                    action="payment_reversed",
+                    entity_type="billing_payment",
+                    entity_id=payment.id,
+                    detail={"provider": "paystack", "event": event_type},
+                )
+            else:
+                event.status = "ignored"
         elif event_type not in {"subscription.create"}:
             event.status = "ignored"
 
