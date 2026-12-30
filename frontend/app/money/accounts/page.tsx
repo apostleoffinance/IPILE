@@ -320,7 +320,7 @@ export default function AccountsPage() {
                         <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
                         <Button type="button" variant="outline" onClick={() => onDeleteAccount(account)}>Delete account</Button>
                         {currentMember && ["owner", "partner"].includes(currentMember.role) ? (
-                          <Button type="button" variant="destructive" onClick={() => onDeleteUnusedAccount(account)}>
+                          <Button type="button" variant="outline" onClick={() => onDeleteUnusedAccount(account)}>
                             Delete unused account
                           </Button>
                         ) : null}
