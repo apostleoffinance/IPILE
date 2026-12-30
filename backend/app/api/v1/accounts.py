@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from app.api.deps import HouseholdContext, get_db, get_household_context
 from app.models.account import Account
 from app.models.business import Business
 from app.models.member import HouseholdMember
+from app.models.transaction import Transaction
 from app.schemas.account import AccountCreate, AccountOut, AccountUpdate
 from app.services.balances import snapshot_balance
 from app.services.currencies import CurrencyError, validate_currency
@@ -177,3 +179,40 @@ def update_account(
     db.commit()
     db.refresh(account)
     return account
+
+
+@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    account_id: UUID,
+    ctx: HouseholdContext = Depends(get_household_context),
+    db: Session = Depends(get_db),
+):
+    account = _visible_accounts(db, ctx).filter(Account.id == account_id).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    if ctx.role == "member":
+        if account.access_scope != "personal" or account.owner_member_id != ctx.member.id:
+            raise HTTPException(status_code=403, detail="Members may only delete their own personal accounts.")
+    elif ctx.role not in {"owner", "partner"}:
+        raise HTTPException(status_code=403, detail="Insufficient permissions.")
+
+    linked = db.query(Transaction.id).filter(
+        Transaction.household_id == ctx.household.id,
+        Transaction.deleted_at.is_(None),
+        (Transaction.account_id == account.id) | (Transaction.counterparty_account_id == account.id),
+    ).first()
+    if linked:
+        raise HTTPException(
+            status_code=409,
+            detail="This account has transaction history. Delete or reassign its transactions before deleting the account.",
+        )
+    if Decimal(str(account.current_balance or 0)) != Decimal("0.00"):
+        raise HTTPException(
+            status_code=409,
+            detail="This account has a non-zero balance. Bring the balance to zero before deleting it.",
+        )
+    account.deleted_at = datetime.now(UTC)
+    account.status = "closed"
+    db.add(account)
+    db.commit()
+    return None

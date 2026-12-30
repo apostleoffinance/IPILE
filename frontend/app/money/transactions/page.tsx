@@ -33,6 +33,7 @@ export default function TransactionsPage() {
   const createLock = useRef(false);
   const createRequest = useRef<{ fingerprint: string; key: string } | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [editDate, setEditDate] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -252,8 +253,14 @@ export default function TransactionsPage() {
             transactions={visibleTransactions}
             accounts={accounts}
             onVoid={currentMember && ["owner", "partner"].includes(currentMember.role) ? setVoidId : undefined}
+            onDelete={currentMember && ["owner", "partner", "member"].includes(currentMember.role) ? setDeleteId : undefined}
             onEdit={currentMember && ["owner", "partner", "member"].includes(currentMember.role) ? startEdit : undefined}
             canEdit={(transaction) =>
+              !currentMember ||
+              ["owner", "partner"].includes(currentMember.role) ||
+              (currentMember.role === "member" && transaction.member_id === currentMember.id)
+            }
+            canDelete={(transaction) =>
               !currentMember ||
               ["owner", "partner"].includes(currentMember.role) ||
               (currentMember.role === "member" && transaction.member_id === currentMember.id)
@@ -261,6 +268,23 @@ export default function TransactionsPage() {
           />
         )}
       </ContentContainer>
+      {deleteId ? (
+        <ConfirmationDialog
+          title="Delete this transaction?"
+          body="This removes the transaction from your active records and reverses its effect on account balances. The action is recorded in the audit trail."
+          confirmLabel="Delete transaction"
+          onClose={() => setDeleteId(null)}
+          onConfirm={async () => {
+            try {
+              await api.deleteTransaction(deleteId);
+              setDeleteId(null);
+              await refresh();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not delete transaction.");
+            }
+          }}
+        />
+      ) : null}
       {voidId ? (
         <ConfirmationDialog
           title="Void this transaction?"

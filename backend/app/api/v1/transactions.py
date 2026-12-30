@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -480,6 +481,60 @@ def update_transaction(
     db.commit()
     db.refresh(transaction)
     return transaction
+
+
+@router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transaction(
+    transaction_id: UUID,
+    ctx: HouseholdContext = Depends(get_household_context),
+    db: Session = Depends(get_db),
+):
+    transaction = _visible_transaction(db, ctx, transaction_id)
+    if ctx.role == "member" and transaction.member_id != ctx.member.id:
+        raise HTTPException(status_code=403, detail="Members may only delete their own transactions.")
+    if ctx.role not in {"owner", "partner", "member"}:
+        raise HTTPException(status_code=403, detail="Insufficient permissions.")
+
+    account = _visible_account(db, ctx, transaction.account_id)
+    counterparty = None
+    if transaction.counterparty_account_id:
+        counterparty = _visible_account(db, ctx, transaction.counterparty_account_id)
+    if transaction.status in {"pending", "cleared", "reconciled"}:
+        apply_transaction_effect(
+            db,
+            account=account,
+            counterparty=counterparty,
+            tx_type=transaction.type,
+            amount=transaction.amount,
+            status=transaction.status,
+            reverse=True,
+            counterparty_amount=transaction.counterparty_amount,
+        )
+
+    transaction.deleted_at = datetime.now(UTC)
+    db.add(transaction)
+    db.flush()
+    evaluate_budget_alerts(db, ctx.household.id)
+    if transaction.access_scope == "shared":
+        if transaction.type == "income":
+            from app.services.automation import run_income_recognized_chain
+            run_income_recognized_chain(db, ctx.household)
+        else:
+            from app.services.financial_intelligence import run_financial_intelligence
+            from app.services.notifications import sync_notifications_from_alerts
+            run_financial_intelligence(db, ctx.household, include_forecast=True)
+            sync_notifications_from_alerts(db, ctx.household.id)
+    write_audit(
+        db,
+        household_id=ctx.household.id,
+        user_id=ctx.user.id,
+        action="delete",
+        entity_type="transaction",
+        entity_id=transaction.id,
+        detail={"type": transaction.type, "amount": str(transaction.amount)},
+    )
+    db.commit()
+    return None
 
 
 @router.post("/{transaction_id}/void", response_model=TransactionOut)
