@@ -1971,6 +1971,7 @@ export const api = {
     }
     return member;
   },
+  deleteAccount: (id: string) => request<void>(`/api/v1/accounts/${id}`, { method: "DELETE" }),
   updateAccount: (id: string, body: {
     name?: string;
     institution?: string | null;
@@ -2041,6 +2042,7 @@ export const api = {
     id: string,
     body: { merchant?: string | null; description?: string | null; category_id?: string | null; date?: string; member_id?: string | null },
   ) => request<Transaction>(`/api/v1/transactions/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteTransaction: (id: string) => request<void>(`/api/v1/transactions/${id}`, { method: "DELETE" }),
   voidTransaction: (id: string) =>
     request<Transaction>(`/api/v1/transactions/${id}/void`, { method: "POST" }),
   budgets: () => request<Budget[]>("/api/v1/budget"),
