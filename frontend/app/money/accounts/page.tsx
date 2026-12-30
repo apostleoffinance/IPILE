@@ -98,6 +98,18 @@ export default function AccountsPage() {
     }
   }
 
+  async function onDeleteAccount(account: Account) {
+    if (!window.confirm(`Delete account “${account.name}”? This is allowed only when it has no active transaction history and its balance is zero.`)) return;
+    setError(null);
+    try {
+      await api.deleteAccount(account.id);
+      if (editingId === account.id) setEditingId(null);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete account.");
+    }
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -291,6 +303,7 @@ export default function AccountsPage() {
                       <div className="flex gap-2">
                         <Button type="submit">Save changes</Button>
                         <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
+                        <Button type="button" variant="outline" onClick={() => onDeleteAccount(account)}>Delete account</Button>
                       </div>
                     </form>
                   ) : null}
