@@ -1972,6 +1972,7 @@ export const api = {
     return member;
   },
   deleteAccount: (id: string) => request<void>(`/api/v1/accounts/${id}`, { method: "DELETE" }),
+  deleteUnusedAccount: (id: string) => request<void>(`/api/v1/accounts/${id}/delete-unused`, { method: "POST" }),
   updateAccount: (id: string, body: {
     name?: string;
     institution?: string | null;
