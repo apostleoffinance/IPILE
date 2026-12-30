@@ -10,6 +10,7 @@ export function TransactionTable({
   onDelete,
   onEdit,
   canEdit,
+  canDelete,
 }: {
   transactions: Transaction[];
   accounts: Account[];
@@ -17,6 +18,7 @@ export function TransactionTable({
   onDelete?: (id: string) => void;
   onEdit?: (transaction: Transaction) => void;
   canEdit?: (transaction: Transaction) => boolean;
+  canDelete?: (transaction: Transaction) => boolean;
 }) {
   const names = Object.fromEntries(accounts.map((account) => [account.id, account.name]));
   return (
@@ -79,7 +81,7 @@ export function TransactionTable({
                         Edit
                       </Button>
                     ) : null}
-                    {onDelete ? (
+                    {onDelete && (!canDelete || canDelete(row)) ? (
                       <Button type="button" variant="link" className="h-auto p-0 text-xs text-critical" onClick={() => onDelete(row.id)}>Delete</Button>
                     ) : null}
                     {onVoid && row.status !== "voided" ? (
