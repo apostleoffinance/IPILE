@@ -260,6 +260,11 @@ export default function TransactionsPage() {
               ["owner", "partner"].includes(currentMember.role) ||
               (currentMember.role === "member" && transaction.member_id === currentMember.id)
             }
+            canDelete={(transaction) =>
+              !currentMember ||
+              ["owner", "partner"].includes(currentMember.role) ||
+              (currentMember.role === "member" && transaction.member_id === currentMember.id)
+            }
           />
         )}
       </ContentContainer>
