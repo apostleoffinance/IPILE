@@ -7,12 +7,14 @@ export function TransactionTable({
   transactions,
   accounts,
   onVoid,
+  onDelete,
   onEdit,
   canEdit,
 }: {
   transactions: Transaction[];
   accounts: Account[];
   onVoid?: (id: string) => void;
+  onDelete?: (id: string) => void;
   onEdit?: (transaction: Transaction) => void;
   canEdit?: (transaction: Transaction) => boolean;
 }) {
@@ -43,7 +45,7 @@ export function TransactionTable({
             <th scope="col" className="px-4 py-3 text-right font-medium">
               Amount
             </th>
-            {onVoid || onEdit ? (
+            {onVoid || onDelete || onEdit ? (
               <th scope="col" className="px-4 py-3">
                 <span className="sr-only">Actions</span>
               </th>
@@ -69,13 +71,16 @@ export function TransactionTable({
                   ) : null}
                 </div>
               </td>
-              {onVoid || onEdit ? (
+              {onVoid || onDelete || onEdit ? (
                 <td className="px-4 py-3 text-right">
                   <div className="flex justify-end gap-3">
                     {onEdit && (!canEdit || canEdit(row)) ? (
                       <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => onEdit(row)}>
                         Edit
                       </Button>
+                    ) : null}
+                    {onDelete ? (
+                      <Button type="button" variant="link" className="h-auto p-0 text-xs text-critical" onClick={() => onDelete(row.id)}>Delete</Button>
                     ) : null}
                     {onVoid && row.status !== "voided" ? (
                       <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => onVoid(row.id)}>
