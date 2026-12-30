@@ -270,5 +270,13 @@ def delete_unused_account(
     account.status = "closed"
     snapshot_balance(db, account)
     db.add(account)
+
+    # Refresh household-level financial intelligence so the removed account no
+    # longer contributes to cash, net worth, Safe to Spend, or forecast views.
+    from app.services.financial_intelligence import run_financial_intelligence
+    from app.services.notifications import sync_notifications_from_alerts
+
+    run_financial_intelligence(db, ctx.household, include_forecast=True)
+    sync_notifications_from_alerts(db, ctx.household.id)
     db.commit()
     return None
