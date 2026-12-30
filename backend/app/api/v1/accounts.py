@@ -14,6 +14,7 @@ from app.schemas.account import AccountCreate, AccountOut, AccountUpdate
 from app.services.balances import snapshot_balance
 from app.services.currencies import CurrencyError, validate_currency
 from app.services.finance_access import account_visibility
+from app.services.audit import write_audit
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 ACCOUNT_TYPES = {"bank", "savings", "cash", "wallet", "investment", "business", "credit", "other"}
@@ -213,6 +214,61 @@ def delete_account(
         )
     account.deleted_at = datetime.now(UTC)
     account.status = "closed"
+    db.add(account)
+    db.commit()
+    return None
+
+
+@router.post("/{account_id}/delete-unused", status_code=status.HTTP_204_NO_CONTENT)
+def delete_unused_account(
+    account_id: UUID,
+    ctx: HouseholdContext = Depends(get_household_context),
+    db: Session = Depends(get_db),
+):
+    """Remove an account created in error, only when it has never had transactions.
+
+    This is intentionally separate from ordinary account deletion because it
+    clears an opening balance. The operation is owner/partner-only and audited.
+    """
+    if ctx.role not in {"owner", "partner"}:
+        raise HTTPException(status_code=403, detail="Only household owners and partners may remove an unused account.")
+
+    account = _visible_accounts(db, ctx).filter(Account.id == account_id).with_for_update().first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+
+    linked_history = db.query(Transaction.id).filter(
+        Transaction.household_id == ctx.household.id,
+        (Transaction.account_id == account.id) | (Transaction.counterparty_account_id == account.id),
+    ).first()
+    if linked_history:
+        raise HTTPException(
+            status_code=409,
+            detail="This account has transaction history and cannot be removed using this action. Close or reconcile the account instead.",
+        )
+
+    previous_balance = Decimal(str(account.current_balance or 0))
+    previous_available_balance = Decimal(str(account.available_balance or 0))
+    write_audit(
+        db,
+        household_id=ctx.household.id,
+        user_id=ctx.user.id,
+        action="delete_unused_opening_balance_account",
+        entity_type="account",
+        entity_id=account.id,
+        detail={
+            "account_name": account.name,
+            "currency": account.currency,
+            "previous_opening_balance": str(previous_balance),
+            "previous_available_balance": str(previous_available_balance),
+            "reason": "owner_confirmed_unused_account_created_in_error",
+        },
+    )
+    account.current_balance = Decimal("0.00")
+    account.available_balance = Decimal("0.00")
+    account.deleted_at = datetime.now(UTC)
+    account.status = "closed"
+    snapshot_balance(db, account)
     db.add(account)
     db.commit()
     return None
