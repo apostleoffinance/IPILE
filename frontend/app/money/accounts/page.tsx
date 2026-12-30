@@ -110,6 +110,21 @@ export default function AccountsPage() {
     }
   }
 
+  async function onDeleteUnusedAccount(account: Account) {
+    const confirmed = window.confirm(
+      `Permanently remove “${account.name}” and its opening balance of ${account.current_balance} ${account.currency}? Use this only if the opening balance was entered by mistake and this account has never had transactions. This action is audited and cannot be undone.`,
+    );
+    if (!confirmed) return;
+    setError(null);
+    try {
+      await api.deleteUnusedAccount(account.id);
+      if (editingId === account.id) setEditingId(null);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove unused account.");
+    }
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -304,6 +319,11 @@ export default function AccountsPage() {
                         <Button type="submit">Save changes</Button>
                         <Button type="button" variant="ghost" onClick={() => setEditingId(null)}>Cancel</Button>
                         <Button type="button" variant="outline" onClick={() => onDeleteAccount(account)}>Delete account</Button>
+                        {currentMember && ["owner", "partner"].includes(currentMember.role) ? (
+                          <Button type="button" variant="destructive" onClick={() => onDeleteUnusedAccount(account)}>
+                            Delete unused account
+                          </Button>
+                        ) : null}
                       </div>
                     </form>
                   ) : null}
