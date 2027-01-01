@@ -8,6 +8,13 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "IPÌLẸ̀",
   description: "The financial foundation for households everywhere",
+  icons: {
+    icon: [
+      { url: "/brand/Ipile1.png", type: "image/png" },
+    ],
+    shortcut: ["/brand/Ipile1.png"],
+    apple: ["/brand/Ipile1.png"],
+  },
 };
 
 const themeBootScript = `
